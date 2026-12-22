@@ -39,6 +39,8 @@ const toDeck = (cards: { id: string; count: number }[], from = stored): DeckCard
     missing: false,
     stage: null,
     tags: [],
+    evolvesFrom: [],
+    attackTypes: [],
     hasOtherPrintings: false,
   }))
 

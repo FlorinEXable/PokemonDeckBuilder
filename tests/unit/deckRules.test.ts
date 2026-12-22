@@ -14,6 +14,8 @@ const card = (name: string, count: number, changes: Partial<DeckCard> = {}): Dec
   legality: { status: 'legal', reason: 'Regulation mark H is legal' },
   stage: null,
   tags: [],
+  evolvesFrom: [],
+  attackTypes: [],
   hasOtherPrintings: false,
   count,
   missing: false,

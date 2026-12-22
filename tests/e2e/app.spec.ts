@@ -568,6 +568,71 @@ test('says when a deck is ready', async () => {
   expect(await last.boundingBox()).toEqual(place)
 })
 
+test('shows the odds and charts of the open deck', async () => {
+  // Two printings of Pikachu and one Basic Pokémon each of 13 other names.
+  const cards = Array.from({ length: 15 }, (_, index) => ({
+    localId: String(index + 101),
+    name: index < 2 ? 'Pikachu' : `Mon${String.fromCharCode(65 + index)}`,
+    hp: 50,
+    regulationMark: 'H',
+  }))
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(cards)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name })
+  await tab('Odds').click()
+  await expect(page.getByText('Open a deck to see its odds and charts.')).toBeVisible()
+
+  // 10 Basic Pokémon, of which 4 are Pikachu from two printings, and 49 other cards.
+  await page.evaluate(async () => {
+    const id = await window.api.createDeck('Zappy')
+    await window.api.changeDeckCard(id, 'sv05-101', 3)
+    await window.api.changeDeckCard(id, 'sv05-102', 1)
+    await window.api.changeDeckCard(id, 'sv05-103', 6)
+    await window.api.changeDeckCard(id, 'me01-001', 49)
+  })
+  await page.getByRole('button', { name: 'Choose a deck' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await tab('Odds').click()
+
+  // No numbers for a deck of 59 cards, but the charts are there.
+  const odds = page.getByRole('region', { name: 'Odds' })
+  const mix = page.getByRole('region', { name: 'Card mix' })
+  await expect(odds).toContainText('The deck has 59 of 60 cards.')
+  await expect(odds).not.toContainText('%')
+  await expect(mix.getByRole('row', { name: /^Pokémon/ })).toContainText('10 (17%)')
+  await expect(page.getByRole('region', { name: 'Evolution lines' })).toContainText(
+    'No evolved Pokémon in this deck.',
+  )
+
+  await tab('Browse cards').click()
+  await page
+    .getByTestId('deck-me01-001')
+    .getByRole('button', { name: /^Add one/ })
+    .click()
+  await tab('Odds').click()
+  await expect(page.getByTestId('mulligan')).toHaveText('25.9%')
+  await expect(odds).toContainText('These odds cover plain draws only')
+
+  // The copies of both printings count together.
+  await page.getByLabel('Card', { exact: true }).selectOption({ label: 'Pikachu (4)' })
+  await expect(page.getByTestId('any-hand')).toHaveText('39.9%')
+  const byTurn = page.getByRole('table', { name: 'At least one copy drawn by your turn' })
+  await expect(byTurn.getByRole('row')).toHaveCount(12)
+  // 39.95% of hands have a Pikachu, and 74.14% have a Basic Pokémon and are kept.
+  await expect(byTurn.getByRole('row', { name: /^Opening hand/ })).toContainText('53.9%')
+  const prizes = page.getByRole('table', { name: 'Copies in your Prizes' })
+  await expect(prizes.getByRole('row', { name: /^Exactly/ })).toHaveCount(4)
+
+  // Another card keeps the mulligan chance but has its own odds. A hand of 7 Pokémon is possible, so
+  // even 50 copies are not certain.
+  await page.getByLabel('Card', { exact: true }).selectOption({ label: 'Mega (50)' })
+  await expect(byTurn.getByRole('row', { name: /^Opening hand/ })).toContainText('> 99.9%')
+  await expect(page.getByTestId('mulligan')).toHaveText('25.9%')
+})
+
 test('swaps printings and restores versions', async () => {
   // The same card twice, so the one with mark G is legal as a reprint.
   const page = await openNewDeck([

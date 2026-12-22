@@ -48,6 +48,8 @@ const deckCard = (id: string, status: Legality['status'], changes: Partial<DeckC
   legality: result(status),
   stage: null,
   tags: [],
+  evolvesFrom: [],
+  attackTypes: [],
   hasOtherPrintings: false,
   count: 1,
   missing: false,

@@ -96,20 +96,37 @@ export function listCardsById(db: DatabaseSync, ids: string[]): StoredListItem[]
     .all(JSON.stringify(ids)) as unknown as StoredListItem[]
 }
 
-/** What the deck rules need besides the list item, by card id. */
-export function getDeckFacts(
-  db: DatabaseSync,
-  ids: string[],
-): Map<string, { stage: string | null; tags: string[] }> {
+/** What is stored about a card in a deck, besides the list item. */
+export interface DeckFacts {
+  stage: string | null
+  /** Only the card directly before it. */
+  evolvesFrom: string | null
+  tags: string[]
+  /** See DeckCardInfo. */
+  attackTypes: string[]
+}
+
+/** By card id. */
+export function getDeckFacts(db: DatabaseSync, ids: string[]): Map<string, DeckFacts> {
   const rows = db
     .prepare(
-      `SELECT id, stage,
-              (SELECT json_group_array(tag) FROM card_tags WHERE card_id = cards.id) AS tags
+      `SELECT id, stage, evolves_from AS evolvesFrom,
+              (SELECT json_group_array(tag) FROM card_tags WHERE card_id = cards.id) AS tags,
+              (SELECT json_group_array(DISTINCT value) FROM attacks, json_each(attacks.cost)
+               WHERE card_id = cards.id AND value <> 'Colorless') AS attackTypes
        FROM cards WHERE id IN (SELECT value FROM json_each(?))`,
     )
-    .all(JSON.stringify(ids)) as unknown as { id: string; stage: string | null; tags: string }[]
+    .all(JSON.stringify(ids)) as unknown as (Pick<DeckFacts, 'stage' | 'evolvesFrom'> &
+    Record<'id' | 'tags' | 'attackTypes', string>)[]
   return new Map(
-    rows.map(({ id, stage, tags }) => [id, { stage, tags: JSON.parse(tags) as string[] }]),
+    rows.map(({ id, tags, attackTypes, ...facts }) => [
+      id,
+      {
+        ...facts,
+        tags: JSON.parse(tags) as string[],
+        attackTypes: JSON.parse(attackTypes) as string[],
+      },
+    ]),
   )
 }
 

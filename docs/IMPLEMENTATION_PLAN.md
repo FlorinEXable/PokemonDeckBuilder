@@ -12,7 +12,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
-| 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
+| 5. Odds and test hands | Draw odds, deck statistics, practice draws | Session A done, 2026-12-22. Session B not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
@@ -394,16 +394,39 @@ exports them:
 Limitless and RK9 also import the fourth deck, as Live exports it, with all 60 cards. Both find the promo
 `PR-SV 189`. Limitless copies it back as `PR-SV`, and RK9 shows it as `SVP-189`.
 
-### Phase 5: Odds and test hands (1 to 2 sessions)
+### Phase 5: Odds and test hands (2 sessions)
 
-- Mulligan chance, chance of a card by turn N, chance of copies being in the Prizes.
-- Charts for card mix, energy and evolution lines.
-- Practice draws: opening hand, mulligans, Prizes, next draws.
+- *Session A:* mulligan chance, chance of a card by turn N, chance of copies being in the Prizes;
+  charts for card mix, energy and evolution lines.
+- *Session B:* practice draws: opening hand, mulligans, Prizes, next draws.
 
 **Done when:** calculated odds match known values, such as a 25.9% mulligan chance with 10 Basic
 Pokémon and a 39.9% chance of opening with at least one of 4 copies, and agree with simulation.
 
 Odds cover plain draws. Search and draw cards make real decks more consistent, and the screen says so.
+
+Decided in session A:
+
+- Odds is a screen of its own, for the open deck. The calculations are in `src/core/odds.ts` and
+  `src/core/deckCharts.ts`.
+- The odds follow the real setup: a hand without a Basic Pokémon is drawn again. So 4 copies of a Basic
+  Pokémon, in a deck with 10, are in the opening hand in 53.9% of games, not 39.9%. The screen also
+  shows the chance in any 7 random cards, which is the 39.9%.
+- Turn N is the player's own turn N, up to 10. Going first or second gives the same chance, because both
+  players draw at the start of each of their turns, also the first. The screen says so instead of
+  offering a choice that changes nothing.
+- Not counted: cards drawn for the opponent's mulligans, and Prizes taken. The screen says so.
+- Copies are counted by the same name comparison as the limit of 4.
+- There are no odds, only the reasons, for a deck that does not have 60 cards, has no Basic Pokémon, or
+  has a card that left the card data or a Pokémon without a stage, because it could be a Basic Pokémon.
+  Cards that are not legal do not matter. The charts are shown for every deck that is not empty.
+- A chance is never rounded to 0% or 100%: the screen shows "< 0.1%" and "> 99.9%".
+- The Energy chart compares Basic Energy cards with the Pokémon that have an attack needing that type.
+  Special Energy is only listed, because the app does not work out what it provides.
+- Evolution lines follow names, start at the first card, which can be a Fossil Item, and show the
+  steps that the deck lacks. Cards that left the card data can make the Energy and evolution charts
+  incomplete, and the screen then says so.
+- The simulation in the tests uses a fixed seed, so it gives the same result every time.
 
 ### Phase 6: Matchups and notes (2 sessions)
 

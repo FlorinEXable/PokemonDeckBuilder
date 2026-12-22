@@ -29,6 +29,8 @@ const card = (id: string, changes: Partial<DeckCardInfo> = {}): DeckCardInfo => 
   legality: { status: 'legal', reason: 'Regulation mark H is legal' },
   stage: 'Basic',
   tags: [],
+  evolvesFrom: [],
+  attackTypes: [],
   hasOtherPrintings: false,
   ...changes,
 })
@@ -159,6 +161,8 @@ describe('decks', () => {
         legality: { status: 'not-legal', reason: 'No longer in the card data' },
         stage: null,
         tags: [],
+        evolvesFrom: [],
+        attackTypes: [],
         hasOtherPrintings: false,
         count: 2,
         missing: true,
