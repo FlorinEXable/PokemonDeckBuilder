@@ -98,6 +98,10 @@ export const cardsMigrations: Migrations = [
      card_id UNINDEXED, name, attacks, abilities, effects,
      tokenize = 'unicode61 remove_diacritics 2'
    );`,
+  `CREATE TABLE update_log (
+     id      INTEGER PRIMARY KEY,
+     summary TEXT NOT NULL -- UpdateSummary as JSON
+   ) STRICT;`,
 ]
 
 /** The user's own data. Card updates must never touch this database. */

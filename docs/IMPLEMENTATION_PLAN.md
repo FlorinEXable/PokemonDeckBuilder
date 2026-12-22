@@ -8,7 +8,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | Phase | Result | Status |
 |---|---|---|
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
-| 1. Card database | All current cards on your PC, with an Update button | Session A done, 2026-12-22; session B not started |
+| 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Not started |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Not started |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
@@ -93,7 +93,8 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 | GraphQL has no "last updated" field | Compare content to detect changes |
 | Basic Energy has no regulation mark | Download energy sets SVE and MEE as whole sets |
 | Pokémon TCG Pocket cards are mixed in | Exclude the `tcgp` series everywhere |
-| 144 cards have no image: 118 MEP and 26 SVP promos | Use the fallback source |
+| 144 H, I and J cards have no image: 118 MEP and 26 SVP promos. Nor do Basic Energy, My First Battle and the 30th Classic Collection | Use the fallback source for MEP, SVP, MEE and SVE. The other two sets stay without images |
+| The fallback numbers some sets differently, so it can return the wrong card | Use it only for sets with an `imageSource` in `data/card-sources.json` |
 | The fallback returns a **card back**, not an error, for unknown cards | Detect that image and treat it as missing |
 | Ancient, Future and Tera tags are missing | Add them from the second source |
 | The second source has no file for MEP promos | Copy tags from a matching printing, or use a correction |
@@ -121,7 +122,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 - `variants`: normal, reverse, holo, promo
 - `prices`: card, variant, euro figures, date. Added in phase 7: they need one request per card
 - `card_search`: full-text index over names, attacks, Abilities and effects
-- `update_log`: when each update ran and what changed. Added in session B
+- `update_log`: when each successful update ran and what changed
 
 **`user.db`**
 
@@ -133,11 +134,14 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 
 ### Updating
 
-1. Download into a temporary database.
-2. Check it: valid structure, no unexpected drop in card count, no unknown marks or set IDs.
-3. Apply tags and corrections, then compare with the current data.
-4. Replace `cards.db` in one step. If anything fails, keep the old one.
-5. Show a summary: new sets, new cards, changed cards, and saved decks affected.
+1. Download everything into memory.
+2. Apply tags and corrections, then check it: valid structure, no missing cards, no unknown marks or
+   set IDs.
+3. Compare with the current data. Losing more than 5% of the stored cards stops the update.
+4. Replace the contents of `cards.db` in one transaction. If anything fails, the old data stays. This
+   gives the same safety as swapping a temporary database file, without closing the database.
+5. Show a summary: new sets, sets with a new date, new, changed and removed cards, and things to
+   look at. Saved decks affected are added in phase 3, when decks exist.
 
 A malformed answer, an empty known set or a large gap in the card count stops the update. New sets,
 unknown marks and single odd cards are reported instead, so they never block a new release.
@@ -145,36 +149,56 @@ unknown marks and single odd cards are reported instead, so they never block a n
 First version scope: the Scarlet & Violet and Mega Evolution series, including promos and energy.
 Older series arrive with Expanded.
 
+### Images
+
+- The interface asks for `card-image://card/<card id>`. The main process answers from the `images`
+  folder in the user data folder, or downloads the image first.
+- One size is saved, 600 × 825 pixels: about 90 KB per card, or roughly 500 MB for all cards. Fallback
+  images are larger PNG files.
+- A card back from the fallback is recognised by asking for a card that does not exist and comparing.
+- Saved images are not downloaded again if the source replaces them.
+
 ## 5. Legality and rotation
 
-`data/formats.json` holds the rules, so rotation is a data change:
+`data/formats.json` holds a list of formats, so rotation is a data change:
 
 ```json
 {
   "id": "standard",
+  "name": "Standard",
   "periods": [
     { "from": "2026-04-10", "marks": ["H", "I", "J"], "banned": [] }
   ],
   "basicEnergyAlwaysLegal": true,
-  "trainerReprintsLegal": true,
-  "setLegalDelayDays": 14
+  "reprintsLegal": true,
+  "setLegalFriday": 2,
+  "excludedSets": ["mfb"]
 }
 ```
 
+The rules follow the official TCG Tournament Handbook of September 1, 2026, sections 4.1.2 and 4.1.3.
 For a printing on a given date, stop at the first rule that applies:
 
-1. Banned: not legal.
-2. Set not yet tournament legal: not legal yet, showing the date.
+1. Banned, or from an excluded set such as My First Battle: not legal.
+2. Set not yet tournament legal: not legal yet, showing the date. If the card will not be legal on
+   that date either, it is not legal. Basic Energy and new printings of a legal card wait only for
+   their release.
 3. Basic Energy: legal.
 4. The card's own mark is legal: legal.
-5. Trainer with another printing that is legal under rules 1, 2 and 4: legal as a reprint.
+5. Another printing of the same card is legal under rules 1, 2 and 4: legal as a reprint.
 6. Otherwise: not legal.
 
-Every result includes its reason. The 14-day delay is a default that a set's own date can replace.
+Every result includes its reason. A new set is legal on the second Friday after its release;
+a set's own date can replace that.
 Checking by date allows a **rotation preview**: "which of my decks break if H leaves in April?"
 A mark the app does not recognise raises a notice and is never assumed legal.
 
-The rule for Special Energy reprints is unconfirmed, so rule 5 leaves them out and shows a warning.
+For rule 5, Trainers and Energy are matched by name. Pokémon must be the same in everything that
+matters in play, because different Pokémon share names. A reprint with new wording is therefore missed
+for a Pokémon, and accepted for a Trainer or Energy even if its effect changed.
+
+Bans list card ids. A set without a release date is not legal. A card added later to an old set, such
+as a promo, counts from the date of that set, although promos really have their own legal dates.
 
 ## 6. Phases
 
@@ -197,7 +221,7 @@ Session counts are rough guides.
 
 **Done when:**
 - Every H, I and J card is stored, plus Basic Energy, with no Pocket cards.
-- Pikachu SVP 101 is illegal and SVP 190 legal; an older Rare Candy is legal as a reprint.
+- Pikachu SVP 085 is illegal and SVP 190 legal; SVP 101 and an older Rare Candy are legal as reprints.
 - An interrupted update leaves the old data working.
 - The app works offline after the first download.
 
@@ -247,7 +271,7 @@ Odds cover plain draws. Search and draw cards make real decks more consistent, a
 ### Phase 6: Matchups and notes (2 sessions)
 
 - *Session A:* damage calculator with Weakness, Resistance, modifiers and hits needed to Knock Out.
-- *Session B:* opposing decks, a plan and notes per matchup, a simple win and loss record.
+- *Session B:* opposing decks, a plan and notes per matchup, a simple record of wins, losses and ties.
 
 **Done when:** the damage order in GAME_RULES.md section 7 is covered by tests.
 
@@ -266,7 +290,7 @@ It does not work out effects automatically.
 ### Phase 8: Polish and sharing (1 to 2 sessions)
 
 - Windows installer, icon, first-run download screen, backup and restore of your data.
-- Share a deck as a file or image.
+- Share a deck as a file or image, or print it as a tournament deck list.
 - Update format rules from the project's repository, so friends do not edit them by hand.
 
 **Done when:** it installs and runs on a PC with no developer tools.

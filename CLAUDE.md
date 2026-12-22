@@ -50,6 +50,8 @@ If `node_modules/electron/dist` is missing after `npm install`, run `node node_m
 - `data/card-sources.json` maps set ids between the two card sources; add each new set there.
   `data/corrections.json` overrides both sources: read the value from the printed card and say so in
   `reason`.
+- `data/formats.json` holds the legal marks by date, bans and other format rules. Rotation is a change
+  there, not in code.
 - Do not commit or bundle downloaded card data or images, apart from small test samples.
 
 ## Environment

@@ -7,10 +7,11 @@ It covers what the app must enforce or display; it is not a full rulebook.
 
 | Part | Source |
 |---|---|
-| Gameplay and deck construction | Official rulebook, Surging Sparks edition (Nov 2024), the newest one that could be read. **Recheck against the current rulebook**, linked from pokemon.com. |
+| Gameplay and deck construction | Official rulebook, Surging Sparks edition (Nov 2024), the newest one that could be read. Only the tiebreaker game is newer. **Recheck against the current rulebook**, linked from pokemon.com. |
 | ex, Mega Evolution ex, ACE SPEC wording | Rule text printed on current cards, from card data |
 | Banned cards | Official pokemon.com list |
-| Standard dates, reprint rule, two-week rule | Third-party guides citing official announcements; official pages not read directly |
+| Reprint rule, legal dates, tournament play | Official TCG Tournament Handbook, September 1, 2026, sections 3, 4.1 and 7 |
+| Standard dates | Third-party guides citing official announcements; official pages not read directly |
 
 ## 1. Deck construction
 
@@ -18,7 +19,7 @@ These are the validator's rules.
 
 1. Exactly 60 cards.
 2. At least one Basic Pokémon.
-3. At most 4 cards with the same **name**, across all printings. Basic Energy is unlimited.
+3. At most 4 cards with the same **English name**, across all printings. Basic Energy is unlimited.
 4. At most 1 ACE SPEC card in the whole deck, whatever its name.
 5. At most 1 Radiant Pokémon in the whole deck (Expanded only today).
 6. At most 1 of each Prism Star card by name (Expanded only).
@@ -55,16 +56,26 @@ These are the validator's rules.
 
 ### Rules the app must model
 
-- **Legality belongs to a printing, not a name.** Pikachu SVP 101 (mark G) is illegal in
-  Standard; Pikachu SVP 190 (mark H) is legal.
+- **Legality belongs to a card, not a name.** Pikachu with Grey Felt Hat SVP 085 (mark G) is illegal
+  in Standard; Pikachu SVP 190 (mark H) is legal. Pikachu SVP 101 (mark G) is legal too, but only
+  because SVP 225 (I) and MEP 093 (J) are the same card. SVP 190 is not: it has less HP.
 - **The mark belongs to the card, not its set.** Mega Evolution (MEG) has 186 I cards and 2 H cards.
-- **Trainer reprints:** an older Trainer printing is legal if the same card has a printing with
-  a legal mark. A Pokémon needs a legal mark on its own printing.
-  *Open point: confirm how this applies to Special Energy and to reprints with changed wording.*
-- **Basic Energy is always legal** and may have no mark.
+- **Reprints:** any printing is legal if the same card has a printing with a legal mark. This covers
+  Pokémon, Trainers and Special Energy. The name must be identical and the text must work the same,
+  even if the wording changed. "Put 1 damage counter" and "does 10 damage" do not work the same.
+- **A new printing of a legal card** is legal from its release.
+- **Basic Energy is always legal** and may have no mark. A new printing is legal from its release
+  ([TCG Tournament Handbook](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf),
+  September 1, 2026, section 4.1.3).
+- **My First Battle cards are not tournament legal**, not even its Basic Energy
+  ([Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/My_First_Battle_(TCG)); the handbook does not
+  mention the set).
 - **No mark usually means not Standard legal**, such as the 30th Classic Collection reprints.
-- **New sets** become tournament legal about two weeks after release, so a card can be
-  released but not yet legal.
+- **New cards** become tournament legal on the second Friday after their US release, so a card can
+  be released but not yet legal.
+- **Promo cards have their own legal dates**, listed on the official Promo Card Legality Status page
+  and updated monthly. *Not handled yet: the app counts a promo from the date of its promo set, so a
+  new promo shows as legal too early.*
 - **Rotation changes settings, not code.** Store legal marks with start dates, bans and
   exceptions as data.
 
@@ -92,7 +103,11 @@ rule belonged to the older M Pokémon-EX cards.
 
 A player wins by taking all their Prize cards, by the opponent having no Pokémon left in play,
 or when the opponent cannot draw at the start of their turn. If both win at once, the player who
-won in more ways wins; otherwise play Sudden Death, a new game with 1 Prize each.
+won in more ways wins; otherwise they play a **tiebreaker game**.
+
+A tiebreaker game is set up like a normal game, with 6 Prizes and a new coin flip. The first player
+to be ahead on Prizes wins, or whoever wins in any other way. It replaced Sudden Death, a game with
+1 Prize each, in the rulebook of February 2026. Tournaments already used it.
 
 ## 5. Setup
 
@@ -102,7 +117,9 @@ won in more ways wins; otherwise play Sudden Death, a new game with 1 Prize each
 4. Set aside the top 6 cards as Prizes, then reveal the Pokémon.
 
 **Mulligan:** with no Basic Pokémon, reveal the hand, shuffle it back and draw 7 again. The
-opponent may draw 1 card for each extra mulligan taken.
+opponent may draw 1 card for each extra mulligan taken. They draw only after the player who took the
+mulligans has placed an Active Pokémon, and say first how many they will draw. Basic Pokémon drawn
+this way may go on the Bench, but the Active Pokémon stays.
 
 ## 6. Turn
 
@@ -163,8 +180,21 @@ anything.
 - Evolution lines with missing or unbalanced stages.
 - Attack damage against a target's HP, with Weakness and Resistance.
 
+## 10. Tournament play
+
+- Matches are a single game (at least 30 minutes) or best of three (at least 50 minutes).
+- In best of three, the loser of a game decides who goes first in the next one.
+- When time is called, players get 3 more turns in total, within 15 minutes.
+- **A Swiss match can end in a tie** when time runs out during a single game, during game 1, or after
+  each player has won a game. If it runs out before game 2 ends, the winner of game 1 wins the match.
+  Single elimination has no ties.
+- Championship Series events require a deck list with the exact contents of the deck.
+
 ## Sources
 
+- [TCG Tournament Handbook, September 1, 2026](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf)
+- [Tournament Rules Handbook, September 1, 2026](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tournament-rules-handbook-en.pdf) (match times)
+- [February 2026 rulebook changes, Professor Program](https://professorprogram.pokemon.com/news/11473085)
 - [Official rulebook, Surging Sparks edition (mirror)](https://media.pocketmonsters.net/pdf/TCG/ssp_rulebook_en.pdf)
 - [Official rules page](https://www.pokemon.com/us/pokemon-tcg/rules)
 - [Official banned list](https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list)

@@ -2,9 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { createLegalityChecker } from '../../src/core/legality'
 import { downloadCards, type CardDownload } from '../../src/main/cards/download'
-import { saveCards } from '../../src/main/db/cards'
+import { createImageStore } from '../../src/main/cards/images'
+import { createCardUpdater } from '../../src/main/cards/update'
+import { getImageCard, getLegalityData } from '../../src/main/db/cardQueries'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
+import { getFormat } from '../../src/main/formats'
 
 /** Uses the real sources, so it needs the internet and may fail when their data changes. */
 
@@ -19,7 +23,8 @@ beforeAll(async () => {
   download = await downloadCards()
   folder = mkdtempSync(join(tmpdir(), 'deck-builder-live-'))
   databases = openDatabases(folder)
-  saveCards(databases.cards, download)
+  const result = await createCardUpdater(databases.cards, undefined, async () => download).run()
+  if (result.status !== 'done') throw new Error(JSON.stringify(result))
 
   console.log(`${download.sets.length} sets, ${download.cards.length} cards`)
   console.log('By mark:', rows('SELECT mark, COUNT(*) AS n FROM cards GROUP BY mark'))
@@ -75,6 +80,46 @@ describe('the real card download', () => {
              WHERE stage LIKE 'Stage %' AND evolves_from IS NULL AND mark IN ('H', 'I', 'J')`),
     ).toBe(0)
   })
+
+  it('decides Standard legality for each printing', () => {
+    const { cards, sets } = getLegalityData(databases.cards)
+    const check = createLegalityChecker(getFormat('standard'), '2026-12-22', cards, sets)
+    const status = (id: string) => check(cards.find((card) => card.id === id)!)
+    expect(status('svp-085').status).toBe('not-legal')
+    // The same card as SVP 225 (I) and MEP 093 (J).
+    expect(status('svp-101')).toMatchObject({
+      status: 'legal',
+      reason: expect.stringContaining('reprint'),
+    })
+    expect(status('svp-190').status).toBe('legal')
+    expect(status('sv01-191')).toMatchObject({
+      status: 'legal',
+      reason: expect.stringContaining('reprint'),
+    })
+    expect(status('sve-001').status).toBe('legal')
+    expect(status('30th-c-001').status).toBe('not-legal')
+    // Potion and Basic Grass Energy from My First Battle.
+    expect(status('mfb-33').status).toBe('not-legal')
+    expect(status('mfb-8').status).toBe('not-legal')
+  })
+
+  it('finds no changes in a second download', async () => {
+    const result = await createCardUpdater(databases.cards).run()
+    expect(result).toMatchObject({
+      status: 'done',
+      summary: { first: false, added: 0, changed: 0, removed: 0 },
+    })
+  }, 120_000)
+
+  it('gets pictures from both sources, and recognises the card back', async () => {
+    const images = createImageStore(join(folder, 'images'), (id) =>
+      getImageCard(databases.cards, id),
+    )
+    expect((await images.get('sv05-022'))?.type).toBe('image/webp')
+    expect((await images.get('svp-085'))?.type).toBe('image/png')
+    // The fallback has no picture of this one.
+    expect(await images.get('mep-Museum')).toBeNull()
+  }, 60_000)
 
   it('finds cards by text without accents', () => {
     const search = `SELECT COUNT(*) FROM card_search WHERE card_search MATCH 'name:poke'`

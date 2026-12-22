@@ -23,7 +23,7 @@ h2 {
   font-size: 1.1rem;
 }
 
-form {
+.row {
   display: flex;
   gap: 0.5rem;
   align-items: center;
@@ -35,7 +35,7 @@ button {
   padding: 0.35rem 0.7rem;
 }
 
-input {
+.row input {
   flex: 1;
 }
 
@@ -49,4 +49,48 @@ dl {
 dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+details ul {
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.matches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 1.5rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.matches li {
+  display: flex;
+  flex-direction: column;
+}
+
+.picture {
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  border-radius: 0.5rem;
+}
+
+div.picture {
+  display: grid;
+  place-items: center;
+  border: 1px dashed;
+  text-align: center;
+}
+
+.legal {
+  color: light-dark(#17692f, #7fd996);
+}
+
+.not-yet-legal {
+  color: light-dark(#7a5200, #f0c060);
+}
+
+.not-legal {
+  color: light-dark(#b3261e, #ff9b94);
 }
