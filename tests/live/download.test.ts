@@ -2,13 +2,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { formatDeckText, matchDeckText } from '../../src/core/deckText'
 import { createLegalityChecker } from '../../src/core/legality'
+import { createCardBrowser } from '../../src/main/cards/browse'
 import { downloadCards, type CardDownload } from '../../src/main/cards/download'
 import { createImageStore } from '../../src/main/cards/images'
 import { createCardUpdater } from '../../src/main/cards/update'
 import { getImageCard, getLegalityData } from '../../src/main/db/cardQueries'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
 import { getFormat } from '../../src/main/formats'
+import { LIVE_DECKS, UMBREON_LIMITLESS } from '../samples/liveDecks'
 
 /** Uses the real sources, so it needs the internet and may fail when their data changes. */
 
@@ -101,6 +104,33 @@ describe('the real card download', () => {
     // Potion and Basic Grass Energy from My First Battle.
     expect(status('mfb-33').status).toBe('not-legal')
     expect(status('mfb-8').status).toBe('not-legal')
+  })
+
+  it('finds the cards of real Live exports, and every card after an export', () => {
+    const browser = createCardBrowser(
+      databases.cards,
+      () => getFormat('standard'),
+      () => '2026-12-22',
+    )
+    const printings = browser.listPrintings()
+    const unsure = [...Object.values(LIVE_DECKS), UMBREON_LIMITLESS].flatMap((text) =>
+      matchDeckText(text, printings).lines.filter(({ status }) => status !== 'matched'),
+    )
+    // The app has no Sword & Shield sets.
+    expect(unsure.map(({ text, status }) => [text, status])).toEqual([
+      ['1 Air Balloon SSH 156', 'check'],
+      ['1 Ultra Ball CRZ 146', 'check'],
+    ])
+
+    const all = browser.listForDeck(printings.map(({ id }) => id))
+    const { text } = formatDeckText(
+      all.map((card) => ({ ...card, count: 1, missing: false })),
+      printings,
+    )
+    const { lines, notices } = matchDeckText(text, printings)
+    expect(notices).toEqual([])
+    expect(lines.filter(({ status }) => status !== 'matched')).toEqual([])
+    expect(lines.map(({ cardId }) => cardId).sort()).toEqual(all.map(({ id }) => id).sort())
   })
 
   it('finds no changes in a second download', async () => {

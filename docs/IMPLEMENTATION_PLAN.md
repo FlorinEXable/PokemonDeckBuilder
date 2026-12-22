@@ -11,7 +11,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
-| 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
+| 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
@@ -335,10 +335,64 @@ Decided in session C:
   alone can find the wrong card. List unmatched lines; never drop them silently.
 - Handle the special `ALT` promo codes that Live can export.
 
-**Needed from you:** two or three decks exported from Live. I found no official description of
-the format, so real exports will be the test samples.
+I found no official description of the format. Four decks that the owner exported from Live on
+2026-12-22 are the test samples, in `tests/samples/liveDecks.ts`.
 
 **Done when:** those decks import correctly, and exported decks are accepted by Live.
+
+What the exports show:
+
+- Three parts, `Pokémon: 11`, `Trainer: 16` and `Energy: 1`, with an empty line between them, then
+  `Total Cards: 60`. The number of a part counts its **lines**, not its cards.
+- A card is `4 N's Zorua JTG 97`: count, name, set code, and number without leading zeros.
+- Energy types in names are icons: `Basic {D} Energy MEE 7`, `Voltaic {L} Energy PBL 84`.
+- The same printing can be on two lines. The exports do not say why.
+- MEP promos use the code `MEP`, but SVP promos use `PR-SV`: `1 N's Zorua PR-SV 189`. The app writes
+  `PR-SV` and reads both. 30th Celebration uses `30C`.
+
+The owner imported two decks exported by the app into Live on 2026-12-22, and Live accepted both. So
+the order of the cards does not matter, and equal lines can be added up.
+
+Not confirmed, because the exports do not show it:
+
+- How Live writes the 30th Classic Collection, and Mew 30C R, G and B, and whether it tells apart two
+  cards that share a code and number.
+- Which `ALT` codes exist. Only `SWSHALT 127` for Boss's Orders is known, from the
+  [Limitless guide](https://docs.limitlesstcg.com/player/decklists).
+- Special Energy with a type in its name, other than Voltaic. The app writes them all in the same way.
+- What Live writes for a part without cards. The app leaves it out.
+- Endings after the number, such as `PH` in the
+  [sample of another tool](https://github.com/IceMaD/ptcgl-decklist-parser/blob/main/tests/data/decklist.fr.txt).
+  The app ignores one word after a set code it knows and a number.
+- Exports in other languages, and older exports.
+
+Decided:
+
+- An import always makes a new deck. Nothing is saved before the preview.
+- A line matches only when set code, number and name all agree. Every other line is listed with the
+  reason, and with every card of that name to choose from.
+- A Trainer or Energy found by name gets a suggestion, the newest legal printing, because the name is
+  enough for it to be the same card. That is how ALT codes and sets the app does not have are handled.
+- A Pokémon gets a suggestion only when all cards with its name, in that set if the app has it, are the
+  same card. Otherwise, or if the app does not have the set, nothing is chosen until the user does.
+- Lines without a card are left out, and the preview says how many. It also says when the lines do not
+  add up to the totals in the text. A part may count its cards instead, as Limitless does.
+- Equal lines are added up, because the app does not store which variant a copy is.
+- The text to export is beside the open deck, sorted like the deck. It warns about cards that left the
+  card data, which it leaves out, and about a set code and number that two cards share.
+- `npm run test:live` exports and imports every stored card.
+
+Other places that read or write deck text, tried on 2026-12-22 with the first three decks as the app
+exports them:
+
+| Place | Result |
+|---|---|
+| [Limitless deck builder](https://my.limitlesstcg.com/builder) | Imports all three with 60 cards, and copies the same cards back. Its text counts cards in the headings, writes `Darkness Energy MEE 15` and has no total. The app imports it |
+| [RK9 deck list creator](https://www.rk9.gg/decklist/), for official events | Imports two decks completely. In the third it refuses `Basic {D} Energy MEE 15` and `SVE 23`, also when the lines come from Live itself. `MEE 7` and `SVE 15` work. It was tried without an account, and no way to copy a list as text was found |
+| Pokémon TCG Online, the old game | Not tried. It writes `##Pokémon - 13`, then `* 1 Oranguru SUM 113`. The app shows such lines as not readable |
+
+Limitless and RK9 also import the fourth deck, as Live exports it, with all 60 cards. Both find the promo
+`PR-SV 189`. Limitless copies it back as `PR-SV`, and RK9 shows it as `SVP-189`.
 
 ### Phase 5: Odds and test hands (1 to 2 sessions)
 

@@ -102,6 +102,25 @@ describe('decks', () => {
     expect(() => decks.copy(999)).toThrow('no longer exists')
   })
 
+  it('imports a deck, adding up lines with the same printing', () => {
+    const id = decks.importCards('Imported', [
+      { id: 'mid-1', count: 1 },
+      { id: 'mid-2', count: 4 },
+      { id: 'mid-1', count: 2 },
+    ])
+    expect(decks.get(id)).toMatchObject({ name: 'Imported', canUndo: false })
+    expect(counts(id)).toEqual({ 'mid-1': 3, 'mid-2': 4 })
+  })
+
+  it('imports nothing when a card cannot be saved', () => {
+    const known = { id: 'mid-1', count: 40 }
+    expect(() => decks.importCards('x', [known, { id: 'mid-99', count: 1 }])).toThrow(
+      'not in the card data',
+    )
+    expect(() => decks.importCards('x', [known, known])).toThrow('at most 60')
+    expect(listDecks(databases.user)).toEqual([])
+  })
+
   it('adds and removes copies', () => {
     const id = createDeck(databases.user, 'Deck')
     decks.changeCard(id, 'mid-1', 1)

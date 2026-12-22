@@ -21,6 +21,7 @@ import {
 import { CardPicture } from './CardPicture'
 import { DeckContext, DRAG_TYPE } from './deckContext'
 import { DeckVersions } from './DeckVersions'
+import { ExportDeck } from './ExportDeck'
 import { formatDate, kindLabel, LEGALITY_LABELS } from './labels'
 import { SwapPrinting } from './SwapPrinting'
 
@@ -37,8 +38,8 @@ interface Props {
 export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
   const editor = useContext(DeckContext)
   const [view, setView] = useState<'list' | 'images'>('list')
-  /** Shown in place of the cards: the versions, or the printings for the card with this id. */
-  const [instead, setInstead] = useState<'versions' | { swap: string }>()
+  /** Shown in place of the cards: the versions, the text to export, or the printings for the card with this id. */
+  const [instead, setInstead] = useState<'versions' | 'export' | { swap: string }>()
   const [dropping, setDropping] = useState(false)
   const contents = useRef<HTMLDivElement>(null)
   /** Where the list of cards was scrolled to before something took its place. */
@@ -54,7 +55,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
   const swapping =
     typeof instead === 'object' ? deck.cards.find((card) => card.id === instead.swap) : undefined
 
-  const showsCards = instead !== 'versions' && !swapping
+  const showsCards = typeof instead !== 'string' && !swapping
   useLayoutEffect(() => {
     contents.current!.scrollTop = showsCards ? place.current : 0
   }, [showsCards])
@@ -135,6 +136,16 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
     </button>
   )
 
+  const insteadButton = (name: 'versions' | 'export', label: string) => (
+    <button
+      type="button"
+      aria-pressed={instead === name}
+      onClick={() => showInstead(instead === name ? undefined : name)}
+    >
+      {label}
+    </button>
+  )
+
   return (
     <section
       className={dropping ? 'deck-panel dropping' : 'deck-panel'}
@@ -171,13 +182,10 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
         >
           Undo
         </button>
-        <button
-          type="button"
-          aria-pressed={instead === 'versions'}
-          onClick={() => showInstead(instead === 'versions' ? undefined : 'versions')}
-        >
-          Versions
-        </button>
+        <div className="row">
+          {insteadButton('versions', 'Versions')}
+          {insteadButton('export', 'Export')}
+        </div>
       </div>
       <Problems problems={deck.problems} rotation={deck.rotation} />
       {error && <p role="alert">{error}</p>}
@@ -190,6 +198,8 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
               showCards()
             }}
           />
+        ) : instead === 'export' ? (
+          <ExportDeck deck={deck} />
         ) : swapping ? (
           <SwapPrinting
             card={swapping}
