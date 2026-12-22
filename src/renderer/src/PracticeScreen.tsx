@@ -92,10 +92,11 @@ function Practice({ cards }: { cards: DeckCard[] }) {
               () => setGame(drawForTurn(game)),
             )}
             {action('Keep hand', game.phase === 'choice', () => setGame(keepHand(game)))}
-            {action(
-              game.phase === 'choice' ? 'Take a mulligan' : 'Draw again',
-              game.phase !== 'playing',
-              () => setGame(drawAgain(game, Math.random)),
+            {action('Take a mulligan', game.phase === 'choice', () =>
+              setGame(drawAgain(game, Math.random)),
+            )}
+            {action('Draw again', game.phase === 'mulligan', () =>
+              setGame(drawAgain(game, Math.random)),
             )}
           </>
         )}

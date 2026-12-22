@@ -740,21 +740,23 @@ test('draws practice hands with the open deck', async () => {
     await row.getByRole('button', { name: 'Open', exact: true }).click()
   }
   /**
-   * Makes every shuffle put the card at this place in the deck on top, and the others after it in
-   * order. The deck has 50 Mega, then 4 Cinderace, then 6 Snorlax.
+   * Makes each next shuffle put the card at the next of these places in the deck on top, and the
+   * others after it in order. The deck has 50 Mega, then 4 Cinderace, then 6 Snorlax.
    */
-  const stack = (top: number) =>
-    page.evaluate((top) => {
-      const cards = Array.from({ length: 60 }, (_, index) => index)
+  const stack = (...tops: number[]) =>
+    page.evaluate((tops) => {
       const numbers: number[] = []
-      for (let last = 59; last > 0; last--) {
-        const other = cards.indexOf((top + last) % 60)
-        ;[cards[last], cards[other]] = [cards[other]!, cards[last]!]
-        numbers.push((other + 0.5) / (last + 1))
+      for (const top of tops) {
+        const cards = Array.from({ length: 60 }, (_, index) => index)
+        for (let last = 59; last > 0; last--) {
+          const other = cards.indexOf((top + last) % 60)
+          ;[cards[last], cards[other]] = [cards[other]!, cards[last]!]
+          numbers.push((other + 0.5) / (last + 1))
+        }
       }
       let next = 0
       Math.random = () => numbers[next++ % numbers.length]!
-    }, top)
+    }, tops)
   const hand = page.getByRole('region', { name: 'Opening hand' }).getByRole('listitem')
   const prizes = page.getByRole('region', { name: 'Prizes', exact: true })
   const drawn = page.getByRole('region', { name: 'Drawn cards' }).getByRole('listitem')
@@ -786,10 +788,12 @@ test('draws practice hands with the open deck', async () => {
   await expect(button('Keep hand')).toHaveAttribute('aria-disabled', 'true')
   await expect(button('Draw for turn 1')).toHaveAttribute('aria-disabled', 'true')
 
-  // One Cinderace, so the player chooses.
-  await stack(44)
-  await button('Draw again').click()
+  // One Cinderace, so the player chooses. A double click must not take the mulligan.
+  await expect(button('Take a mulligan')).toHaveAttribute('aria-disabled', 'true')
+  await stack(44, 43)
+  await button('Draw again').dblclick()
   await expect(page.getByText('no Basic Pokémon, but Cinderace can start')).toBeVisible()
+  await expect(button('Draw again')).toHaveAttribute('aria-disabled', 'true')
   await expectFacts('Setup', 53, 1)
   await stack(43)
   await button('Take a mulligan').click()

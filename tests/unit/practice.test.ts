@@ -97,6 +97,19 @@ describe('practice game', () => {
     expectWholeDeck(again, deck)
   })
 
+  it('keeps every hand with a Basic Pokémon, also when it has Cinderace', () => {
+    const deck = [pokemon('Scorbunny', 10), cinderace(20), energy(30)]
+    const random = createRandom(SEED)
+    let both = 0
+    for (let round = 0; round < 1000; round++) {
+      const { openingHand, phase } = startPractice(deck, random)
+      const hasBasic = openingHand.some(({ card }) => isBasicPokemon(card))
+      expect(phase === 'playing').toBe(hasBasic)
+      if (hasBasic && openingHand.some(({ card }) => card.canStart)) both++
+    }
+    expect(both).toBeGreaterThan(0)
+  })
+
   it('draws one card each turn until the deck is empty', () => {
     const deck = [pokemon('Pikachu', 20), energy(40)]
     const start = findGame(deck, 'playing')
