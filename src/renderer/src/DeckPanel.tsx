@@ -1,4 +1,4 @@
-import { useContext, useState, type DragEvent } from 'react'
+import { useContext, useState, type DragEvent, type FocusEvent, type PointerEvent } from 'react'
 import { countCards, DECK_SIZE, groupDeck } from '../../core/deck'
 import { MAX_COPIES, type Deck, type DeckCard } from '../../shared/decks'
 import { CardPicture } from './CardPicture'
@@ -17,6 +17,26 @@ export function DeckPanel({ deck, error, onOpen, onClose }: Props) {
   const editor = useContext(DeckContext)
   const [view, setView] = useState<'list' | 'images'>('list')
   const [dropping, setDropping] = useState(false)
+  /**
+   * Cards whose − was used. They stay listed at 0 until the pointer and the keyboard focus leave the
+   * panel, because the next card would otherwise move under the pointer and lose copies.
+   */
+  const [reduced, setReduced] = useState<ReadonlyMap<string, DeckCard>>(new Map())
+  const inDeck = new Set(deck.cards.map((card) => card.id))
+  const shown = [...deck.cards, ...[...reduced.values()].filter((card) => !inDeck.has(card.id))]
+
+  function removeOne(card: DeckCard) {
+    setReduced((last) => new Map(last).set(card.id, { ...card, count: 0 }))
+    editor?.change(card.id, -1)
+  }
+  function onPointerLeave(event: PointerEvent) {
+    // A click also focuses its button, but only the keyboard makes the focus visible.
+    if (!event.currentTarget.querySelector(':focus-visible')) setReduced(new Map())
+  }
+  function onBlur(event: FocusEvent) {
+    const panel = event.currentTarget
+    if (!panel.contains(event.relatedTarget) && !panel.matches(':hover')) setReduced(new Map())
+  }
 
   function onDragOver(event: DragEvent) {
     if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
@@ -50,6 +70,8 @@ export function DeckPanel({ deck, error, onOpen, onClose }: Props) {
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
+      onPointerLeave={onPointerLeave}
+      onBlur={onBlur}
     >
       <div className="row deck-title">
         <h2 title={deck.name}>{deck.name}</h2>
@@ -67,8 +89,8 @@ export function DeckPanel({ deck, error, onOpen, onClose }: Props) {
         </div>
       </div>
       {error && <p role="alert">{error}</p>}
-      {deck.cards.length === 0 && <p>Add cards with their + button, or drag them here.</p>}
-      {groupDeck(deck.cards).map(({ kind, count, cards }) => {
+      {shown.length === 0 && <p>Add cards with their + button, or drag them here.</p>}
+      {groupDeck(shown).map(({ kind, count, cards }) => {
         const title = kind === null ? 'Not in the card data' : kindLabel(kind)
         return (
           <section key={title} aria-label={title}>
@@ -89,7 +111,7 @@ export function DeckPanel({ deck, error, onOpen, onClose }: Props) {
                     <strong title={card.name}>{card.name}</strong>
                     <CardFacts card={card} />
                   </button>
-                  <Copies card={card} />
+                  <Copies card={card} onRemove={() => removeOne(card)} />
                 </li>
               ))}
             </ul>
@@ -117,7 +139,7 @@ function CardFacts({ card }: { card: DeckCard }) {
   )
 }
 
-function Copies({ card }: { card: DeckCard }) {
+function Copies({ card, onRemove }: { card: DeckCard; onRemove: () => void }) {
   const editor = useContext(DeckContext)
   const name = `${card.name}, ${card.setName} ${card.number}`
   return (
@@ -125,7 +147,9 @@ function Copies({ card }: { card: DeckCard }) {
       <button
         type="button"
         aria-label={`Remove one ${name}`}
-        onClick={() => editor?.change(card.id, -1)}
+        // Not `disabled`, which would drop the keyboard focus.
+        aria-disabled={card.count === 0}
+        onClick={() => card.count > 0 && onRemove()}
       >
         −
       </button>

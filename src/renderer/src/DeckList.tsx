@@ -23,15 +23,18 @@ export function DeckList({ openDeck, onOpen, onChange }: Props) {
   )
   useEffect(() => void load(), [load, openDeck])
 
-  async function run(action: () => Promise<unknown>) {
+  /** Returns whether it succeeded. */
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     try {
       await action()
       setError(undefined)
       setAsking(undefined)
       await load()
       onChange()
+      return true
     } catch (reason) {
       setError(String(reason))
+      return false
     }
   }
 
@@ -41,7 +44,7 @@ export function DeckList({ openDeck, onOpen, onChange }: Props) {
         label="New deck name"
         button="Create deck"
         onSave={(name) =>
-          void run(async () => {
+          run(async () => {
             onOpen(await window.api.createDeck(name))
           })
         }
@@ -58,7 +61,7 @@ export function DeckList({ openDeck, onOpen, onChange }: Props) {
                   label="Deck name"
                   button="Save name"
                   start={name}
-                  onSave={(next) => void run(() => window.api.renameDeck(id, next))}
+                  onSave={(next) => run(() => window.api.renameDeck(id, next))}
                   onCancel={() => setAsking(undefined)}
                 />
               ) : (
@@ -112,21 +115,24 @@ interface NameFormProps {
   label: string
   button: string
   start?: string
-  onSave: (name: string) => void
+  /** Returns whether the name was saved. If not, the typed name stays. */
+  onSave: (name: string) => Promise<boolean>
   onCancel?: () => void
 }
 
 function NameForm({ label, button, start = '', onSave, onCancel }: NameFormProps) {
   const [name, setName] = useState(start)
+  const [saving, setSaving] = useState(false)
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault()
-    onSave(name)
-    setName(start)
+    setSaving(true)
+    if (await onSave(name)) setName(start)
+    setSaving(false)
   }
 
   return (
-    <form className="row" onSubmit={submit}>
+    <form className="row" onSubmit={(event) => void submit(event)}>
       <input
         type="text"
         aria-label={label}
@@ -137,7 +143,7 @@ function NameForm({ label, button, start = '', onSave, onCancel }: NameFormProps
         onChange={(event) => setName(event.target.value)}
         onKeyDown={(event) => event.key === 'Escape' && onCancel?.()}
       />
-      <button type="submit" disabled={!name.trim()}>
+      <button type="submit" disabled={saving || !name.trim()}>
         {button}
       </button>
       {onCancel && (

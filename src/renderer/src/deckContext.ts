@@ -29,6 +29,7 @@ export function useDeck(dataVersion: string) {
       (deck) => {
         if (!current) return
         setLoaded(deck)
+        setError(undefined)
         if (!deck) setOpenId(undefined)
       },
       (reason: unknown) => current && setError(String(reason)),
@@ -41,6 +42,8 @@ export function useDeck(dataVersion: string) {
   const open = useCallback((id: number | undefined) => {
     setOpenId(id)
     setError(undefined)
+    // Tries again when the same deck could not be loaded.
+    setRequest((last) => last + 1)
   }, [])
   const reload = useCallback(() => setRequest((last) => last + 1), [])
 

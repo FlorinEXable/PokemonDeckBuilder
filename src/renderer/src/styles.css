@@ -631,6 +631,10 @@ fieldset select {
   padding: 0.1rem 0.5rem;
 }
 
+.deck-copies [aria-disabled='true'] {
+  opacity: 0.4;
+}
+
 .deck-copies span {
   min-width: 1.4rem;
   font-weight: 700;

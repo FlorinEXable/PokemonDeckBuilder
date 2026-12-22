@@ -113,6 +113,11 @@ export function App() {
                   />
                 </main>
               )}
+              {!deck.deck && deck.error && (
+                <p className="deck-panel" role="alert">
+                  The deck could not be opened. {deck.error}
+                </p>
+              )}
               {deck.deck && (
                 <DeckPanel
                   key={deck.deck.id}

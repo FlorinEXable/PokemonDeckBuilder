@@ -289,6 +289,8 @@ Decided in session A:
   the other construction rules wait for session B.
 - The interface sends "one more" or "one less", not a new count, so quick clicks are never lost.
 - A deck is grouped by kind of card, then sorted by name, so changing a count never moves a card.
+  A card reduced to 0 stays listed until the pointer and the keyboard focus leave the panel, so quick
+  clicks on − never reach the next card.
 - A card that left the card data stays in the deck under "Not in the card data", and can only be
   removed.
 - Deleting a deck asks first and cannot be undone. Two decks may have the same name.
