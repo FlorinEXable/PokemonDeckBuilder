@@ -11,6 +11,7 @@ import {
   type DeckSnapshot,
 } from '../../src/core/rotation'
 import { createCardBrowser } from '../../src/main/cards/browse'
+import { getCardVersions } from '../../src/main/db/cardQueries'
 import { saveCards } from '../../src/main/db/cards'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
 import { createDeck } from '../../src/main/db/decks'
@@ -177,14 +178,15 @@ describe('saved rule changes', () => {
     card('old-3', { name: 'Reprinted' }),
     card('old-4', { name: 'Reprinted', mark: 'J' }),
     card('old-5', { name: 'Older', mark: 'G' }),
+    card('new-1', { name: 'Newer', mark: 'J', setId: 'new' }),
   ]
 
   let folder: string
   let databases: Databases
   let date: string
 
-  const open = () => {
-    const rules = createFormatRules(databases.user, FORMAT, () => date)
+  const open = (format = FORMAT) => {
+    const rules = createFormatRules(databases.user, format, () => date)
     const browser = createCardBrowser(databases.cards, rules.getFormat, () => date)
     const decks = createDeckStore(databases.user, browser.listForDeck, browser.getComingRules)
     return { rules, browser, decks }
@@ -206,7 +208,8 @@ describe('saved rule changes', () => {
       logo: null,
       symbol: null,
     }
-    saveCards(databases.cards, { sets: [set], cards: CARDS }, {} as UpdateSummary)
+    const newSet = { ...set, id: 'new', name: 'New', liveCode: 'NEW', releaseDate: '2026-08-07' }
+    saveCards(databases.cards, { sets: [set, newSet], cards: CARDS }, {} as UpdateSummary)
     date = '2026-12-22'
   })
   afterEach(() => {
@@ -221,8 +224,9 @@ describe('saved rule changes', () => {
     for (const id of ['old-1', 'old-2', 'old-3']) decks.changeCard(affected, id, 1)
     decks.changeCard(safe, 'old-2', 1)
 
-    const check = browser.checkWith(rules.getFormatWith(APRIL), APRIL.from)
-    expect(decks.preview(check)).toEqual([
+    const { format, date: day } = rules.tryChange(APRIL)
+    expect(day).toBe(APRIL.from)
+    expect(decks.preview(browser.checkWith(format, day))).toEqual([
       { id: affected, name: 'Affected', cards: ['Leaves OLD 1'] },
     ])
     expect(decks.get(affected)!.rotation).toEqual([])
@@ -257,6 +261,52 @@ describe('saved rule changes', () => {
     rules.remove('2026-04-10')
     expect(legalityProblems(decks, id)).toHaveLength(1)
     expect(rules.describe([]).periods.at(-1)).toMatchObject({ marks: ['H', 'I', 'J'], own: false })
+  })
+
+  it('previews a date in the past with the cards of today', () => {
+    const { rules, browser, decks } = open()
+    const id = createDeck(databases.user, 'Deck')
+    // The set of new-1 was released after the change.
+    for (const card of ['old-1', 'new-1']) decks.changeCard(id, card, 1)
+    const { format, date: day } = rules.tryChange({ from: '2026-05-01', marks: ['I', 'J'] })
+    expect(decks.preview(browser.checkWith(format, day))).toEqual([
+      { id, name: 'Deck', cards: ['Leaves OLD 1'] },
+    ])
+  })
+
+  it('does not blame a card update for a rule change made meanwhile', () => {
+    const { rules, browser, decks } = open()
+    decks.changeCard(createDeck(databases.user, 'Deck'), 'old-1', 1)
+    const format = rules.getFormat()
+    const takeSnapshot = () =>
+      decks.takeSnapshot(getCardVersions(databases.cards), browser.checkWith(format, date))
+    const before = takeSnapshot()
+    rules.save({ from: '2026-05-01', marks: ['I', 'J'] })
+    expect(decks.list()[0]!.notLegal).toEqual(['Leaves OLD 1'])
+    expect(compareDecks(before, takeSnapshot())).toEqual([])
+  })
+
+  it('tells when a change overrides official rules', () => {
+    const official = (from: string, ...marks: string[]): Format => ({
+      ...FORMAT,
+      periods: [...FORMAT.periods, { from, marks, banned: [] }],
+    })
+    const overridden = (format?: Format) =>
+      open(format)
+        .rules.describe([])
+        .periods.find(({ from }) => from === APRIL.from)!.official
+    open().rules.save(APRIL)
+    // Only a guess, as long as there are no official rules to override.
+    expect(overridden()).toBeNull()
+    expect(overridden(official('2027-04-09', 'I', 'J', 'K'))).toEqual(['I', 'J', 'K'])
+    expect(overridden(official(APRIL.from, 'I', 'J', 'K'))).toEqual(['I', 'J', 'K'])
+    expect(overridden(official('2027-04-09', 'J', 'I'))).toBeNull()
+    // The official rules start later, so they win from then on.
+    expect(overridden(official('2027-04-16', 'I', 'J', 'K'))).toBeNull()
+
+    date = '2027-05-01'
+    expect(overridden(official('2027-04-09', 'I', 'J', 'K'))).toEqual(['I', 'J', 'K'])
+    expect(overridden(official('2027-04-16', 'I', 'J', 'K'))).toBeNull()
   })
 
   it('describes the rules, and offers the mark that comes next', () => {

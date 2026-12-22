@@ -115,8 +115,11 @@ export function createCardBrowser(
   const list = (ids: string[]) => addLegality(listCardsById(db, ids))
 
   /** The stored cards with the same name, and the ids of those that are the same card. */
-  function getNamesakes({ id, name }: Pick<CardListItem, 'id' | 'name'>) {
-    const sameName = prepare().byName.get(deckNameKey(name)) ?? []
+  function getNamesakes(
+    { id, name }: Pick<CardListItem, 'id' | 'name'>,
+    { byName }: Pick<Prepared, 'byName'>,
+  ) {
+    const sameName = byName.get(deckNameKey(name)) ?? []
     const key = sameCardKey(sameName.find((other) => other.id === id)!)
     const printings = sameName.filter((other) => sameCardKey(other) === key)
     return { sameName, printings: new Set(printings.map((other) => other.id)) }
@@ -125,10 +128,12 @@ export function createCardBrowser(
   /** Like `list`, with what a deck needs to know. */
   function listForDeck(ids: string[]): DeckCardInfo[] {
     const facts = getDeckFacts(db, ids)
+    // Once for all cards, because it reads the rules and the data version each time.
+    const prepared = prepare()
     return list(ids).map((card) => ({
       ...card,
       ...facts.get(card.id)!,
-      hasOtherPrintings: getNamesakes(card).printings.size > 1,
+      hasOtherPrintings: getNamesakes(card, prepared).printings.size > 1,
     }))
   }
 
@@ -137,7 +142,7 @@ export function createCardBrowser(
     const stored = getCard(db, id)
     if (!stored) return null
     const { card, set } = stored
-    const { sameName, printings } = getNamesakes(card)
+    const { sameName, printings } = getNamesakes(card, prepare())
     const others = list(sameName.map((other) => other.id)).filter((other) => other.id !== id)
 
     return {

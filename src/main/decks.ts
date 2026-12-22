@@ -77,12 +77,16 @@ export function createDeckStore(
   }
 
   /** To find out what a card update changes. `versions` are the stored cards. */
-  function takeSnapshot(versions: readonly CardVersion[]): DeckSnapshot[] {
+  function takeSnapshot(versions: readonly CardVersion[], check: CardCheck): DeckSnapshot[] {
     const hashes = new Map(versions.map(({ id, hash }) => [id, hash]))
     return getAll().map(({ summary: { id, name }, cards }) => ({
       id,
       name,
-      cards: cards.map((card) => ({ ...card, hash: hashes.get(card.id) })),
+      cards: cards.map((card) => ({
+        ...card,
+        legality: check(card.id) ?? card.legality,
+        hash: hashes.get(card.id),
+      })),
     }))
   }
 

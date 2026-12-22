@@ -32,6 +32,8 @@ export interface FormatRules {
   periods: (FormatPeriod & {
     /** Entered by the user, and not part of the app. */
     own: boolean
+    /** The marks of the app's own rules, when a change by the user overrides them. */
+    official: string[] | null
     state: 'past' | 'current' | 'coming'
   })[]
   /** The marks to choose from. */

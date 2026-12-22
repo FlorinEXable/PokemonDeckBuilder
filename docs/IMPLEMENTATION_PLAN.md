@@ -325,7 +325,8 @@ Decided in session C:
   and the screen says so.
 - The deck list and the check of the open deck warn about coming changes. A card is listed only at the
   first change that takes it. These warnings do not make a deck "not ready", because it can still be played.
-- A user's change stays after an app update brings official rules for the same date, until it is removed.
+- A user's change stays after an app update brings official rules for the same date or an earlier one,
+  until it is removed. The Rotation screen then says that it overrides them, and shows their marks.
 
 ### Phase 4: Import and export (1 session)
 

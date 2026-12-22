@@ -99,21 +99,23 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))
   const decks = createDeckStore(databases.user, browser.listForDeck, browser.getComingRules)
   ipcMain.handle(CHANNELS.updateCards, async (): Promise<UpdateResult> => {
-    const before = decks.takeSnapshot(getCardVersions(databases.cards))
+    // The same rules and date for both, so that only the update makes a difference.
+    const format = rules.getFormat()
+    const date = today()
+    const takeSnapshot = () =>
+      decks.takeSnapshot(getCardVersions(databases.cards), browser.checkWith(format, date))
+    const before = takeSnapshot()
     const result = await updater.run()
     if (result.status !== 'done') return result
     if (result.summary.first) return { ...result, decks: [] }
-    const after = decks.takeSnapshot(getCardVersions(databases.cards))
-    return { ...result, decks: compareDecks(before, after) }
+    return { ...result, decks: compareDecks(before, takeSnapshot()) }
   })
   ipcMain.handle(CHANNELS.getFormatRules, () =>
     rules.describe(getFilterOptions(databases.cards).marks),
   )
   ipcMain.handle(CHANNELS.previewRuleChange, (_event, change: unknown) => {
-    const wanted = ruleChange.parse(change)
-    // A change in the past matters for today.
-    const date = wanted.from > today() ? wanted.from : today()
-    return decks.preview(browser.checkWith(rules.getFormatWith(wanted), date))
+    const { format, date } = rules.tryChange(ruleChange.parse(change))
+    return decks.preview(browser.checkWith(format, date))
   })
   ipcMain.handle(CHANNELS.saveRuleChange, (_event, change: unknown) =>
     rules.save(ruleChange.parse(change)),

@@ -142,6 +142,7 @@ export function App() {
           ))}
           <main className="catalog-screen" hidden={screen !== 'decks'}>
             <DeckList
+              active={screen === 'decks'}
               openDeck={deck.deck}
               dataVersion={dataVersion}
               onOpen={openDeck}

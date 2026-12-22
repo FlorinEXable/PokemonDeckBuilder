@@ -5,6 +5,8 @@ import { formatDate } from './labels'
 import { NameForm } from './NameForm'
 
 interface Props {
+  /** Whether this screen is shown. */
+  active: boolean
   /** The deck beside the cards. The list is read again when it changes. */
   openDeck: Deck | null
   /** Changes when the stored cards or their legality do. */
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** Every saved deck, with what can be done to a whole deck. */
-export function DeckList({ openDeck, dataVersion, onOpen, onChange }: Props) {
+export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Props) {
   const [decks, setDecks] = useState<DeckSummary[]>()
   const [error, setError] = useState<string>()
   /** The deck whose name is being changed or whose deletion must be confirmed. */
@@ -25,7 +27,10 @@ export function DeckList({ openDeck, dataVersion, onOpen, onChange }: Props) {
     () => window.api.listDecks().then(setDecks, (reason: unknown) => setError(String(reason))),
     [],
   )
-  useEffect(() => void load(), [load, openDeck, dataVersion])
+  // Checking every deck is too slow to repeat for each change of the deck beside the cards.
+  useEffect(() => {
+    if (active) void load()
+  }, [active, load, openDeck, dataVersion])
 
   /** Returns whether it succeeded. */
   async function run(action: () => Promise<unknown>): Promise<boolean> {

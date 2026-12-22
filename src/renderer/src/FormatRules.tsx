@@ -81,7 +81,7 @@ export function FormatRules({ active, dataVersion, onOpenDeck, onChange }: Props
     <div className="format-rules">
       <h2>{rules.name} rules</h2>
       <ul className="decks" aria-label="Rules by date">
-        {rules.periods.map(({ from, marks, own, state }) => (
+        {rules.periods.map(({ from, marks, own, official, state }) => (
           <li key={from} aria-label={`Rules from ${formatDate(from)}`}>
             <div className="deck-name">
               <strong>
@@ -91,6 +91,12 @@ export function FormatRules({ active, dataVersion, onOpenDeck, onChange }: Props
                 From {formatDate(from)}
                 {own && ' · added by you'}
               </span>
+              {official && (
+                <span className="not-yet-legal">
+                  Overrides the official rules for this date: marks {official.join(', ')}. Remove
+                  your change to use them.
+                </span>
+              )}
             </div>
             {own && (
               <button

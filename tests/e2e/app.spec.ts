@@ -650,6 +650,7 @@ test('previews a rotation, then warns about saved rules', async () => {
   await expect(page.getByText('This date is not in the future')).toBeVisible()
   await save.click()
   await expect(rules).toContainText('Now: marks I, J')
+  await expect(rules).toContainText('Overrides the official rules for this date: marks H, I, J')
   await tab('Browse cards').click()
   await expect(check).toContainText('Regulation mark H is not legal: Pikachu')
   await expect(page.getByTestId('sv05-190').getByText('Not legal', { exact: true })).toBeVisible()
