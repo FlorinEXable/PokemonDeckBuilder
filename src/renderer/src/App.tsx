@@ -1,59 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import type { AppStatus } from '../../shared/api'
+import { CardCheck } from './CardCheck'
+import { CardUpdate } from './CardUpdate'
 
-/** Temporary phase 0 screen: proves the interface, databases and storage work together. */
+/** Plain phase 1 screen. The card browser replaces it in phase 2. */
 export function App() {
   const [status, setStatus] = useState<AppStatus>()
-  const [saved, setSaved] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  const [error, setError] = useState<string>()
+  const [hasCards, setHasCards] = useState(false)
 
   useEffect(() => {
-    Promise.all([window.api.getStatus(), window.api.getSetting('testValue')])
-      .then(([nextStatus, value]) => {
-        setStatus(nextStatus)
-        setSaved(value)
-      })
-      .catch((reason: unknown) => setError(String(reason)))
+    window.api.getStatus().then(setStatus, console.error)
   }, [])
-
-  async function save(event: FormEvent) {
-    event.preventDefault()
-    try {
-      await window.api.setSetting('testValue', draft)
-      setSaved(await window.api.getSetting('testValue'))
-      setDraft('')
-      setError(undefined)
-    } catch (reason) {
-      setError(String(reason))
-    }
-  }
 
   return (
     <main>
       <h1>Pokemon Deck Builder</h1>
-      <p>The foundation is working. Cards arrive in phase 1.</p>
-      {error && <p role="alert">{error}</p>}
-
-      <section>
-        <h2>Storage check</h2>
-        <form onSubmit={save}>
-          <label htmlFor="test-value">Test value</label>
-          <input
-            id="test-value"
-            value={draft}
-            maxLength={200}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button type="submit" disabled={!draft}>
-            Save
-          </button>
-        </form>
-        <p>
-          Saved value: <strong data-testid="saved-value">{saved ?? 'none yet'}</strong>
-        </p>
-      </section>
-
+      <CardUpdate onCardsChange={setHasCards} />
+      {hasCards && <CardCheck />}
       {status && (
         <section>
           <h2>Details</h2>

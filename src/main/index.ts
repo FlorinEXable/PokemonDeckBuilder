@@ -1,6 +1,10 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
+import { createImageStore } from './cards/images'
+import type { CardUpdater } from './cards/update'
+import { getImageCard } from './db/cardQueries'
 import { openDatabases, type Databases } from './db/databases'
+import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerIpc } from './ipc'
 
 // Tests use their own folder, and development never touches the installed app's data.
@@ -8,7 +12,10 @@ const customDataFolder = process.env['DECK_BUILDER_DATA']
 if (customDataFolder) app.setPath('userData', customDataFolder)
 else if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')} (dev)`)
 
+registerImageScheme()
+
 let databases: Databases | undefined
+let updater: CardUpdater | undefined
 let mainWindow: BrowserWindow | undefined
 
 function createWindow(): void {
@@ -51,7 +58,12 @@ async function start(): Promise<void> {
     app.exit(1)
     return
   }
-  registerIpc(databases)
+  const { cards } = databases
+  const images = createImageStore(join(app.getPath('userData'), 'images'), (id) =>
+    getImageCard(cards, id),
+  )
+  serveImages(images.get)
+  updater = registerIpc(databases).updater
   createWindow()
 }
 
@@ -62,7 +74,10 @@ if (app.requestSingleInstanceLock()) {
     mainWindow?.focus()
   })
   app.on('window-all-closed', () => app.quit())
-  app.on('will-quit', () => databases?.close())
+  app.on('will-quit', () => {
+    updater?.cancel()
+    databases?.close()
+  })
   void start()
 } else {
   app.quit()

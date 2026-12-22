@@ -121,6 +121,11 @@ export async function getSet(listing: SetListing, options: HttpOptions): Promise
   }
 }
 
+/** The only size saved. It is sharp enough for a card page, at about 90 KB. */
+export function imageUrl(image: string): string {
+  return `${image}/high.webp`
+}
+
 export async function getSetCards(setId: string, options: HttpOptions): Promise<Card[]> {
   const query = `{ cards(
     filters: { id: "${setId}-" }, pagination: { page: 1, itemsPerPage: ${PAGE_SIZE} }

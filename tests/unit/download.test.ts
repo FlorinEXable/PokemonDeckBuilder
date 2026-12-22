@@ -3,9 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CardSources } from '../../src/main/cards/config'
-import { downloadCards } from '../../src/main/cards/download'
+import { downloadCards, type DownloadOptions } from '../../src/main/cards/download'
 import { contentHash, saveCards } from '../../src/main/db/cards'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
+import type { UpdateSummary } from '../../src/shared/api'
 
 // Small made-up answers in the format of each source.
 const CARDS = [
@@ -59,6 +60,17 @@ const REFERENCES = [
 
 const SOURCES: CardSources = { series: ['sv'], marks: ['H'], sets: { sv05: { tagSource: 'sv5' } } }
 
+const SUMMARY: UpdateSummary = {
+  finishedAt: '2026-12-22T12:00:00.000Z',
+  first: true,
+  newSets: [],
+  added: 3,
+  changed: 0,
+  removed: 0,
+  changes: [],
+  issues: [],
+}
+
 type Answers = Record<string, () => Response>
 
 function answers(changes: Answers = {}): Answers {
@@ -78,14 +90,19 @@ function answers(changes: Answers = {}): Answers {
   }
 }
 
-function download(changes?: Answers, signal?: AbortSignal, sources = SOURCES) {
+function download(
+  changes?: Answers,
+  signal?: AbortSignal,
+  sources = SOURCES,
+  extra: Partial<DownloadOptions> = {},
+) {
   const routes = Object.entries(answers(changes))
   const fakeFetch = async (url: string | URL | Request) => {
     const route = routes.find(([end]) => String(url).endsWith(end))
     return route ? route[1]() : new Response('', { status: 404 })
   }
   return downloadCards(
-    { fetch: fakeFetch as typeof fetch, retryDelayMs: 0, ...(signal && { signal }) },
+    { fetch: fakeFetch as typeof fetch, retryDelayMs: 0, ...(signal && { signal }), ...extra },
     sources,
     [],
   )
@@ -131,6 +148,25 @@ describe('downloading', () => {
     }
     await expect(download({ '/sets/sv05': busy })).rejects.toThrow(`status ${status}`)
     expect(calls).toBe(3)
+  })
+
+  it('reports progress per set', async () => {
+    const steps: unknown[] = []
+    const options = { onProgress: (progress: unknown) => steps.push(progress) }
+    await download({}, undefined, SOURCES, options)
+    expect(steps).toEqual([
+      { setsDone: 0, setsTotal: 1 },
+      { setsDone: 1, setsTotal: 1 },
+    ])
+  })
+
+  it('explains a lost connection', async () => {
+    const offline = () => {
+      throw new TypeError('fetch failed')
+    }
+    await expect(download({ '/sets/sv05': offline })).rejects.toThrow(
+      'Could not reach api.tcgdex.net. Check your internet connection.',
+    )
   })
 
   it('refuses ids that could change a query or address', async () => {
@@ -195,7 +231,7 @@ describe('storing cards', () => {
   const count = (table: string) => all(`SELECT COUNT(*) AS n FROM ${table}`)[0]?.['n']
 
   it('stores every part of a card', async () => {
-    saveCards(databases.cards, await download())
+    saveCards(databases.cards, await download(), SUMMARY)
     expect(all('SELECT name, mark, energy_type FROM cards ORDER BY id')).toEqual([
       { name: 'Flabébé', mark: 'H', energy_type: null },
       { name: 'Prism Energy', mark: 'H', energy_type: 'Special' },
@@ -210,7 +246,7 @@ describe('storing cards', () => {
   })
 
   it('finds names without accents, and Ability text', async () => {
-    saveCards(databases.cards, await download())
+    saveCards(databases.cards, await download(), SUMMARY)
     for (const words of ['flabebe', 'prevent damage']) {
       const search = databases.cards.prepare(
         'SELECT card_id FROM card_search WHERE card_search = ?',
@@ -220,7 +256,7 @@ describe('storing cards', () => {
   })
 
   it('finds Energy codes by the name of the type', async () => {
-    saveCards(databases.cards, await download())
+    saveCards(databases.cards, await download(), SUMMARY)
     expect(all(`SELECT card_id FROM card_search WHERE card_search MATCH '"fire energy"'`)).toEqual([
       { card_id: 'sv05-001' },
     ])
@@ -229,16 +265,16 @@ describe('storing cards', () => {
 
   it('replaces old cards completely', async () => {
     const data = await download()
-    saveCards(databases.cards, data)
-    saveCards(databases.cards, { ...data, cards: data.cards.slice(1) })
+    saveCards(databases.cards, data, SUMMARY)
+    saveCards(databases.cards, { ...data, cards: data.cards.slice(1) }, SUMMARY)
     expect(['cards', 'card_search', 'attacks', 'card_tags'].map(count)).toEqual([2, 2, 0, 0])
   })
 
   it('keeps the old cards when saving fails', async () => {
     const data = await download()
-    saveCards(databases.cards, data)
+    saveCards(databases.cards, data, SUMMARY)
     const broken = { ...data, cards: [...data.cards.slice(1), data.cards[1]!] }
-    expect(() => saveCards(databases.cards, broken)).toThrow()
+    expect(() => saveCards(databases.cards, broken, SUMMARY)).toThrow()
     expect(['cards', 'card_search', 'attacks'].map(count)).toEqual([3, 3, 1])
   })
 

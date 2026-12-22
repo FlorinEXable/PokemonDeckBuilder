@@ -63,6 +63,8 @@ Neither source is always right.
 | Promo sets repeat names: there are several Eevee in SVP | Never match by name alone; otherwise the name, HP and all attack and Ability names must match |
 | My First Battle announces 48 cards but has 34 | `cards` in `data/card-sources.json` |
 | 30th Celebration and its Classic Collection share the Live code `30C` and the numbers 001 to 030. Classic cards print their original number: Scizor ex is 108/115, not 025 | Not handled yet. Import must also compare the name |
+| The fallback for images uses the printed numbers of the 30th Classic Collection: its 004 is Charizard, ours is Genesect-EX | The fallback is used only for sets with an `imageSource` in `data/card-sources.json` |
+| The fallback answers with a card back for a card it lacks, such as `mep-Museum` and `svp-500` | Compared with the answer for a card that does not exist |
 | TCGdex marks every Delta Reign ex card as `EX` in `suffix` | `suffix` is not used; ex is read from the name |
 
 Matching by name alone was a real mistake during development. It paired SVP 197 Koraidon ex with a
@@ -117,13 +119,16 @@ reprint (`30th-c-005`) without a Trainer type. Misty has no mark, so it is not S
 2. Find its id in the second source's
    [set list](https://github.com/PokemonTCG/pokemon-tcg-data/blob/master/sets/en.json) and add it to
    `data/card-sources.json`. Use `null` if there is no file for it. Ids differ: `sv10.5b` is `zsv10pt5`.
-3. If it has a new regulation mark, confirm it on a card and add it to `marks` in the same file.
-4. Run `npm run test:live` again and look at every reported card.
-5. Write a throwaway script, outside the repository, that compares the fields listed as not detected.
+3. If it has a new regulation mark, confirm it on a card and add it to `marks` in the same file. It
+   becomes legal only when it is also added to a period in `data/formats.json`.
+4. If TCGdex has no images for it, look at several images from the fallback. Add its set id there as
+   `imageSource` only if every number shows the right card.
+5. Run `npm run test:live` again and look at every reported card.
+6. Write a throwaway script, outside the repository, that compares the fields listed as not detected.
    Match by number and name. Also count the distinct values of each field in the set: odd ones such
    as `j`, `None` or `x2` stand out immediately.
-6. Look for the same field missing across a whole set. That is how Black Bolt and Delta Reign were found.
-7. Check disagreements on the printed card, then add corrections.
+7. Look for the same field missing across a whole set. That is how Black Bolt and Delta Reign were found.
+8. Check disagreements on the printed card, then add corrections.
 
 New sets are the most likely to be wrong. Delta Reign, the newest here, had the most kinds of problem.
 
@@ -161,4 +166,6 @@ Do not commit the images.
 | `src/core/cards/enrich.ts` | Matching, filling gaps, corrections and tags |
 | `src/core/cards/check.ts` | What is reported and what stops a download |
 | `src/main/cards/tcgdex.ts`, `tagSource.ts` | The only code that knows each source |
+| `src/main/cards/images.ts`, `fallbackImages.ts` | Saving images, and the only code that knows the fallback |
+| `src/main/cards/update.ts` | Comparing with the stored cards and saving |
 | `tests/unit/cards.test.ts` | An example of most problems above |

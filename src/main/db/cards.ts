@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { searchText } from '../../core/cards/normalize'
+import type { UpdateSummary } from '../../shared/api'
 import type { Card, CardSet } from '../../shared/cards'
 
-/** Replaces all card data in one step. If anything fails, the old cards stay. */
+/** Replaces all card data and logs the update in one step. If anything fails, the old cards stay. */
 export function saveCards(
   db: DatabaseSync,
   data: { sets: readonly CardSet[]; cards: readonly Card[] },
+  summary: UpdateSummary,
 ): void {
   db.exec('BEGIN IMMEDIATE')
   try {
@@ -14,6 +16,7 @@ export function saveCards(
     db.exec('DELETE FROM card_search; DELETE FROM cards; DELETE FROM sets;')
     insertSets(db, data.sets)
     insertCards(db, data.cards)
+    db.prepare('INSERT INTO update_log (summary) VALUES (?)').run(JSON.stringify(summary))
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
