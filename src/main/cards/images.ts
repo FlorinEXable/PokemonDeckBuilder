@@ -33,7 +33,7 @@ const FORMATS = [
 
 /** Pictures downloaded at once by `downloadAll`. */
 const PARALLEL = 6
-/** After this many failures without a success, the internet or the source is gone. */
+/** After this many failures without a success, a source or the internet is gone. */
 const MAX_FAILURES = 10
 
 export type ImageStore = ReturnType<typeof createImageStore>
@@ -89,7 +89,8 @@ export function createImageStore(
 
   /**
    * Saves the picture of every card that does not have one yet. Rejects when pictures cannot be
-   * saved or no longer arrive, and when `signal` stops it. Pictures saved until then are kept.
+   * saved or the main source is gone, and when `signal` stops it. Pictures saved until then are
+   * kept. Without the fallback, only the cards that need it fail.
    */
   async function downloadAll(
     ids: readonly string[],
@@ -102,20 +103,24 @@ export function createImageStore(
     const progress = { done: ids.length - wanted.length, total: ids.length }
     onProgress({ ...progress })
 
-    let failuresInARow = 0
+    const failuresInARow = { main: 0, fallback: 0 }
+    const hasFallback = () => failuresInARow.fallback < MAX_FAILURES
     const downloadOne = async (id: string) => {
       signal.throwIfAborted()
       const card = findSafeCard(id)
       try {
         // It may have been viewed, and so saved, since the start.
         if (card && (await read(id))) return
-        const image = card && !missing.has(id) ? await download(card, { ...options, signal }) : null
+        const image =
+          card && !missing.has(id)
+            ? await download(card, { ...options, signal }, hasFallback)
+            : null
         signal.throwIfAborted()
         if (!image) {
           counts.missing++
           return
         }
-        failuresInARow = 0
+        failuresInARow[image.source] = 0
         await save(image.fileName, image.data).catch((cause: unknown) => {
           throw new SaveError(`Pictures cannot be saved in ${folder}.`, { cause })
         })
@@ -124,7 +129,9 @@ export function createImageStore(
         if (signal.aborted || error instanceof SaveError) throw error
         console.error(`The picture of card ${id} was not downloaded:`, error)
         counts.failed++
-        if (++failuresInARow >= MAX_FAILURES) throw error
+        const source = error instanceof FallbackError ? 'fallback' : 'main'
+        failuresInARow[source]++
+        if (failuresInARow.main >= MAX_FAILURES) throw error
       }
     }
     await mapLimited(wanted, PARALLEL, async (id) => {
@@ -193,28 +200,39 @@ export function createImageStore(
   }
 
   /** Null, also remembered in `missing`, when no source has a picture. */
-  async function download(card: ImageCard, http: HttpOptions) {
-    const data = await request(card, http)
-    if (!data) {
+  async function download(card: ImageCard, http: HttpOptions, hasFallback = () => true) {
+    const found = await request(card, http, hasFallback)
+    if (!found) {
       missing.add(card.id)
       return null
     }
+    const { data, source } = found
     const format = formatOf(data)
-    if (!format) throw new Error(`The picture of card ${card.id} is not a WebP or PNG image.`)
-    return { data, type: format.type, fileName: `${card.id}.${format.extension}` }
+    if (!format) {
+      const message = `The picture of card ${card.id} is not a WebP or PNG image.`
+      throw source === 'fallback' ? new FallbackError(message) : new Error(message)
+    }
+    return { data, source, type: format.type, fileName: `${card.id}.${format.extension}` }
   }
 
-  async function request(card: ImageCard, http: HttpOptions): Promise<Uint8Array | null> {
+  async function request(
+    card: ImageCard,
+    http: HttpOptions,
+    hasFallback: () => boolean,
+  ): Promise<{ data: Uint8Array; source: 'main' | 'fallback' } | null> {
     const main = card.image && (await getBytes(imageUrl(card.image), http))
-    if (main) return main
+    if (main) return { data: main, source: 'main' }
     const { imageSource, imageNumbers } = sources.sets[card.setId] ?? {}
     const number = imageNumbers ? imageNumbers[card.number] : card.number
     if (!imageSource || !number) return null
-    const [fallback, back] = await Promise.all([
+    if (!hasFallback()) throw new FallbackError('Skipped, because the fallback does not answer.')
+    const [data, back] = await Promise.all([
       getBytes(fallbackImageUrl(imageSource, number), http),
       getCardBack(),
-    ])
-    return fallback && hash(fallback) !== back ? fallback : null
+    ]).catch((cause: unknown) => {
+      throw new FallbackError(cause instanceof Error ? cause.message : String(cause), { cause })
+    })
+    return data && hash(data) !== back ? { data, source: 'fallback' } : null
   }
 
   /** The fallback source answers with a card back, not an error, when it lacks a card. */
@@ -288,6 +306,7 @@ export function createImageStore(
 }
 
 class SaveError extends Error {}
+class FallbackError extends Error {}
 
 /** The card a file belongs to. Undefined for files that are not pictures. */
 const pictureId = (fileName: string) => /^(.+)\.(?:webp|png)$/.exec(fileName)?.[1]

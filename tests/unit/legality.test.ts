@@ -112,7 +112,7 @@ describe('Standard legality', () => {
     const legal = trainer({ id: 'old-2', mark: 'I' })
     const energy = card({ setId: 'early', category: 'Energy', energyType: 'Basic', mark: null })
     expect(check(trainer({ setId: 'early', mark: null }), [legal], TODAY, format).reason).toBe(
-      'Cards from its set are not tournament legal',
+      'Cards from its set are not legal in Standard',
     )
     expect(check(energy, [], TODAY, format).status).toBe('not-legal')
     expect(check(trainer(), [{ ...legal, setId: 'early' }], TODAY, format).status).toBe('not-legal')

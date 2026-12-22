@@ -71,7 +71,9 @@ export function createLegalityChecker(
 
   return (card) => {
     if (banned.has(card.id)) return notLegal(`Banned in ${format.name}`)
-    if (excluded.has(card.setId)) return notLegal('Cards from its set are not tournament legal')
+    if (excluded.has(card.setId)) {
+      return notLegal(`Cards from its set are not legal in ${format.name}`)
+    }
     const from = legalFrom(card)
     if (!from) return notLegal('The release date of its set is unknown')
     if (from > date) {

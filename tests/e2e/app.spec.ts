@@ -270,6 +270,25 @@ test('downloads all pictures', async () => {
   await expect(result).toContainText('There were no new pictures to save.')
 })
 
+test('stops downloading pictures', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  // Pictures that never arrive.
+  await app!.evaluate(() => {
+    globalThis.fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error))
+      })
+  })
+  await page.getByRole('button', { name: 'Download all pictures' }).click()
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByTestId('picture-result')).toContainText('The download was stopped.')
+  await expect(page.getByRole('button', { name: 'Download all pictures' })).toBeEnabled()
+})
+
 test('saves pictures in the folder you choose', async () => {
   let page = await launch()
   await expect(page.getByTestId('picture-folder')).toHaveText(join(folder, 'images'))

@@ -163,8 +163,9 @@ Older series arrive with Expanded.
 - A card back from the fallback is recognised by asking for a card that does not exist and comparing.
 - Saved images are not downloaded again if the source replaces them.
 - "Download all pictures" saves the missing ones, six at a time, newest sets first. It can be stopped and
-  continues where it was. It gives up after 10 failures without a success, or when a picture cannot be
-  saved. Single failures are only counted.
+  continues where it was. It gives up when a picture cannot be saved, or after 10 failures of the main
+  source without a success. After 10 of the fallback, only the cards that need it are skipped and
+  counted as failed. Single failures are only counted.
 
 ## 5. Legality and rotation
 

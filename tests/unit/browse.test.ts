@@ -267,6 +267,17 @@ describe('card details', () => {
     expect(found(browser.getDetails('old-5')!.printings)).toEqual(['mid-5'])
   })
 
+  it('does not mix up ex and the older EX, which are different names', () => {
+    save([
+      card('mid-1', { name: 'Genesect ex' }),
+      card('mid-2', { name: 'Genesect ex', hp: 70 }),
+      card('old-1', { name: 'Genesect EX' }),
+      card('old-2', { name: 'Genesect-EX', hp: 70 }),
+    ])
+    expect(found(browser.getDetails('mid-1')!.sameName)).toEqual(['mid-2'])
+    expect(found(browser.getDetails('old-1')!.sameName)).toEqual(['old-2'])
+  })
+
   it('shows the newest legal printing for each evolution', () => {
     save([
       card('old-1', { mark: 'G' }),

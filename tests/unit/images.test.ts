@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cardSources, type CardSources } from '../../src/main/cards/config'
 import { NO_SUCH_CARD_URL } from '../../src/main/cards/fallbackImages'
 import { createImageStore, type ImageCard } from '../../src/main/cards/images'
+import { createPictureDownloader } from '../../src/main/cards/pictureDownload'
 
 const WEBP = 'RIFF\x01\x02\x03\x04WEBPdata'
 const PNG = '\x89PNG\r\n\x1a\ndata'
@@ -301,6 +302,59 @@ describe('card pictures', () => {
     await expect(run(images, undefined, undefined, many)).rejects.toThrow(/internet connection/)
     expect(requests.length).toBeLessThan(100)
     log.mockRestore()
+  })
+
+  it.each([
+    ['is gone', offline],
+    ['sends something else', () => new Response(`Busy ${requests.length}`)],
+  ])('goes on without the fallback when only that %s', async (_name, broken) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const images = createImageStore(
+      folder,
+      // The first 50 cards have a picture only in the fallback.
+      (id) =>
+        Number(id.slice(5)) < 50
+          ? { id, setId: 'svp', number: '85', image: null }
+          : { id, setId: 'sv05', number: '1', image: MAIN },
+      {
+        fetch: (async (url: string) => {
+          requests.push(url)
+          return url.startsWith(MAIN) ? image(WEBP)() : broken()
+        }) as unknown as typeof fetch,
+        retryDelayMs: 0,
+      },
+      SOURCES,
+    )
+    const result = await run(images, undefined, undefined, many)
+    expect(result).toEqual({ saved: 150, missing: 0, failed: 50 })
+    const asked = new Set(requests.filter((url) => !url.startsWith(MAIN)))
+    expect(asked).toEqual(new Set([FALLBACK, NO_SUCH_CARD_URL]))
+    // It stops asking, instead of trying three times for each of the 50 cards.
+    expect(requests.filter((url) => url === FALLBACK).length).toBeLessThan(60)
+    log.mockRestore()
+  })
+
+  it('reports a download that was stopped or that failed', async () => {
+    const hanging = createPictureDownloader(
+      {
+        downloadAll: (_ids, signal) =>
+          new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason as Error))
+          }),
+      },
+      () => many,
+    )
+    const stopped = hanging.run()
+    expect(hanging.isRunning()).toBe(true)
+    hanging.cancel()
+    expect(await stopped).toEqual({ status: 'cancelled' })
+    expect(hanging.isRunning()).toBe(false)
+
+    const failing = createPictureDownloader(
+      { downloadAll: () => Promise.reject(new Error('The disk is full.')) },
+      () => many,
+    )
+    expect(await failing.run()).toEqual({ status: 'failed', message: 'The disk is full.' })
   })
 
   it('stops at once when pictures cannot be saved', async () => {

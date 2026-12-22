@@ -1,5 +1,5 @@
 import { evolutionLine } from '../../core/cards/evolution'
-import { nameKey } from '../../core/cards/normalize'
+import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
 import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
 import type { CardDetails, CardListItem, CardQuery, Catalog } from '../../shared/browse'
@@ -20,7 +20,7 @@ interface Prepared {
   legality: Map<string, Legality>
   /** The Pokémon on each Pokémon card. */
   pokemon: Map<string, string[]>
-  /** Every printing, by nameKey. */
+  /** Every printing, by deckNameKey. */
   byName: Map<string, LegalityCard[]>
 }
 
@@ -47,7 +47,7 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     const findPokemon = createPokemonFinder(pokemonCards.map((card) => card.name))
     const byName = new Map<string, LegalityCard[]>()
     for (const card of cards) {
-      const name = nameKey(card.name)
+      const name = deckNameKey(card.name)
       const group = byName.get(name)
       if (group) group.push(card)
       else byName.set(name, [card])
@@ -83,7 +83,7 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     const { card, set } = stored
     const { legality, byName } = prepare()
 
-    const sameName = byName.get(nameKey(card.name)) ?? []
+    const sameName = byName.get(deckNameKey(card.name)) ?? []
     const key = sameCardKey(sameName.find((other) => other.id === id)!)
     const printings = new Set(
       sameName.filter((other) => sameCardKey(other) === key).map((other) => other.id),

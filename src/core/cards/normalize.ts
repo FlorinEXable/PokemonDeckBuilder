@@ -47,6 +47,11 @@ export function nameKey(name: string): string {
     .toLowerCase()
 }
 
+/** Equal for names that share the limit of 4 in a deck. "ex" and the older "-EX" are different names. */
+export function deckNameKey(name: string): string {
+  return /[ -]EX$/.test(name) ? `${nameKey(name)}|EX` : nameKey(name)
+}
+
 export function numberKey(number: string): string {
   return number.replace(/^0+(?=\d)/, '').toLowerCase()
 }
