@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateDamage,
+  changeWeakness,
   countingStart,
   countsEnergy,
+  flipsForEach,
   formatChange,
   formatDamage,
   hitsToKnockOut,
+  isTera,
   mentionsIgnoring,
   parseAmount,
   printedDamage,
@@ -91,6 +94,16 @@ describe('Weakness and Resistance', () => {
     expect(damage({ ...BOTH, ignoresResistance: true })).toBe(200)
   })
 
+  it('can be a Weakness that a card changed', () => {
+    // Lillie's Clefairy ex makes Dragon Pokémon, which have no Weakness, weak to Psychic.
+    const change = (value: Parameters<typeof changeWeakness>[1]) =>
+      damage({ attackerTypes: ['Psychic'], weaknesses: changeWeakness(['Psychic'], value) })
+    expect((['None', '×2', '×3', '×4'] as const).map(change)).toEqual([100, 200, 300, 400])
+    // It counts once for an attacker with two types.
+    const two = ['Fire', 'Water']
+    expect(damage({ attackerTypes: two, weaknesses: changeWeakness(two, '×2') })).toBe(200)
+  })
+
   it('are never guessed', () => {
     const problem = (changes: Partial<DamageInput>) => {
       const result = calculateDamage({ ...INPUT, ...changes })
@@ -132,6 +145,11 @@ it('reads typed amounts, and refuses what cannot be damage', () => {
     -30, -30, 0,
   ])
   expect(parseAmount('7', { step: 1 })).toBe(7)
+})
+
+it('knows Tera Pokémon by their tag', () => {
+  expect(isTera({ tags: ['ex', 'Tera'] })).toBe(true)
+  expect(isTera({ tags: ['ex'] })).toBe(false)
 })
 
 it('writes changes with a sign', () => {
@@ -189,6 +207,14 @@ describe('printed damage', () => {
     expect(counts('70 damage for each Special Energy card attached to it.')).toBe(false)
     expect(counts('for each Energy card in your discard pile.')).toBe(false)
     expect(counts('for each of your Benched Pokémon that has any {R} Energy attached.')).toBe(false)
+  })
+
+  it('tells attacks that count heads from those that count the things themselves', () => {
+    const flips = (effect: string) => flipsForEach({ ...attack(80, '×'), effect })
+    expect(
+      flips('Flip a coin for each {R} Energy attached to it. This does 80 damage for each heads.'),
+    ).toBe(true)
+    expect(flips('This attack does 80 damage for each Energy attached to it.')).toBe(false)
   })
 
   it('comes with a reminder when the text says that something is ignored', () => {

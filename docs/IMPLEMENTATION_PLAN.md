@@ -477,6 +477,7 @@ Decided in session A:
 - When the text counts attached Energy, the helper reminds the user to count the Energy provided, not the
   cards. Wild Growth of Meganium (MEG 010) counts double there, by a TPCi ruling of 2025-10-23 quoted by the
   [Compendium](https://compendium.pokegym.net/category/3-attacks/myriad-leaf-shower/) (search summary only).
+- When the text flips a coin for each Energy, the reminder says to enter the number of heads.
 - Effects are two sums, one on the attacker before Weakness and one on the target after Resistance.
   Amounts must be multiples of 10. Anything else is refused, not rounded.
 - The user ticks what an attack ignores: Weakness, Resistance or effects on the target. The app never
@@ -485,6 +486,8 @@ Decided in session A:
 - The hits to Knock Out count from the HP that is left, with the same damage every time and no healing.
 - Weakness and Resistance use the value on the card. There is no result when it cannot be read, or when
   a target has two Weaknesses that both match an attacker with two types.
+- The user can replace the printed Weakness with none, ×2, ×3 or ×4, for cards that change it, such as
+  Lillie's Clefairy ex (SV09 056). An amount counts for the chosen attacker, so another attacker resets it.
 - Damage that reaches 0 stays 0, also when an effect on the target would add damage. *Assumed, not
   confirmed: the rules only say to stop when the base damage is 0.*
 - The card data lacks the Tera rule about the Bench, so the screen shows a reminder for a Tera target there.

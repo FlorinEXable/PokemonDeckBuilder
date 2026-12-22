@@ -46,6 +46,8 @@ interface FakeCard {
   weaknesses?: { type: string; value: string }[]
   resistances?: { type: string; value: string }[]
   abilities?: { type: string; name: string; effect: string }[]
+  /** Only the second source has this tag. */
+  tera?: boolean
 }
 
 /**
@@ -72,7 +74,16 @@ async function fakeInternet(cards?: FakeCard[], withCodes = false) {
           return Response.json({ id, name: `Set ${id}`, releaseDate: '2024-03-22', abbreviation })
         }
         if (url.endsWith('/sv5.json') || url.endsWith('/me1.json')) {
-          return Response.json([{ name: 'Other', supertype: 'Trainer', number: '999' }])
+          const tera = url.endsWith('/sv5.json') ? cards.filter((card) => card.tera) : []
+          return Response.json([
+            { name: 'Other', supertype: 'Trainer', number: '999' },
+            ...tera.map(({ name, localId }) => ({
+              name,
+              supertype: 'Pokémon',
+              subtypes: ['Basic', 'Tera'],
+              number: localId,
+            })),
+          ])
         }
         if (url.endsWith('/graphql'))
           return Response.json({
@@ -980,6 +991,97 @@ test('calculates damage, and asks for what depends on card text', async () => {
   await expect(hits).toHaveText('2')
   await attacker.getByRole('radio', { name: /Ember/ }).check()
   await expect(target.getByLabel('Effects on the target, + or −')).toHaveValue('')
+})
+
+test('helps with changed Weakness, Energy coins and Tera, and can load a Pokémon again', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet([
+    {
+      localId: '001',
+      name: 'Clefairy',
+      hp: 70,
+      regulationMark: 'H',
+      types: ['Psychic'],
+      attacks: [
+        { name: 'Slap', cost: [], damage: 60 },
+        {
+          name: 'Count',
+          cost: [],
+          damage: '30×',
+          effect: 'This attack does 30 damage for each Energy attached to this Pokémon.',
+        },
+        {
+          name: 'Coins',
+          cost: [],
+          damage: '80×',
+          effect:
+            'Flip a coin for each Energy attached to this Pokémon. This attack does 80 damage for each heads.',
+        },
+      ],
+    },
+    {
+      localId: '002',
+      name: 'Dragapult',
+      hp: 320,
+      regulationMark: 'H',
+      types: ['Dragon'],
+      tera: true,
+    },
+  ])
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  await page.getByRole('button', { name: 'Damage', exact: true }).click()
+  const attacker = page.getByRole('region', { name: 'Attacker' })
+  const target = page.getByRole('region', { name: 'Target' })
+  const damage = page.getByTestId('damage')
+  const chooseAttacker = async () => {
+    await attacker.getByLabel('Find the attacker').fill('clef')
+    await attacker.getByRole('button', { name: /^Clefairy/ }).click()
+  }
+
+  // The first load fails. The same Pokémon can be chosen again.
+  await app!.evaluate(({ ipcMain }) => {
+    type Handler = Parameters<typeof ipcMain.handle>[1]
+    const channel = 'cards:get'
+    // Electron has no public way to read a handler.
+    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
+      ._invokeHandlers
+    const original = handlers.get(channel)!
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, () => {
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, original)
+      throw new Error('disk full')
+    })
+  })
+  await chooseAttacker()
+  await expect(attacker.getByRole('alert')).toContainText('disk full')
+  await chooseAttacker()
+  await expect(attacker.getByRole('button', { name: 'Change attacker' })).toBeFocused()
+  await expect(attacker.getByRole('alert')).toHaveCount(0)
+
+  // A Weakness that a card changed, until there is another attacker.
+  await target.getByLabel('Find the target').fill('drag')
+  await target.getByRole('button', { name: /^Dragapult/ }).click()
+  await expect(damage).toHaveText('60')
+  const weakness = target.getByLabel('Weakness to this attacker')
+  await weakness.selectOption('×2')
+  await expect(damage).toHaveText('120')
+  await attacker.getByRole('button', { name: 'Change attacker' }).click()
+  await chooseAttacker()
+  await expect(weakness).toHaveValue('')
+  await expect(damage).toHaveText('60')
+
+  await expect(page.getByTestId('tera-reminder')).toBeHidden()
+  await target.getByLabel('On the Bench').check()
+  await expect(page.getByTestId('tera-reminder')).toBeVisible()
+
+  const energy = page.getByTestId('energy-reminder')
+  await attacker.getByRole('radio', { name: /Count/ }).check()
+  await expect(energy).toContainText('Count the Energy that is provided')
+  await attacker.getByRole('radio', { name: /Coins/ }).check()
+  await expect(energy).toContainText('enter the number of heads')
 })
 
 test('swaps printings and restores versions', async () => {

@@ -90,6 +90,18 @@ export function calculateDamage(input: DamageInput): DamageResult {
   return { known: true, damage, steps }
 }
 
+/** What a card can make of the Weakness of the target. */
+export const WEAKNESS_CHANGES = ['None', '×2', '×3', '×4'] as const
+export type WeaknessChange = (typeof WEAKNESS_CHANGES)[number]
+
+/** The Weakness to use when a card changed it. An amount counts for the attacker, whatever its type. */
+export function changeWeakness(
+  attackerTypes: readonly string[],
+  change: WeaknessChange,
+): TypeModifier[] {
+  return change === 'None' ? [] : attackerTypes.slice(0, 1).map((type) => ({ type, value: change }))
+}
+
 /** Null when the value cannot be read. */
 function applyModifier(damage: number, value: string | null): number | null {
   const match = /^([×+-])(\d+)$/.exec(value ?? '')
@@ -156,6 +168,9 @@ export function workOutDamage(attack: Attack, each: string, count: string): numb
 /** Whether the text counts Energy, and not Energy cards. One card can provide more than one Energy. */
 export const countsEnergy = (attack: Attack) =>
   /for each (?:\{\w\} )?Energy (?:and each \{\w\} Energy )?attached/i.test(attack.effect ?? '')
+
+/** Whether coins are flipped for the things counted, so that the damage counts the heads. */
+export const flipsForEach = (attack: Attack) => /flip a coin for each/i.test(attack.effect ?? '')
 
 /** Whether the text says that Weakness, Resistance or effects do not count for this attack. */
 export const mentionsIgnoring = (attack: Attack) =>

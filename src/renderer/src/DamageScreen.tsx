@@ -1,17 +1,21 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   calculateDamage,
+  changeWeakness,
   countingStart,
   countsEnergy,
   DAMAGE_PER_COUNTER,
+  flipsForEach,
   formatDamage,
   hitsToKnockOut,
   isTera,
   mentionsIgnoring,
   parseAmount,
   printedDamage,
+  WEAKNESS_CHANGES,
   workOutDamage,
   type DamageStep,
+  type WeaknessChange,
 } from '../../core/damage'
 import { groupDeck } from '../../core/deck'
 import type { CardDetails } from '../../shared/browse'
@@ -36,7 +40,14 @@ const NEW_ATTACK = {
   ignoresResistance: false,
   ignoresTargetEffects: false,
 }
-const NEW_TARGET = { effects: '', damageTaken: '', extraHp: '', onBench: false }
+const NEW_TARGET = {
+  effects: '',
+  damageTaken: '',
+  extraHp: '',
+  onBench: false,
+  /** Null for the printed Weakness. */
+  weakness: null as WeaknessChange | null,
+}
 
 interface Props {
   /** The open deck, if there is one. */
@@ -47,10 +58,10 @@ interface Props {
 
 /** Calculates what one attack does to one Pokémon. Nothing is saved. */
 export function DamageScreen({ deck, dataVersion }: Props) {
-  const [attackerId, setAttackerId] = useState<string>()
-  const [targetId, setTargetId] = useState<string>()
-  const attacker = useCard(attackerId, dataVersion)
-  const target = useCard(targetId, dataVersion)
+  const [attackerChoice, setAttackerChoice] = useState<Choice>()
+  const [targetChoice, setTargetChoice] = useState<Choice>()
+  const attacker = useCard(attackerChoice, dataVersion)
+  const target = useCard(targetChoice, dataVersion)
   const [move, setMove] = useState(NEW_ATTACK)
   const [attackerEffects, setAttackerEffects] = useState('')
   const [against, setAgainst] = useState(NEW_TARGET)
@@ -78,9 +89,11 @@ export function DamageScreen({ deck, dataVersion }: Props) {
           deckCards={deckPokemon ?? []}
           dataVersion={dataVersion}
           onChoose={(id) => {
-            setAttackerId(id)
+            setAttackerChoice({ id })
             setMove(NEW_ATTACK)
             setAttackerEffects('')
+            // It was entered for the type of the last attacker.
+            changeAgainst({ weakness: null })
           }}
         >
           {attacker.details && <Abilities card={attacker.details.card} />}
@@ -183,7 +196,7 @@ export function DamageScreen({ deck, dataVersion }: Props) {
           deckCards={[]}
           dataVersion={dataVersion}
           onChoose={(id) => {
-            setTargetId(id)
+            setTargetChoice({ id })
             setAgainst(NEW_TARGET)
           }}
         >
@@ -200,12 +213,18 @@ export function DamageScreen({ deck, dataVersion }: Props) {
                 </dd>
               </dl>
               {!move.placesCounters && (
-                <AmountField
-                  label="Effects on the target, + or −"
-                  value={against.effects}
-                  signed
-                  onChange={(effects) => changeAgainst({ effects })}
-                />
+                <>
+                  <WeaknessChoice
+                    value={against.weakness}
+                    onChange={(weakness) => changeAgainst({ weakness })}
+                  />
+                  <AmountField
+                    label="Effects on the target, + or −"
+                    value={against.effects}
+                    signed
+                    onChange={(effects) => changeAgainst({ effects })}
+                  />
+                </>
               )}
               <AmountField
                 label="Damage already on it"
@@ -279,11 +298,15 @@ export function DamageScreen({ deck, dataVersion }: Props) {
       )
     }
     const { hp, weaknesses, resistances } = target.details.card
+    const attackerTypes = attacker.details.card.types
     const result = move.placesCounters
       ? { known: true as const, damage: base, steps: [] }
       : calculateDamage({
-          attackerTypes: attacker.details.card.types,
-          weaknesses,
+          attackerTypes,
+          weaknesses:
+            against.weakness === null
+              ? weaknesses
+              : changeWeakness(attackerTypes, against.weakness),
           resistances,
           baseDamage: base,
           attackerEffects: fromAttacker,
@@ -371,27 +394,33 @@ function Outcome({ damage, steps, remainingHp }: OutcomeProps) {
   )
 }
 
+/** A new object for every choice, so choosing the same card again loads it again. */
+interface Choice {
+  id: string
+}
+
 interface ChosenCard {
   /** Null when the card is not stored. Undefined while nothing is chosen or it is loading. */
   details: CardDetails | null | undefined
   error: string | undefined
 }
 
-function useCard(id: string | undefined, dataVersion: string): ChosenCard {
-  const [loaded, setLoaded] = useState<{ id: string } & ChosenCard>()
+function useCard(choice: Choice | undefined, dataVersion: string): ChosenCard {
+  const [loaded, setLoaded] = useState<{ choice: Choice } & ChosenCard>()
   useEffect(() => {
-    if (id === undefined) return
+    if (!choice) return
     let current = true
-    window.api.getCard(id).then(
-      (details) => current && setLoaded({ id, details, error: undefined }),
-      (reason: unknown) => current && setLoaded({ id, details: undefined, error: String(reason) }),
+    window.api.getCard(choice.id).then(
+      (details) => current && setLoaded({ choice, details, error: undefined }),
+      (reason: unknown) =>
+        current && setLoaded({ choice, details: undefined, error: String(reason) }),
     )
     return () => {
       current = false
     }
-  }, [id, dataVersion])
+  }, [choice, dataVersion])
   // The last loaded card can be another one, while the next is loading.
-  return loaded && loaded.id === id ? loaded : { details: undefined, error: undefined }
+  return loaded && loaded.choice === choice ? loaded : { details: undefined, error: undefined }
 }
 
 interface SideProps {
@@ -556,11 +585,41 @@ function WorkItOut({ attack, each, count, onChange }: WorkItOutProps) {
       </p>
       {countsEnergy(attack) && (
         <p className="notice" data-testid="energy-reminder">
-          Count the Energy that is provided, not the cards. With Meganium’s Wild Growth, each Basic
-          Grass Energy card on your Pokémon counts as 2.
+          {flipsForEach(attack)
+            ? 'Flip a coin for each Energy that is provided, not for each card, and enter the number of heads.'
+            : 'Count the Energy that is provided, not the cards.'}{' '}
+          With Meganium’s Wild Growth, each Basic Grass Energy card on your Pokémon counts as 2.
         </p>
       )}
     </fieldset>
+  )
+}
+
+interface WeaknessChoiceProps {
+  /** Null for the printed Weakness. */
+  value: WeaknessChange | null
+  onChange: (value: WeaknessChange | null) => void
+}
+
+/** For cards that change a Weakness, such as Lillie's Clefairy ex. */
+function WeaknessChoice({ value, onChange }: WeaknessChoiceProps) {
+  const field = useId()
+  return (
+    <div className="damage-field">
+      <label htmlFor={field}>Weakness to this attacker</label>
+      <select
+        id={field}
+        value={value ?? ''}
+        onChange={(event) =>
+          onChange(WEAKNESS_CHANGES.find((change) => change === event.target.value) ?? null)
+        }
+      >
+        <option value="">As printed</option>
+        {WEAKNESS_CHANGES.map((change) => (
+          <option key={change}>{change}</option>
+        ))}
+      </select>
+    </div>
   )
 }
 
