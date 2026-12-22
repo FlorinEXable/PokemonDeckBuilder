@@ -6,6 +6,8 @@ The owner directs and tests; Claude writes all the code.
 - `docs/IMPLEMENTATION_PLAN.md`: design, phases and status. Read it before starting a phase. Do only
   the requested phase or session, then update the status table and any decision that changed.
 - `docs/GAME_RULES.md`: the rules the app must follow.
+- `docs/CARD_DATA.md`: known card data errors and how to find new ones. Read it before changing the
+  card download, adding a set or fixing a wrong card, and add any new kind of problem to it.
 
 ## Commands
 
@@ -13,6 +15,7 @@ The owner directs and tests; Claude writes all the code.
 |---|---|
 | `npm run dev` | Run the app with hot reload |
 | `npm run typecheck`, `npm run lint`, `npm test` | Checks and unit tests; independent, so run them in parallel |
+| `npm run test:live` | Download the real cards into a temporary database and check them. Needs internet |
 | `npm run build` | Build into `out/` |
 | `npm run test:e2e` | Test the real app. Uses `out/`, so **build first** |
 | `npm run package:dir` | Packaged app in `release/win-unpacked`. Also needs a build first |
@@ -42,6 +45,9 @@ If `node_modules/electron/dist` is missing after `npm install`, run `node node_m
 - Change database structure only by appending to `src/main/db/migrations.ts`. `user.db` is backed up
   automatically before an upgrade.
 - Development uses a separate `(dev)` data folder. Tests set `DECK_BUILDER_DATA` to a temporary one.
+- `data/card-sources.json` maps set ids between the two card sources; add each new set there.
+  `data/corrections.json` overrides both sources: read the value from the printed card and say so in
+  `reason`.
 - Do not commit or bundle downloaded card data or images, apart from small test samples.
 
 ## Environment

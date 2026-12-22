@@ -1,0 +1,247 @@
+[
+  {
+    "id": "svp-085",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; TCGdex says H"
+  },
+  {
+    "id": "sv05-022",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; the second source says H"
+  },
+  {
+    "id": "sv05-140",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; the second source says H"
+  },
+  {
+    "id": "sv05-149",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; the second source says H"
+  },
+  {
+    "id": "sv06-161",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; the second source says H"
+  },
+  {
+    "id": "sv06-226",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; the second source says H"
+  },
+  {
+    "id": "sv08-252",
+    "set": {
+      "mark": "G"
+    },
+    "reason": "Read from the printed card; the second source says H"
+  },
+  {
+    "id": "sv02-064",
+    "set": {
+      "evolvesFrom": "Pikachu"
+    },
+    "reason": "Read from the printed card; TCGdex says Pikachu ex"
+  },
+  {
+    "id": "sv02-211",
+    "set": {
+      "evolvesFrom": "Pikachu"
+    },
+    "reason": "Read from the printed card; TCGdex says Pikachu ex"
+  },
+  {
+    "id": "me06-080",
+    "set": {
+      "abilities": [],
+      "attacks": [
+        {
+          "name": "Bouncy-Bounce Charge",
+          "cost": [],
+          "damage": null,
+          "damageSymbol": null,
+          "effect": "Search your deck for an Energy card and attach it to 1 of your Benched Pokémon. Then, shuffle your deck."
+        }
+      ]
+    },
+    "reason": "The printed card shows a free attack; TCGdex lists it as an Ability"
+  },
+  {
+    "id": "me06-115",
+    "set": {
+      "abilities": [],
+      "attacks": [
+        {
+          "name": "Bouncy-Bounce Charge",
+          "cost": [],
+          "damage": null,
+          "damageSymbol": null,
+          "effect": "Search your deck for an Energy card and attach it to 1 of your Benched Pokémon. Then, shuffle your deck."
+        }
+      ]
+    },
+    "reason": "The printed card shows a free attack; TCGdex lists it as an Ability"
+  },
+  {
+    "id": "svp-178",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Lightning",
+          "value": "×2"
+        }
+      ],
+      "resistances": []
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-179",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Metal",
+          "value": "×2"
+        }
+      ],
+      "resistances": []
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-180",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Fire",
+          "value": "×2"
+        }
+      ],
+      "resistances": [
+        {
+          "type": "Grass",
+          "value": "-30"
+        }
+      ]
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-185",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Lightning",
+          "value": "×2"
+        }
+      ],
+      "resistances": [
+        {
+          "type": "Fighting",
+          "value": "-30"
+        }
+      ]
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-186",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Grass",
+          "value": "×2"
+        }
+      ],
+      "resistances": []
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-187",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Lightning",
+          "value": "×2"
+        }
+      ],
+      "resistances": [
+        {
+          "type": "Fighting",
+          "value": "-30"
+        }
+      ]
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-188",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Grass",
+          "value": "×2"
+        }
+      ],
+      "resistances": []
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-190",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Fighting",
+          "value": "×2"
+        }
+      ],
+      "resistances": []
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-197",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Psychic",
+          "value": "×2"
+        }
+      ],
+      "resistances": []
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "svp-198",
+    "set": {
+      "weaknesses": [
+        {
+          "type": "Fire",
+          "value": "×2"
+        }
+      ],
+      "resistances": [
+        {
+          "type": "Grass",
+          "value": "-30"
+        }
+      ]
+    },
+    "reason": "Read from the printed card; missing from both sources"
+  }
+]

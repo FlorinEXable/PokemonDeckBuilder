@@ -1,0 +1,159 @@
+# Card data: known problems and how to find new ones
+
+Read this before changing the card download, adding a set, or investigating a wrong card.
+Counts are from the download of 2026-12-22 (5,144 cards, 30 sets) and will change.
+
+## Which source to trust
+
+| Data | Trust | Evidence |
+|---|---|---|
+| Regulation mark | TCGdex; the second source only fills a missing mark | 7 conflicts checked against the printed cards: TCGdex was right on 6 |
+| Stage | The second source, when TCGdex says Basic and it says Stage 1 or 2 | Mega Golurk ex, checked on the card; other printings of seven more Pokémon agree |
+| Weakness, Resistance, "evolves from", effect text | TCGdex; gaps are filled from the second source | |
+| Ancient, Future, Tera | The second source; TCGdex has none | |
+| Basic or Special Energy | The card's name, never a source's own label | |
+| Anything in `data/corrections.json` | Wins over both | Read from the printed card |
+
+The second source is `pokemon-tcg-data`. **When the sources disagree, look at the printed card.**
+Neither source is always right.
+
+## Problems found and how they are handled
+
+### Would have broken rules or odds
+
+| Problem | Example | Handling |
+|---|---|---|
+| Special Energy labelled "Normal", like Basic Energy | Prism, Ignition and Growing Grass Energy | `basicEnergyName` recognises Basic Energy by name |
+| Evolved Pokémon listed as Basic (23 repaired) | Mega Golurk ex, ME06 047 | Stage taken from the second source |
+| Wrong regulation mark | Pikachu with Grey Felt Hat, SVP 085: TCGdex says H, the card says G | Correction |
+| Wrong "evolves from" | Raichu, SV02 064 and 211: "Pikachu ex" instead of Pikachu | Correction |
+| Free attack listed as an Ability | Azurill, ME06 080 and 115 | Correction |
+
+### Missing data
+
+| Problem | Handling |
+|---|---|
+| Black Bolt, White Flare and some SVP promos have no Weakness or Resistance (335 and 85 filled) | Second source, or the same card in another set |
+| 10 SVP promos have no Weakness in either source | Corrections |
+| Delta Reign Trainers and one Ultra Ball have no effect text (28 filled) | Second source, without the reminder text printed on every Trainer |
+| Evolved Pokémon have no "evolves from" (96 filled) | Second source, then other printings if they all agree |
+| MEP promos, and SVP promos after 165, are not in the second source | Data copied from the same card in another set |
+
+### Different spelling of the same thing
+
+| Problem | Handling |
+|---|---|
+| "Grass Energy" and "Basic Grass Energy" | Stored as "Basic Grass Energy" |
+| Mark `j`, or the text `None` | `J`, or no mark |
+| Weakness `x2` and `×2` | Stored as `×2` |
+| HTML inside card text | Removed; Energy icons become codes such as `{R}` |
+| `Nidoran ♀` and `Nidoran♀`, `Genesect-EX` and `Genesect EX` | `nameKey` ignores spaces and punctuation |
+| "Professor's Research (Professor Sada)" in the second source | The part in brackets is dropped |
+
+### Traps in the sources themselves
+
+| Trap | Handling |
+|---|---|
+| Asking GraphQL for a set's cards fails | Cards are requested by id prefix |
+| The prefix `30th-` also returns `30th-c-` cards | Cards from other sets are dropped |
+| The second source has wrong numbers: Antique Cover Fossil has Escavalier's number | A match needs the number **and** the name |
+| Promo sets repeat names: there are several Eevee in SVP | Never match by name alone; otherwise the name, HP and all attack and Ability names must match |
+| My First Battle announces 48 cards but has 34 | `cards` in `data/card-sources.json` |
+| TCGdex marks every Delta Reign ex card as `EX` in `suffix` | `suffix` is not used; ex is read from the name |
+
+Matching by name alone was a real mistake during development. It paired SVP 197 Koraidon ex with a
+different Koraidon ex, and only showed up as a strange mark conflict in the report. Treat an
+unexpected conflict as a possible matching error before blaming the source.
+
+## Corrections made
+
+All 21 are in `data/corrections.json`, each with its reason and
+each checked against an image of that exact card.
+
+| Cards | Correction |
+|---|---|
+| SVP 085 | Mark is G |
+| SV05 022, 140, 149; SV06 161, 226; SV08 252 | Mark G confirmed; the second source says H |
+| SV02 064, 211 | Evolves from Pikachu |
+| ME06 080, 115 | Free attack instead of an Ability |
+| SVP 178, 179, 180, 185, 186, 187, 188, 190, 197, 198 | Weakness and Resistance added |
+
+Checked on the card and left unchanged: Adventure Lantern (ME06 090) is an Item, although the second
+source says Tool. MEP 082, 099, 100 and 107 to 110 share a name with Tera or Future cards but show no
+such tag.
+
+## What the app detects, and what it does not
+
+`npm run test:live` downloads everything and prints "things to look at".
+
+| Reported | Stops the download |
+|---|---|
+| A set missing from `data/card-sources.json` | Data with an unexpected structure |
+| Unknown mark, type, Trainer type or damage | The same card id twice |
+| Conflicting mark or stage without a correction | A known set with no cards |
+| Missing HP, type, stage, "evolves from" or effect text | Less than 95% of the expected cards |
+| A playable Pokémon with no Weakness and nothing to confirm it | A mapped file missing from the second source |
+| A correction for a card that no longer exists | |
+
+**Not detected**, so compare the sources by hand for each new set:
+
+- Different HP, Retreat Cost, types, attack costs or damage.
+- An attack listed as an Ability, or the reverse.
+- A different "evolves from" when both sources have one.
+- A different Trainer type.
+- A wrong value that both sources share, or that only one source has.
+
+The report currently has one accepted entry: the classic Misty reprint (`30th-c-005`) has no Trainer
+type. It has no mark, so it is not Standard legal.
+
+## Checking a new set
+
+1. Run `npm run test:live`. A new set is reported as `unknown-set`.
+2. Find its id in the second source's
+   [set list](https://github.com/PokemonTCG/pokemon-tcg-data/blob/master/sets/en.json) and add it to
+   `data/card-sources.json`. Use `null` if there is no file for it. Ids differ: `sv10.5b` is `zsv10pt5`.
+3. If it has a new regulation mark, confirm it on a card and add it to `marks` in the same file.
+4. Run `npm run test:live` again and look at every reported card.
+5. Write a throwaway script, outside the repository, that compares the fields listed as not detected.
+   Match by number and name. Also count the distinct values of each field in the set: odd ones such
+   as `j`, `None` or `x2` stand out immediately.
+6. Look for the same field missing across a whole set. That is how Black Bolt and Delta Reign were found.
+7. Check disagreements on the printed card, then add corrections.
+
+New sets are the most likely to be wrong. Delta Reign, the newest here, had the most kinds of problem.
+
+## Reading the printed card
+
+- TCGdex: the card's `image` value plus `/high.png`, such as
+  `https://assets.tcgdex.net/en/sv/sv05/022/high.png`.
+- Promos without an image there: `https://images.scrydex.com/pokemon/svp-85/large`. Numbers have no
+  leading zeros. Unknown cards return a card back instead of an error.
+- The mark is in the bottom left corner beside the set code. The stage is top left. Weakness and
+  Resistance are in the line under the attacks.
+
+Do not commit the images.
+
+## Adding a correction
+
+```json
+{
+  "id": "svp-085",
+  "set": { "mark": "G" },
+  "reason": "Read from the printed card; TCGdex says H"
+}
+```
+
+- `id` is the TCGdex id. `set` replaces whole fields, so give complete lists for `attacks` or
+  `weaknesses`. Field names are checked against `src/main/cards/config.ts`.
+- Setting a mark or stage also silences its conflict report, even when it confirms TCGdex's value.
+- If the same problem affects many cards, fix the code instead and add a test.
+
+## Where the code is
+
+| File | Job |
+|---|---|
+| `src/core/cards/normalize.ts` | One spelling for names, marks, damage and text |
+| `src/core/cards/enrich.ts` | Matching, filling gaps, corrections and tags |
+| `src/core/cards/check.ts` | What is reported and what stops a download |
+| `src/main/cards/tcgdex.ts`, `tagSource.ts` | The only code that knows each source |
+| `tests/unit/cards.test.ts` | An example of most problems above |

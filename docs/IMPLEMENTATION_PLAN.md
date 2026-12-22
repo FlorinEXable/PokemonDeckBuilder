@@ -8,7 +8,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | Phase | Result | Status |
 |---|---|---|
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
-| 1. Card database | All current cards on your PC, with an Update button | Not started |
+| 1. Card database | All current cards on your PC, with an Update button | Session A done, 2026-12-22; session B not started |
 | 2. Card browser | Search, filter and view cards | Not started |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Not started |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
@@ -85,6 +85,8 @@ docs/
 
 ### What testing showed
 
+Details, corrections and the steps for checking a new set are in [CARD_DATA.md](CARD_DATA.md).
+
 | Finding | What the app must do |
 |---|---|
 | All 3,382 H, I and J cards download through GraphQL in about 2 seconds | Download by group, not one card at a time |
@@ -99,6 +101,13 @@ docs/
 | 63 evolved Pokémon lack "evolves from" | Fill from other printings or corrections |
 | Set-level "legal" says Delta Reign is not Standard legal, but its cards say they are | Ignore it; calculate legality ourselves |
 | Damage can be a number or text such as `70×` | Store the number and the symbol separately |
+| GraphQL cannot list the cards of a set, and its id filter also finds similar ids | Ask for cards by id prefix, then drop other sets |
+| GraphQL has no release date, Live code or prices | Get set details through REST; prices wait for phase 7 |
+| Some Special Energy, such as Prism Energy, is labelled "Normal" like Basic Energy | Recognise Basic Energy by its name only |
+| 23 evolved Pokémon, mostly in Delta Reign and 30th Celebration, are listed as Basic | Take the stage from the second source |
+| Black Bolt and White Flare have no Weakness or Resistance; Delta Reign Trainers have no text | Fill from the second source |
+| Sources disagree on 7 regulation marks. The printed cards agree with TCGdex on 6; SVP 085 is G | TCGdex wins, the second source only fills gaps, and corrections settle conflicts |
+| The second source has wrong numbers, and promo sets repeat names | Match by number and name, or by identical attacks; never by name alone |
 
 ### Main tables
 
@@ -110,9 +119,9 @@ docs/
 - `attacks`, `abilities`, `card_types`, `weaknesses`, `resistances`
 - `card_tags`: ex, Mega, Tera, Ancient, Future, ACE SPEC, Rule Box
 - `variants`: normal, reverse, holo, promo
-- `prices`: card, variant, euro figures, date
+- `prices`: card, variant, euro figures, date. Added in phase 7: they need one request per card
 - `card_search`: full-text index over names, attacks, Abilities and effects
-- `update_log`: when each update ran and what changed
+- `update_log`: when each update ran and what changed. Added in session B
 
 **`user.db`**
 
@@ -129,6 +138,9 @@ docs/
 3. Apply tags and corrections, then compare with the current data.
 4. Replace `cards.db` in one step. If anything fails, keep the old one.
 5. Show a summary: new sets, new cards, changed cards, and saved decks affected.
+
+A malformed answer, an empty known set or a large gap in the card count stops the update. New sets,
+unknown marks and single odd cards are reported instead, so they never block a new release.
 
 First version scope: the Scarlet & Violet and Mega Evolution series, including promos and energy.
 Older series arrive with Expanded.

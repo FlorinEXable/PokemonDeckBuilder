@@ -6,6 +6,98 @@ export const cardsMigrations: Migrations = [
      key   TEXT PRIMARY KEY,
      value TEXT NOT NULL
    ) STRICT;`,
+  `CREATE TABLE sets (
+     id           TEXT PRIMARY KEY,
+     name         TEXT NOT NULL,
+     series_id    TEXT NOT NULL,
+     series_name  TEXT NOT NULL,
+     live_code    TEXT,
+     release_date TEXT,
+     legal_from   TEXT,
+     logo         TEXT,
+     symbol       TEXT
+   ) STRICT;
+
+   CREATE TABLE cards (
+     id           TEXT PRIMARY KEY,
+     set_id       TEXT NOT NULL REFERENCES sets (id),
+     number       TEXT NOT NULL,
+     name         TEXT NOT NULL,
+     category     TEXT NOT NULL,
+     hp           INTEGER,
+     stage        TEXT,
+     evolves_from TEXT,
+     retreat      INTEGER,
+     mark         TEXT,
+     rarity       TEXT,
+     artist       TEXT,
+     trainer_type TEXT,
+     energy_type  TEXT,
+     effect       TEXT,
+     image        TEXT,
+     content_hash TEXT NOT NULL,
+     UNIQUE (set_id, number)
+   ) STRICT;
+   CREATE INDEX cards_by_name ON cards (name);
+
+   CREATE TABLE attacks (
+     card_id       TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     position      INTEGER NOT NULL,
+     name          TEXT NOT NULL,
+     cost          TEXT NOT NULL, -- JSON list of types
+     damage        INTEGER,
+     damage_symbol TEXT,
+     effect        TEXT,
+     PRIMARY KEY (card_id, position)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE abilities (
+     card_id  TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     position INTEGER NOT NULL,
+     name     TEXT NOT NULL,
+     type     TEXT NOT NULL,
+     effect   TEXT,
+     PRIMARY KEY (card_id, position)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE card_types (
+     card_id  TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     position INTEGER NOT NULL,
+     type     TEXT NOT NULL,
+     PRIMARY KEY (card_id, position)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE weaknesses (
+     card_id TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     type    TEXT NOT NULL,
+     value   TEXT,
+     PRIMARY KEY (card_id, type)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE resistances (
+     card_id TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     type    TEXT NOT NULL,
+     value   TEXT,
+     PRIMARY KEY (card_id, type)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE card_tags (
+     card_id TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     tag     TEXT NOT NULL,
+     PRIMARY KEY (card_id, tag)
+   ) STRICT, WITHOUT ROWID;
+   CREATE INDEX card_tags_by_tag ON card_tags (tag);
+
+   CREATE TABLE variants (
+     card_id TEXT NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+     variant TEXT NOT NULL,
+     PRIMARY KEY (card_id, variant)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE VIRTUAL TABLE card_search USING fts5 (
+     card_id UNINDEXED, name, attacks, abilities, effects,
+     tokenize = 'unicode61 remove_diacritics 2'
+   );`,
 ]
 
 /** The user's own data. Card updates must never touch this database. */
