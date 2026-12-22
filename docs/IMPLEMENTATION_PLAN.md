@@ -305,7 +305,7 @@ Decided in session B:
   nothing moves under the pointer while clicking.
 - Undo, also with Ctrl+Z, takes back changes of the cards: adding, removing, swapping and restoring a
   version. It keeps the last 100 for each deck until the app closes. It does not cover names, and
-  there is no redo.
+  there is no redo, so holding Ctrl+Z takes back only one change.
 - A version is a named snapshot of the cards. Restoring one replaces the cards in the deck and can be
   undone. Copying a deck does not copy its versions, and deleting a deck deletes them.
 - Swapping replaces all copies of a printing. It offers only printings of the same card, by the

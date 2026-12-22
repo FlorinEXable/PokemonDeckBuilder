@@ -508,7 +508,11 @@ test('checks the deck while it changes, and undoes changes', async () => {
   expect(await minus.boundingBox()).toEqual(beforeLabel)
   await undo.click()
   await expect(count).toHaveText('4 of 60 cards')
-  await page.keyboard.press('Control+z')
+  // Holding the keys takes back one change.
+  await page.keyboard.down('Control')
+  for (let press = 0; press < 3; press++) await page.keyboard.down('z')
+  await page.keyboard.up('z')
+  await page.keyboard.up('Control')
   await expect(count).toHaveText('3 of 60 cards')
 
   // A text field keeps its own undo.
@@ -570,6 +574,21 @@ test('swaps printings and restores versions', async () => {
 
   await old.getByRole('button', { name: /^Swap printing/ }).click()
   await page.getByRole('button', { name: 'Cancel' }).click()
+
+  // Escape closes what is open in the panel first, then the card page.
+  const cardPage = page.getByRole('article', { name: 'Card' })
+  await old.getByRole('button', { name: 'Pikachu, Set sv05 101', exact: true }).click()
+  await page.getByRole('button', { name: 'Versions' }).click()
+  await page.getByLabel('Version name').press('Escape')
+  await expect(page.getByLabel('Version name')).toHaveCount(0)
+  await expect(cardPage).toBeVisible()
+  await old.getByRole('button', { name: /^Swap printing/ }).click()
+  await page.getByRole('button', { name: 'Cancel' }).press('Escape')
+  await expect(page.getByRole('region', { name: 'Swap printing' })).toHaveCount(0)
+  await expect(cardPage).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cardPage).toHaveCount(0)
+
   await old.getByRole('button', { name: /^Swap printing/ }).click()
   await page.getByRole('button', { name: 'Use Pikachu, Set sv05 190' }).click()
   await expect(other.getByTestId('copies')).toHaveText('3')

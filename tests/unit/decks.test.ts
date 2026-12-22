@@ -206,7 +206,10 @@ describe('undo', () => {
     for (let step = 0; step <= MAX_UNDO; step++) {
       decks.changeCard(id, 'mid-1', step % 2 ? -1 : 1)
     }
-    for (let step = 0; step < MAX_UNDO; step++) expect(decks.get(id)!.canUndo && decks.undo(id))
+    for (let step = 0; step < MAX_UNDO; step++) {
+      expect(decks.get(id)!.canUndo).toBe(true)
+      decks.undo(id)
+    }
     expect(decks.get(id)!.canUndo).toBe(false)
     expect(counts(id)).toEqual({ 'mid-1': 1 })
   })

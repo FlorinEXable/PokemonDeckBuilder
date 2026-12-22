@@ -7,6 +7,7 @@ import {
   useState,
   type DragEvent,
   type FocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent,
 } from 'react'
 import { countCards, DECK_SIZE, groupDeck } from '../../core/deck'
@@ -69,7 +70,8 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (!active || event.key.toLowerCase() !== 'z' || !event.ctrlKey) return
-    if (event.shiftKey || event.altKey) return
+    // Holding the keys takes back one change, because there is no redo.
+    if (event.shiftKey || event.altKey || event.repeat) return
     // A text field has its own undo.
     const field = event.target instanceof Element && event.target.closest('input, textarea')
     if (field && !field.matches('[type="checkbox"]')) return
@@ -81,6 +83,13 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
     window.addEventListener('keydown', listener)
     return () => window.removeEventListener('keydown', listener)
   }, [])
+
+  function onEscape(event: ReactKeyboardEvent) {
+    if (event.key !== 'Escape' || showsCards) return
+    // The card page beside the panel would close too.
+    event.stopPropagation()
+    showCards()
+  }
 
   function removeOne(card: DeckCard) {
     setReduced((last) => new Map(last).set(card.id, { ...card, count: 0 }))
@@ -129,6 +138,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
       onDrop={onDrop}
       onPointerLeave={onPointerLeave}
       onBlur={onBlur}
+      onKeyDown={onEscape}
     >
       <div className="row deck-title">
         <h2 title={deck.name}>{deck.name}</h2>
