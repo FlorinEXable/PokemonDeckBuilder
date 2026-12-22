@@ -87,4 +87,5 @@ export const LIVE_CARDS: [string, string, string, string, string, string][] = [
   ['sve-012', 'Basic Lightning Energy', 'Basic Energy', 'Scarlet & Violet Energy', 'SVE', '012'],
   ['sve-015', 'Basic Darkness Energy', 'Basic Energy', 'Scarlet & Violet Energy', 'SVE', '015'],
   ['sve-023', 'Basic Darkness Energy', 'Basic Energy', 'Scarlet & Violet Energy', 'SVE', '023'],
+  ['svp-189', "N's Zorua", 'Pokemon', 'SVP Black Star Promos', 'SVP', '189'],
 ]

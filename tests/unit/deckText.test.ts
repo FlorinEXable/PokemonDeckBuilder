@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { formatDeckText, matchDeckText, type Printing } from '../../src/core/deckText'
 import type { DeckCard } from '../../src/shared/decks'
 import { LIVE_CARDS } from '../samples/liveCards'
-import { LIVE_DECKS, N_ZOROARK, UMBREON, UMBREON_LIMITLESS } from '../samples/liveDecks'
+import {
+  LIVE_DECKS,
+  N_ZOROARK,
+  N_ZOROARK_PROMO,
+  UMBREON,
+  UMBREON_LIMITLESS,
+} from '../samples/liveDecks'
 
 function printing(
   [id, name, kind, setName, setCode, number]: (typeof LIVE_CARDS)[number],
@@ -66,6 +72,13 @@ describe('reading real exports', () => {
     expect(counts['me02-067']).toBe(3)
   })
 
+  it('reads the code PR-SV that Live has for SVP promos', () => {
+    expect(countLines(N_ZOROARK_PROMO)).toMatchObject({ 'sv09-097': 3, 'svp-189': 1 })
+    for (const line of ["1 N's Zorua SVP 189", "1 N's Zorua PR-SV 189 PH"]) {
+      expect(match(line).lines[0]).toMatchObject({ status: 'matched', cardId: 'svp-189' })
+    }
+  })
+
   it('accepts Windows line ends, extra spaces and separate accents', () => {
     const text = `\uFEFF${N_ZOROARK.normalize('NFD').replace(/\n/g, ' \r\n').replace(/ /g, '  ')}`
     expect(match(text).notices).toEqual([])
@@ -86,6 +99,15 @@ describe('lines that are not certain', () => {
     expect(only("1 Boss's Orders SWSHALT 127").message).toContain('special versions')
   })
 
+  it('ignores a word after the number, such as PH', () => {
+    expect(only("4 N's Zorua JTG 97 PH")).toMatchObject({ status: 'matched', cardId: 'sv09-097' })
+    expect(only('8 Basic {D} Energy MEE 7 PH')).toMatchObject({
+      status: 'matched',
+      cardId: 'mee-007',
+    })
+    expect(only('1 Budew PRE 5 PH')).toMatchObject({ status: 'check', cardId: 'sv08.5-004' })
+  })
+
   it('prefers a legal printing', () => {
     const illegal = printing(['old-1', 'Test Ball', 'Item', 'Old', 'OLD', '1'], {
       legality: { status: 'not-legal', reason: 'x' },
@@ -101,6 +123,8 @@ describe('lines that are not certain', () => {
     expect(eevee.choices.map(({ id }) => id)).toEqual([eevee117, eevee118])
     // Only one is stored, but the line can mean a card the app does not have.
     expect(only('1 Budew XYZ 5')).toMatchObject({ status: 'choose', cardId: null })
+    expect(only('1 Budew XYZ 5').message).toContain('It can be another card with this name')
+    expect(only('1 Eevee XYZ 5').message).toContain('Different cards have this name')
     expect(only('1 Budew PRE 5')).toMatchObject({ status: 'check', cardId: 'sv08.5-004' })
   })
 
@@ -137,10 +161,10 @@ describe('lines that are not certain', () => {
 })
 
 describe('export', () => {
-  it('writes what Live writes', () => {
-    const text = formatDeckText(toDeck(asCards(countLines(N_ZOROARK))), stored).text
+  it.each([N_ZOROARK, N_ZOROARK_PROMO])('writes what Live writes', (original) => {
+    const text = formatDeckText(toDeck(asCards(countLines(original))), stored).text
     const sorted = (deck: string) => deck.split('\n\n').map((part) => part.split('\n').sort())
-    expect(sorted(text)).toEqual(sorted(N_ZOROARK))
+    expect(sorted(text)).toEqual(sorted(original))
   })
 
   it.each(Object.entries(LIVE_DECKS))('gives the same deck again: %s', (_name, original) => {

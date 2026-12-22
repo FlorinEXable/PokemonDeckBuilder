@@ -17,6 +17,13 @@ export interface Printing extends CardListItem {
   sameCard: string
 }
 
+/** Set codes that Live writes differently, by the code that the cards have. */
+const LIVE_CODES: Readonly<Record<string, string>> = { SVP: 'PR-SV' }
+
+const toLiveCode = (code: string | null) => (code && LIVE_CODES[code]) ?? code
+const fromLiveCode = (code: string) =>
+  Object.keys(LIVE_CODES).find((known) => LIVE_CODES[known] === code) ?? code
+
 const SECTIONS = ['Pokémon', 'Trainer', 'Energy'] as const
 type Section = (typeof SECTIONS)[number]
 
@@ -81,11 +88,19 @@ function parseCard(text: string, codes: ReadonlySet<string>): ParsedLine['card']
   const rest = match[2]!
   const printing = /^(.+) (\S+) (\S+)$/.exec(rest)
   if (printing) {
-    const [, name, code, number] = printing as unknown as [string, string, string, string]
+    const [, name, written, number] = printing as unknown as [string, string, string, string]
+    const code = fromLiveCode(written)
     // An unknown code must look like one, because names such as "N's PP Up" can stand alone.
     if (codes.has(code) || (/^[A-Z0-9-]*[A-Z][A-Z0-9-]*$/.test(code) && /\d/.test(number))) {
       return { count, name: readName(name), code, number }
     }
+  }
+  // Some lists mark a special version after the number, such as "MEG 125 PH".
+  const marked = /^(.+) (\S+) (\S+) \S+$/.exec(rest)
+  if (marked) {
+    const [, name, written, number] = marked as unknown as [string, string, string, string]
+    const code = fromLiveCode(written)
+    if (codes.has(code)) return { count, name: readName(name), code, number }
   }
   return { count, name: readName(rest), code: null, number: null }
 }
@@ -163,7 +178,10 @@ function matchLine(
   const isUnknownPokemon = isPokemon && code !== null && !codes.has(code)
   const group = inSet.length ? inSet : named
   if (isUnknownPokemon || !isSame(group)) {
-    return result('choose', `${problem} Different cards have this name: choose one.`, null, named)
+    const reason = isSame(group)
+      ? 'It can be another card with this name'
+      : 'Different cards have this name'
+    return result('choose', `${problem} ${reason}: choose one.`, null, named)
   }
   const suggestion = group.find(({ legality }) => legality.status === 'legal') ?? group[0]!
   return result('check', `${problem} Found by name instead.`, suggestion.id, named)
@@ -202,7 +220,7 @@ export function formatDeckText(
   const missing = cards.filter((card) => card.missing)
   const known = groupDeck(cards.filter((card) => !card.missing)).flatMap((group) => group.cards)
   const place = ({ setCode, number }: Pick<CardListItem, 'setCode' | 'number'>) =>
-    `${setCode} ${numberKey(number).toUpperCase()}`
+    `${toLiveCode(setCode)} ${numberKey(number).toUpperCase()}`
   const parts = SECTIONS.flatMap((section) => {
     const lines = known
       .filter((card) => sectionOf(card.kind) === section)

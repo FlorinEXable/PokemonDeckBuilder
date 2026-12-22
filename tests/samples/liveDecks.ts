@@ -119,7 +119,45 @@ Energy: 2
 
 Total Cards: 60`
 
-export const LIVE_DECKS = { N_ZOROARK, UMBREON, TOUCANNON }
+/** With a promo, which Live writes as PR-SV instead of SVP. */
+export const N_ZOROARK_PROMO = `Pokémon: 12
+3 N's Zorua JTG 97
+1 N's Sigilyph JTG 64
+1 Budew PRE 4
+1 N's Reshiram JTG 116
+1 Meowth ex POR 62
+2 N's Darmanitan JTG 27
+1 Pecharunt ex SFA 39
+4 N's Zoroark ex JTG 98
+1 Fezandipiti ex SFA 38
+1 N's Zekrom ASC 155
+2 N's Darumaka JTG 26
+1 N's Zorua PR-SV 189
+
+Trainer: 16
+4 Buddy-Buddy Poffin TEF 144
+4 Lillie's Determination MEG 119
+2 Poké Pad POR 81
+1 Air Balloon BLK 79
+1 Janine's Secret Art SFA 59
+2 Boss's Orders MEG 114
+3 Cyrano SSP 170
+2 Night Stretcher SFA 61
+2 Ultra Ball MEG 131
+2 Judge POR 76
+1 Hero's Cape TEF 152
+2 N's Castle JTG 152
+4 N's PP Up JTG 153
+1 Team Rocket's Petrel DRI 176
+1 Binding Mochi SFA 55
+1 Dark Bell PBL 75
+
+Energy: 1
+8 Basic {D} Energy MEE 7
+
+Total Cards: 60`
+
+export const LIVE_DECKS = { N_ZOROARK, UMBREON, TOUCANNON, N_ZOROARK_PROMO }
 
 /**
  * What the Limitless deck builder copied on 2026-12-22, after importing UMBREON as the app exports it.

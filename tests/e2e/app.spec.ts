@@ -684,9 +684,9 @@ Total Cards: 8`
   const before = await app!.evaluate(({ clipboard }) => clipboard.readText())
   await panel.getByRole('button', { name: 'Copy text' }).click()
   await expect(panel.getByText('Copied.')).toBeVisible()
-  const clipboard = await app!.evaluate(({ clipboard }, before) => {
-    const text = clipboard.readText()
-    clipboard.writeText(before)
+  const clipboard = await app!.evaluate(async ({ clipboard }, before) => {
+    const text = await clipboard.readText()
+    await clipboard.writeText(before)
     return text
   }, before)
   expect(clipboard.replace(/\r\n/g, '\n')).toBe(exported)
