@@ -11,7 +11,7 @@ import { createCardUpdater } from '../../src/main/cards/update'
 import { getImageCard, getLegalityData } from '../../src/main/db/cardQueries'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
 import { getFormat } from '../../src/main/formats'
-import { LIVE_DECKS } from '../samples/liveDecks'
+import { LIVE_DECKS, UMBREON_LIMITLESS } from '../samples/liveDecks'
 
 /** Uses the real sources, so it needs the internet and may fail when their data changes. */
 
@@ -113,7 +113,7 @@ describe('the real card download', () => {
       () => '2026-12-22',
     )
     const printings = browser.listPrintings()
-    const unsure = Object.values(LIVE_DECKS).flatMap((text) =>
+    const unsure = [...Object.values(LIVE_DECKS), UMBREON_LIMITLESS].flatMap((text) =>
       matchDeckText(text, printings).lines.filter(({ status }) => status !== 'matched'),
     )
     // The app has no Sword & Shield sets.

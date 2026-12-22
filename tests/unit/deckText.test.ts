@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatDeckText, matchDeckText, type Printing } from '../../src/core/deckText'
 import type { DeckCard } from '../../src/shared/decks'
 import { LIVE_CARDS } from '../samples/liveCards'
-import { LIVE_DECKS, N_ZOROARK, UMBREON } from '../samples/liveDecks'
+import { LIVE_DECKS, N_ZOROARK, UMBREON, UMBREON_LIMITLESS } from '../samples/liveDecks'
 
 function printing(
   [id, name, kind, setName, setCode, number]: (typeof LIVE_CARDS)[number],
@@ -151,6 +151,15 @@ describe('export', () => {
     expect(again.notices).toEqual([])
     expect(again.lines.every(({ status }) => status === 'matched')).toBe(true)
     expect(countLines(text)).toEqual(counts)
+  })
+
+  it('gives the same deck again after going through Limitless', () => {
+    const { lines, notices } = match(UMBREON_LIMITLESS)
+    expect(notices).toEqual([])
+    expect(lines.filter(({ status }) => status !== 'matched')).toEqual([])
+    // The printings that the app suggested for the two sets it does not have.
+    const imported = UMBREON.replace('SSH 156', 'ASC 181').replace('CRZ 146', '30C 128')
+    expect(countLines(UMBREON_LIMITLESS)).toEqual(countLines(imported))
   })
 
   it('writes the type of Energy as an icon, but not in other names', () => {

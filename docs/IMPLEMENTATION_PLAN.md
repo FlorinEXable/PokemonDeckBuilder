@@ -379,13 +379,14 @@ Decided:
   card data, which it leaves out, and about a set code and number that two cards share.
 - `npm run test:live` exports and imports every stored card.
 
-Other ways to share decks, looked at but not built:
+Other places that read or write deck text, tried on 2026-12-22 with the three decks as the app
+exports them:
 
-| Format | Notes |
+| Place | Result |
 |---|---|
-| Limitless text | Same layout as Live, but parts count cards and Basic Energy is `Fighting Energy SVE 22`. The app imports it |
-| Pokémon TCG Online text | The old game: `##Pokémon - 13`, then `* 1 Oranguru SUM 113`. Its lines are shown as not readable |
-| RK9, for official events | Imports Live text; no format of its own was found |
+| [Limitless deck builder](https://my.limitlesstcg.com/builder) | Imports all three with 60 cards, and copies the same cards back. Its text counts cards in the headings, writes `Darkness Energy MEE 15` and has no total. The app imports it |
+| [RK9 deck list creator](https://www.rk9.gg/decklist/), for official events | Imports two decks completely. In the third it refuses `Basic {D} Energy MEE 15` and `SVE 23`, also when the lines come from Live itself. `MEE 7` and `SVE 15` work. It was tried without an account, and no way to copy a list as text was found |
+| Pokémon TCG Online, the old game | Not tried. It writes `##Pokémon - 13`, then `* 1 Oranguru SUM 113`. The app shows such lines as not readable |
 
 ### Phase 5: Odds and test hands (1 to 2 sessions)
 

@@ -120,3 +120,46 @@ Energy: 2
 Total Cards: 60`
 
 export const LIVE_DECKS = { N_ZOROARK, UMBREON, TOUCANNON }
+
+/**
+ * What the Limitless deck builder copied on 2026-12-22, after importing UMBREON as the app exports it.
+ * It counts cards in the headings, writes Energy types as words and has no total.
+ */
+export const UMBREON_LIMITLESS = `Pokémon: 17
+2 Chi-Yu PBL 59
+1 Eevee 30C 117
+2 Eevee 30C 118
+1 Emolga CRI 30
+3 Toxel PFL 67
+2 Toxtricity PFL 103
+2 Umbreon ex 30C 92
+1 Yveltal MEG 88
+2 Zeraora 30C 57
+1 Zeraora MEP 103
+
+Trainer: 30
+2 Buddy-Buddy Poffin MEG 167
+2 Night Stretcher SFA 61
+4 Poké Pad POR 113
+1 Pokégear 3.0 BLK 84
+1 Pokégear 3.0 SVI 186
+2 Switch PFL 123
+1 Ultra Ball 30C 128
+2 Ultra Ball ASC 264
+1 Ultra Ball SVI 196
+1 Boss's Orders ASC 256
+2 Boss's Orders PAL 172
+1 Brock's Scouting JTG 146
+2 Hilda WHT 171
+2 Iris's Fighting Spirit ASC 190
+4 Lillie's Determination MEG 184
+1 Air Balloon ASC 181
+1 Air Balloon MEG 166
+
+Energy: 13
+4 Darkness Energy MEE 15
+3 Darkness Energy SVE 15
+1 Darkness Energy SVE 23
+1 Lightning Energy MEE 4
+2 Lightning Energy SVE 12
+2 Voltaic Lightning Energy PBL 84`
