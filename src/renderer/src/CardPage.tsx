@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { formatDamage } from '../../core/damage'
 import type { CardDetails, CardListItem, EvolutionStep } from '../../shared/browse'
-import type { Card, TypeModifier } from '../../shared/cards'
+import type { Card } from '../../shared/cards'
 import { AddToDeck } from './AddToDeck'
 import { CardPicture } from './CardPicture'
 import { CardText, EnergyIcon } from './CardText'
 import { CardTile } from './CardTile'
 import { capitalize, formatDate, kindLabel, LEGALITY_LABELS, VARIANT_LABELS } from './labels'
+import { TypeModifiers } from './TypeModifiers'
 
 interface Props {
   id: string
@@ -92,10 +94,10 @@ function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: strin
             {card.category === 'Pokemon' && (
               <>
                 <Fact label="Weakness">
-                  <Modifiers values={card.weaknesses} />
+                  <TypeModifiers values={card.weaknesses} />
                 </Fact>
                 <Fact label="Resistance">
-                  <Modifiers values={card.resistances} />
+                  <TypeModifiers values={card.resistances} />
                 </Fact>
                 <Fact label="Retreat Cost">{card.retreat ?? 'Unknown'}</Fact>
               </>
@@ -148,10 +150,7 @@ function Moves({ card }: { card: Card }) {
                 : 'Free'}
             </span>
             <span className="attack-name">{attack.name}</span>
-            <span>
-              {attack.damage}
-              {attack.damageSymbol}
-            </span>
+            <span>{formatDamage(attack)}</span>
           </h3>
           {attack.effect && <CardText text={attack.effect} />}
         </section>
@@ -167,15 +166,6 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
       <dd>{children}</dd>
     </>
   )
-}
-
-function Modifiers({ values }: { values: TypeModifier[] }) {
-  if (!values.length) return 'None'
-  return values.map(({ type, value }) => (
-    <span key={type} className="modifier">
-      <EnergyIcon type={type} /> {value}
-    </span>
-  ))
 }
 
 interface EvolutionLineProps {

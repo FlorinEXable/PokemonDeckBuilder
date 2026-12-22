@@ -13,7 +13,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
-| 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
+| 6. Matchups and notes | Damage calculator, matchup plans, notes | Session A done, 2026-12-23. Session B not started |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
@@ -462,6 +462,37 @@ Decided in session B:
 
 Card effects are written as text, so the calculator uses printed damage plus modifiers you enter.
 It does not work out effects automatically.
+
+Decided in session A:
+
+- Damage is a screen of its own. The calculation is in `src/core/damage.ts`. Nothing is saved.
+- Both Pokémon are found by name. Before anything is typed, the Pokémon of the open deck are offered as
+  attacker. The search lists only Pokémon cards, so not Fossil Items or Snorlax Doll.
+- One attack at a time, with the damage after every step of the damage order.
+- The base damage is filled in only when the card prints a plain number, and can be changed. For `30×`,
+  `50+`, `100-` or no number, the user enters the total, and there is no result until then.
+- For those attacks, an optional helper does the arithmetic: the user enters the damage for each thing
+  counted and how many there are. Only the amount of a `30×` attack is filled in, because the card prints it.
+  Effects of other cards are not coded, because one that is missed would give a wrong number unnoticed.
+- When the text counts attached Energy, the helper reminds the user to count the Energy provided, not the
+  cards. Wild Growth of Meganium (MEG 010) counts double there, by a TPCi ruling of 2025-10-23 quoted by the
+  [Compendium](https://compendium.pokegym.net/category/3-attacks/myriad-leaf-shower/) (search summary only).
+- When the text flips a coin for each Energy, the reminder says to enter the number of heads.
+- Effects are two sums, one on the attacker before Weakness and one on the target after Resistance.
+  Amounts must be multiples of 10. Anything else is refused, not rounded.
+- The user ticks what an attack ignores: Weakness, Resistance or effects on the target. The app never
+  ticks a box, but shows a reminder when the text says "damage isn't affected by".
+- An attack that places damage counters has a box of its own, which skips every step.
+- The hits to Knock Out count from the HP that is left, with the same damage every time and no healing.
+- Weakness and Resistance use the value on the card. There is no result when it cannot be read, or when
+  a target has two Weaknesses that both match an attacker with two types.
+- The user can replace the printed Weakness with none, ×2, ×3 or ×4, for cards that change it, such as
+  Lillie's Clefairy ex (SV09 056). An amount counts for the chosen attacker, so another attacker resets it.
+- Damage that reaches 0 stays 0, also when an effect on the target would add damage. *Assumed, not
+  confirmed: the rules only say to stop when the base damage is 0.*
+- The card data lacks the Tera rule about the Bench, so the screen shows a reminder for a Tera target there.
+- The screen says what is not calculated: the text of attacks, Abilities, Trainers and Special Energy,
+  Special Conditions, and changes between hits.
 
 ### Phase 7: Collection and prices (1 to 2 sessions)
 
