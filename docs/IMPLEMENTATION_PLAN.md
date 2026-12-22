@@ -11,7 +11,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
-| 4. Import and export | Copy decks to and from Pokémon TCG Live | Built, 2026-12-22. Open: the owner checks that Live accepts an exported deck |
+| 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
@@ -349,9 +349,11 @@ What the three exports show:
 - The same printing can be on two lines. The exports do not say why.
 - MEP promos use the code `MEP`. 30th Celebration uses `30C`.
 
+The owner imported two decks exported by the app into Live on 2026-12-22, and Live accepted both. So
+the order of the cards does not matter, and equal lines can be added up.
+
 Not confirmed, because the exports do not show it:
 
-- Whether Live accepts what the app writes: another order, and equal lines added up.
 - The code for SVP promos. The app uses `SVP`.
 - How Live writes the 30th Classic Collection, and Mew 30C R, G and B, and whether it tells apart two
   cards that share a code and number.
