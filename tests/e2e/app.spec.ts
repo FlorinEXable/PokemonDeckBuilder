@@ -422,7 +422,13 @@ test('shows when a deck cannot be opened, and can try again', async () => {
   await expect(page.getByRole('alert')).toContainText('The deck could not be opened.')
   await app!.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('decks:get')
-    ipcMain.handle('decks:get', (_event, id: number) => ({ id, name: 'Zappy', cards: [] }))
+    ipcMain.handle('decks:get', (_event, id: number) => ({
+      id,
+      name: 'Zappy',
+      cards: [],
+      problems: [],
+      canUndo: false,
+    }))
   })
   await open()
   await expect(page.getByTestId('deck-count')).toBeVisible()
@@ -465,6 +471,140 @@ test('updates the open deck when the card data changes', async () => {
   await gone.getByRole('button', { name: /^Remove one/ }).click()
   await expect(gone.getByTestId('copies')).toHaveText('1')
   await expect(page.getByTestId('deck-count')).toHaveText('2 of 60 cards')
+})
+
+test('checks the deck while it changes, and undoes changes', async () => {
+  const page = await openNewDeck(PIKACHU)
+  const check = page.getByRole('region', { name: 'Deck check' })
+  const count = page.getByTestId('deck-count')
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  await expect(check).toContainText('Add a Basic Pokémon.')
+  await expect(undo).toHaveAttribute('aria-disabled', 'true')
+
+  const add = (number: string) =>
+    page.getByRole('button', { name: `Add Pikachu, Set sv05 ${number} to the deck` })
+  await add('190').click({ clickCount: 4 })
+  await expect(check).toContainText('Add 56 cards.')
+  await expect(check).not.toContainText('Basic Pokémon')
+  // The same name counts across cards, legal or not.
+  const place = await page.getByTestId('deck-sv05-190').boundingBox()
+  await add('101').click()
+  await expect(check).toContainText('5 cards named Pikachu (limit 4).')
+  await expect(check).toContainText('Regulation mark G is not legal: Pikachu')
+  await expect(page.getByTestId('deck-sv05-190')).toContainText('Too many')
+
+  await undo.click()
+  await expect(count).toHaveText('4 of 60 cards')
+  await expect(page.getByTestId('deck-sv05-190')).not.toContainText('Too many')
+  // The list of problems never moves the cards.
+  expect(await page.getByTestId('deck-sv05-190').boundingBox()).toEqual(place)
+
+  // Nor do the labels move the buttons between the pictures.
+  await page.getByRole('button', { name: 'Images' }).click()
+  const minus = page.getByRole('button', { name: 'Remove one Pikachu, Set sv05 190' })
+  const beforeLabel = await minus.boundingBox()
+  await add('190').click()
+  await expect(page.getByTestId('deck-sv05-190')).toContainText('Too many')
+  expect(await minus.boundingBox()).toEqual(beforeLabel)
+  await undo.click()
+  await expect(count).toHaveText('4 of 60 cards')
+  // Holding the keys takes back one change.
+  await page.keyboard.down('Control')
+  for (let press = 0; press < 3; press++) await page.keyboard.down('z')
+  await page.keyboard.up('z')
+  await page.keyboard.up('Control')
+  await expect(count).toHaveText('3 of 60 cards')
+
+  // A text field keeps its own undo.
+  await page.getByLabel('Search cards').fill('pika')
+  await page.keyboard.press('Control+z')
+  await expect(page.getByLabel('Search cards')).toHaveValue('')
+  await expect(count).toHaveText('3 of 60 cards')
+})
+
+test('says when a deck is ready', async () => {
+  const names = Array.from({ length: 15 }, (_, index) => `Mon${String.fromCharCode(65 + index)}`)
+  const page = await openNewDeck(
+    names.map((name, index) => ({
+      localId: String(index + 101),
+      name,
+      hp: 50,
+      regulationMark: 'H',
+    })),
+  )
+  const check = page.getByRole('region', { name: 'Deck check' })
+  await page.evaluate(async () => {
+    const [deck] = await window.api.listDecks()
+    for (let number = 101; number <= 115; number++) {
+      await window.api.changeDeckCard(deck!.id, `sv05-${number}`, number === 115 ? 3 : 4)
+    }
+  })
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(check).toContainText('Add 1 card.')
+
+  // Far down the list, the cards keep their place when the last problem disappears.
+  const last = page.getByTestId('deck-sv05-115')
+  await last.scrollIntoViewIfNeeded()
+  const place = await last.boundingBox()
+  await last.getByRole('button', { name: /^Add one/ }).click()
+  await expect(check).toHaveText('Ready to play in Standard')
+  expect(await last.boundingBox()).toEqual(place)
+})
+
+test('swaps printings and restores versions', async () => {
+  // The same card twice, so the one with mark G is legal as a reprint.
+  const page = await openNewDeck([
+    { localId: '101', name: 'Pikachu', hp: 70, regulationMark: 'G' },
+    { localId: '190', name: 'Pikachu', hp: 70, regulationMark: 'H' },
+  ])
+  const old = page.getByTestId('deck-sv05-101')
+  const other = page.getByTestId('deck-sv05-190')
+  await page
+    .getByRole('button', { name: 'Add Pikachu, Set sv05 101 to the deck' })
+    .click({ clickCount: 3 })
+  await expect(old.getByTestId('copies')).toHaveText('3')
+
+  await page.getByRole('button', { name: 'Versions' }).click()
+  await page.getByLabel('Version name').fill('First try')
+  await page.keyboard.press('Enter')
+  const version = page.getByRole('listitem', { name: 'First try' })
+  await expect(version).toContainText('3 cards')
+  await page.getByRole('button', { name: 'Versions' }).click()
+
+  await old.getByRole('button', { name: /^Swap printing/ }).click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  // Escape closes what is open in the panel first, then the card page.
+  const cardPage = page.getByRole('article', { name: 'Card' })
+  await old.getByRole('button', { name: 'Pikachu, Set sv05 101', exact: true }).click()
+  await page.getByRole('button', { name: 'Versions' }).click()
+  await page.getByLabel('Version name').press('Escape')
+  await expect(page.getByLabel('Version name')).toHaveCount(0)
+  await expect(cardPage).toBeVisible()
+  await old.getByRole('button', { name: /^Swap printing/ }).click()
+  await page.getByRole('button', { name: 'Cancel' }).press('Escape')
+  await expect(page.getByRole('region', { name: 'Swap printing' })).toHaveCount(0)
+  await expect(cardPage).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(cardPage).toHaveCount(0)
+
+  await old.getByRole('button', { name: /^Swap printing/ }).click()
+  await page.getByRole('button', { name: 'Use Pikachu, Set sv05 190' }).click()
+  await expect(other.getByTestId('copies')).toHaveText('3')
+  await expect(old).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Versions' }).click()
+  await version.getByRole('button', { name: 'Restore' }).click()
+  await expect(old.getByTestId('copies')).toHaveText('3')
+  await expect(other).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(other.getByTestId('copies')).toHaveText('3')
+
+  await page.getByRole('button', { name: 'Versions' }).click()
+  await version.getByRole('button', { name: 'Delete' }).click()
+  await version.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(version).toHaveCount(0)
 })
 
 test('downloads all pictures', async () => {

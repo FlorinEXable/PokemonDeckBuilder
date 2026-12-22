@@ -10,7 +10,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
-| 3. Deck builder | Build, save and validate decks; manage rotation | Session A done, 2026-12-22. B and C not started |
+| 3. Deck builder | Build, save and validate decks; manage rotation | Sessions A and B done, 2026-12-22. C not started |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
@@ -130,7 +130,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
   uses them
 - `deck_cards`: deck, card id, count, plus a copy of name, set name, set code and number, so a deck
   stays readable even if a card id changes
-- `deck_versions`: saved snapshots of a deck
+- `deck_versions`, `deck_version_cards`: saved snapshots of a deck, with the same card columns
 - `matchups`, `collection`, `settings`, `format_overrides`
 
 ### Updating
@@ -294,6 +294,22 @@ Decided in session A:
 - A card that left the card data stays in the deck under "Not in the card data", and can only be
   removed.
 - Deleting a deck asks first and cannot be undone. Two decks may have the same name.
+
+Decided in session B:
+
+- The rules are in `src/core/deckRules.ts`. The main process checks the deck after every change and
+  sends the problems with it. The rules for Radiant and Prism Star cards wait for Expanded.
+- A card that left the card data counts for the size and the name limit, and is reported. The app does
+  not guess whether it was a Basic Pokémon or an ACE SPEC card.
+- The list of problems has a fixed height, and labels in the image view lie on the pictures, so that
+  nothing moves under the pointer while clicking.
+- Undo, also with Ctrl+Z, takes back changes of the cards: adding, removing, swapping and restoring a
+  version. It keeps the last 100 for each deck until the app closes. It does not cover names, and
+  there is no redo, so holding Ctrl+Z takes back only one change.
+- A version is a named snapshot of the cards. Restoring one replaces the cards in the deck and can be
+  undone. Copying a deck does not copy its versions, and deleting a deck deletes them.
+- Swapping replaces all copies of a printing. It offers only printings of the same card, by the
+  comparison in section 5. Mixed printings are made with + and −.
 
 ### Phase 4: Import and export (1 session)
 

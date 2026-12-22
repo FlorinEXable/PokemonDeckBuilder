@@ -27,6 +27,14 @@ const api: AppApi = {
   deleteDeck: (id) => ipcRenderer.invoke(CHANNELS.deleteDeck, id),
   changeDeckCard: (id, cardId, change) =>
     ipcRenderer.invoke(CHANNELS.changeDeckCard, id, cardId, change),
+  swapDeckCard: (id, cardId, newCardId) =>
+    ipcRenderer.invoke(CHANNELS.swapDeckCard, id, cardId, newCardId),
+  undoDeck: (id) => ipcRenderer.invoke(CHANNELS.undoDeck, id),
+  listDeckVersions: (id) => ipcRenderer.invoke(CHANNELS.listDeckVersions, id),
+  saveDeckVersion: (id, name) => ipcRenderer.invoke(CHANNELS.saveDeckVersion, id, name),
+  restoreDeckVersion: (id, versionId) =>
+    ipcRenderer.invoke(CHANNELS.restoreDeckVersion, id, versionId),
+  deleteDeckVersion: (versionId) => ipcRenderer.invoke(CHANNELS.deleteDeckVersion, versionId),
   getPictureStatus: () => ipcRenderer.invoke(CHANNELS.getPictureStatus),
   chooseImageFolder: () => ipcRenderer.invoke(CHANNELS.chooseImageFolder),
   downloadPictures: () => ipcRenderer.invoke(CHANNELS.downloadPictures),

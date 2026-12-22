@@ -268,6 +268,29 @@ describe('card details', () => {
     expect(found(browser.getDetails('old-5')!.printings)).toEqual(['mid-5'])
   })
 
+  it('tells a deck the stage, tags and whether there are other printings', () => {
+    save([
+      card('old-1', { mark: 'G' }),
+      card('mid-1'),
+      card('mid-2', { hp: 70, stage: 'Stage 1' }),
+      trainer('mid-3', { name: 'Prime Catcher', trainerType: 'Item', tags: ['ACE SPEC'] }),
+    ])
+    const facts = browser
+      .listForDeck(['old-1', 'mid-2', 'mid-3', 'mid-99'])
+      .map(({ id, kind, stage, tags, hasOtherPrintings }) => [
+        id,
+        kind,
+        stage,
+        tags,
+        hasOtherPrintings,
+      ])
+    expect(facts).toEqual([
+      ['mid-2', 'Pokemon', 'Stage 1', [], false],
+      ['mid-3', 'Item', null, ['ACE SPEC'], false],
+      ['old-1', 'Pokemon', 'Basic', [], true],
+    ])
+  })
+
   it('does not mix up ex and the older EX, which are different names', () => {
     save([
       card('mid-1', { name: 'Genesect ex' }),

@@ -4,14 +4,20 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { countCards, groupDeck } from '../../src/core/deck'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
-import { createDeck, deleteDeck, listDecks, renameDeck } from '../../src/main/db/decks'
+import {
+  createDeck,
+  deleteVersion,
+  listDecks,
+  listVersions,
+  renameDeck,
+  saveVersion,
+} from '../../src/main/db/decks'
 import { cardsMigrations, userMigrations } from '../../src/main/db/migrations'
 import { setSetting } from '../../src/main/db/settings'
-import { createDeckStore } from '../../src/main/decks'
-import type { CardListItem } from '../../src/shared/browse'
-import { MAX_COPIES, MAX_DECK_NAME, type DeckCard } from '../../src/shared/decks'
+import { createDeckStore, MAX_UNDO } from '../../src/main/decks'
+import { MAX_COPIES, MAX_DECK_NAME, type DeckCard, type DeckCardInfo } from '../../src/shared/decks'
 
-const card = (id: string, changes: Partial<CardListItem> = {}): CardListItem => ({
+const card = (id: string, changes: Partial<DeckCardInfo> = {}): DeckCardInfo => ({
   id,
   name: 'Pikachu',
   kind: 'Pokemon',
@@ -20,12 +26,15 @@ const card = (id: string, changes: Partial<CardListItem> = {}): CardListItem => 
   number: id.split('-')[1]!,
   mark: 'H',
   legality: { status: 'legal', reason: 'Regulation mark H is legal' },
+  stage: 'Basic',
+  tags: [],
+  hasOtherPrintings: false,
   ...changes,
 })
 
 let folder: string
 let databases: Databases
-let stored: CardListItem[]
+let stored: DeckCardInfo[]
 let decks: ReturnType<typeof createDeckStore>
 
 beforeEach(() => {
@@ -56,7 +65,7 @@ describe('decks', () => {
       expect.objectContaining({ id: second, name: 'Flabébé 100%', cards: 0 }),
     )
 
-    deleteDeck(databases.user, first)
+    decks.remove(first)
     expect(listDecks(databases.user).map(({ id }) => id)).toEqual([second])
     expect(decks.get(first)).toBeNull()
     expect(databases.user.prepare('SELECT * FROM deck_cards').all()).toEqual([])
@@ -121,7 +130,10 @@ describe('decks', () => {
         setCode: 'MID',
         number: '1',
         mark: null,
-        legality: { status: 'not-legal', reason: 'This card is no longer in the card data' },
+        legality: { status: 'not-legal', reason: 'No longer in the card data' },
+        stage: null,
+        tags: [],
+        hasOtherPrintings: false,
         count: 2,
         missing: true,
       },
@@ -146,6 +158,133 @@ describe('decks', () => {
     expect(listDecks(upgraded.user)).toEqual([])
     expect(upgraded.user.prepare('SELECT value FROM settings').all()).toEqual([{ value: 'kept' }])
     upgraded.close()
+  })
+})
+
+describe('undo', () => {
+  it('takes back changes one by one, and only real ones', () => {
+    const id = createDeck(databases.user, 'Deck')
+    expect(decks.get(id)!.canUndo).toBe(false)
+    decks.changeCard(id, 'mid-1', 2)
+    decks.changeCard(id, 'mid-2', 1)
+    // Changes nothing.
+    decks.changeCard(id, 'mid-2', -1)
+    decks.changeCard(id, 'mid-2', -1)
+    expect(decks.undo(id)).toMatchObject({ canUndo: true })
+    expect(counts(id)).toEqual({ 'mid-1': 2, 'mid-2': 1 })
+    decks.undo(id)
+    expect(counts(id)).toEqual({ 'mid-1': 2 })
+    expect(decks.undo(id)).toMatchObject({ cards: [], canUndo: false })
+    expect(decks.undo(id)).toMatchObject({ cards: [], canUndo: false })
+    expect(() => decks.undo(999)).toThrow('no longer exists')
+  })
+
+  it('brings back a card that left the card data', () => {
+    const id = createDeck(databases.user, 'Deck')
+    decks.changeCard(id, 'mid-1', 1)
+    stored = []
+    decks.changeCard(id, 'mid-1', -1)
+    expect(decks.undo(id).cards).toEqual([
+      expect.objectContaining({ name: 'Pikachu', setCode: 'MID', count: 1, missing: true }),
+    ])
+  })
+
+  it('is separate for each deck, also when a deleted deck leaves its id', () => {
+    const first = createDeck(databases.user, 'First')
+    const second = createDeck(databases.user, 'Second')
+    decks.changeCard(first, 'mid-1', 1)
+    decks.changeCard(second, 'mid-2', 1)
+    decks.undo(first)
+    expect(counts(second)).toEqual({ 'mid-2': 1 })
+    decks.remove(second)
+    expect(createDeck(databases.user, 'Third')).toBe(second)
+    expect(decks.get(second)!.canUndo).toBe(false)
+  })
+
+  it('remembers a limited number of changes', () => {
+    const id = createDeck(databases.user, 'Deck')
+    for (let step = 0; step <= MAX_UNDO; step++) {
+      decks.changeCard(id, 'mid-1', step % 2 ? -1 : 1)
+    }
+    for (let step = 0; step < MAX_UNDO; step++) {
+      expect(decks.get(id)!.canUndo).toBe(true)
+      decks.undo(id)
+    }
+    expect(decks.get(id)!.canUndo).toBe(false)
+    expect(counts(id)).toEqual({ 'mid-1': 1 })
+  })
+})
+
+describe('swapping printings', () => {
+  it('replaces every copy, and can be undone', () => {
+    stored.push(card('mid-3'))
+    const id = createDeck(databases.user, 'Deck')
+    decks.changeCard(id, 'mid-1', 3)
+    decks.changeCard(id, 'mid-2', 1)
+    decks.swapCard(id, 'mid-1', 'mid-3')
+    expect(counts(id)).toEqual({ 'mid-2': 1, 'mid-3': 3 })
+    decks.undo(id)
+    expect(counts(id)).toEqual({ 'mid-1': 3, 'mid-2': 1 })
+    decks.changeCard(id, 'mid-3', 1)
+    decks.swapCard(id, 'mid-1', 'mid-3')
+    expect(counts(id)).toEqual({ 'mid-2': 1, 'mid-3': 4 })
+  })
+
+  it('refuses a swap that would lose cards', () => {
+    stored.push(card('mid-3'))
+    const id = createDeck(databases.user, 'Deck')
+    decks.changeCard(id, 'mid-1', 1)
+    decks.changeCard(id, 'mid-3', MAX_COPIES)
+    expect(() => decks.swapCard(id, 'mid-1', 'mid-3')).toThrow('at most 60')
+    expect(() => decks.swapCard(id, 'mid-1', 'mid-99')).toThrow('not in the card data')
+    expect(() => decks.swapCard(id, 'mid-2', 'mid-1')).toThrow('no longer in the deck')
+    decks.swapCard(id, 'mid-1', 'mid-1')
+    expect(counts(id)).toEqual({ 'mid-1': 1, 'mid-3': MAX_COPIES })
+  })
+})
+
+describe('versions', () => {
+  it('saves, restores and deletes versions', () => {
+    const id = createDeck(databases.user, 'Deck')
+    decks.changeCard(id, 'mid-1', 2)
+    saveVersion(databases.user, id, 'Before')
+    decks.changeCard(id, 'mid-1', -2)
+    decks.changeCard(id, 'mid-2', 1)
+    saveVersion(databases.user, id, 'After')
+    const versions = listVersions(databases.user, id)
+    expect(versions.map(({ name, cards }) => [name, cards])).toEqual([
+      ['After', 1],
+      ['Before', 2],
+    ])
+
+    expect(decks.restore(id, versions[1]!.id).canUndo).toBe(true)
+    expect(counts(id)).toEqual({ 'mid-1': 2 })
+    // Changing the deck leaves its versions alone.
+    decks.changeCard(id, 'mid-1', 1)
+    expect(listVersions(databases.user, id)).toEqual(versions)
+    decks.undo(id)
+    decks.undo(id)
+    expect(counts(id)).toEqual({ 'mid-2': 1 })
+
+    deleteVersion(databases.user, versions[1]!.id)
+    expect(listVersions(databases.user, id)).toEqual([versions[0]])
+    expect(() => decks.restore(id, versions[1]!.id)).toThrow('version no longer exists')
+    expect(counts(id)).toEqual({ 'mid-2': 1 })
+  })
+
+  it('belong to one deck and disappear with it', () => {
+    const first = createDeck(databases.user, 'First')
+    const second = createDeck(databases.user, 'Second')
+    decks.changeCard(first, 'mid-1', 1)
+    saveVersion(databases.user, first, 'Saved')
+    const [version] = listVersions(databases.user, first)
+    expect(listVersions(databases.user, second)).toEqual([])
+    expect(() => decks.restore(second, version!.id)).toThrow('version no longer exists')
+    expect(() => saveVersion(databases.user, 999, 'x')).toThrow('deck no longer exists')
+    decks.remove(first)
+    for (const table of ['deck_versions', 'deck_version_cards']) {
+      expect(databases.user.prepare(`SELECT * FROM ${table}`).all()).toEqual([])
+    }
   })
 })
 

@@ -544,6 +544,60 @@ fieldset select {
   border-left: 1px solid var(--line);
 }
 
+section.deck-panel {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+.deck-problems {
+  box-sizing: border-box;
+  flex: none;
+  height: 7rem;
+  padding: 0.4rem 0.6rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.deck-problems ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.deck-contents {
+  flex: 1;
+  min-height: 0;
+  /* The scroll bar uses the space beside the cards. */
+  margin-right: -1rem;
+  padding: 0 1rem 1.5rem 0;
+  overflow-y: auto;
+  outline: none;
+}
+
+.deck-panel input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.deck-versions {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deck-versions li {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.deck-versions .row {
+  margin-top: 0.3rem;
+}
+
 .deck-panel.dropping {
   outline: 3px dashed Highlight;
   outline-offset: -5px;
@@ -628,10 +682,10 @@ fieldset select {
 }
 
 .deck-copies button {
-  padding: 0.1rem 0.5rem;
+  padding: 0.1rem 0.4rem;
 }
 
-.deck-copies [aria-disabled='true'] {
+.deck-panel [aria-disabled='true'] {
   opacity: 0.4;
 }
 
@@ -639,6 +693,39 @@ fieldset select {
   min-width: 1.4rem;
   font-weight: 700;
   text-align: center;
+}
+
+.deck-images li {
+  position: relative;
+}
+
+/* On the picture: beside the other buttons there is no room, and labels that come and go would move
+   those buttons under the pointer. */
+.deck-images .swap,
+.deck-images .deck-flags {
+  position: absolute;
+  top: 0.2rem;
+}
+
+/* Below the labels, of which there are two at most. */
+.deck-images .swap {
+  top: 2.9rem;
+  right: 0.2rem;
+}
+
+.deck-images .deck-flags {
+  left: 0.2rem;
+  padding: 0 0.2rem;
+  border-radius: 0.25rem;
+  background: Canvas;
+}
+
+.deck-images .deck-flags:empty {
+  display: none;
+}
+
+.swap-choices {
+  margin-top: 0.75rem;
 }
 
 .deck-images .not-legal,
