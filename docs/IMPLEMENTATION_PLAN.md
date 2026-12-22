@@ -9,7 +9,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 |---|---|---|
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
-| 2. Card browser | Search, filter and view cards | Not started |
+| 2. Card browser | Search, filter and view cards | Session A done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Not started |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
@@ -151,8 +151,13 @@ Older series arrive with Expanded.
 
 ### Images
 
-- The interface asks for `card-image://card/<card id>`. The main process answers from the `images`
-  folder in the user data folder, or downloads the image first.
+- The interface asks for `card-image://card/<card id>`. The main process answers from the pictures
+  folder, or downloads the image first.
+- The folder is `images` in the user data folder until the user picks another with the Browse button on
+  the Card data screen. The app then uses a `Pokemon card pictures` folder inside the chosen one and
+  moves the saved pictures there. The databases always stay in the user data folder.
+- Pictures that could not be moved are still shown from the old folder, and the move continues at the
+  next start.
 - One size is saved, 600 × 825 pixels: about 90 KB per card, or roughly 500 MB for all cards. Fallback
   images are larger PNG files.
 - A card back from the fallback is recognised by asking for a card that does not exist and comparing.
@@ -234,6 +239,20 @@ Session counts are rough guides.
 
 **Done when:** filters combine correctly, results appear within about 100 ms, and scrolling the
 whole pool stays smooth.
+
+Decided in session A:
+
+- Searching runs in SQLite and returns every match at once, about 5,000 small rows. Legality depends on
+  the date, so it is calculated once per day and update, kept in memory and filtered afterwards.
+- A card must pass every filter; within one filter, any chosen value is enough. So choosing the tags
+  ex and Tera shows cards with either.
+- Category covers Pokémon, each kind of Trainer, and Basic and Special Energy in one filter, so
+  "Pokémon or Supporter" is possible.
+- Search looks in names, and in attacks, Abilities and effects only when asked.
+- Filter choices come from the stored cards, so new sets, marks and rarities appear by themselves.
+- The grid draws only the rows near the visible part, without an extra package. A picture is
+  requested only after its card has stayed for a moment, so fast scrolling does not download everything.
+- The browser starts with all cards, legal or not.
 
 ### Phase 3: Deck builder (2 to 3 sessions)
 

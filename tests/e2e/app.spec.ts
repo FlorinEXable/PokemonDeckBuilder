@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
@@ -96,12 +96,25 @@ test('downloads cards, then works offline and after a failed update', async () =
   await expect(page.getByTestId('card-count')).toHaveText('3 cards from 2 sets are on this PC.')
   await expect(page.getByTestId('last-update')).toContainText('First download: 3 cards.')
 
+  const search = async () => {
+    await page.getByRole('button', { name: 'Browse cards' }).click()
+    // Emptied first, so that this is always a new search.
+    await page.getByLabel('Search cards').fill('')
+    await page.getByLabel('Search cards').fill('pika')
+    await expect(page.getByTestId('result-count')).toHaveText('2 cards')
+  }
   const check = async () => {
-    await page.getByLabel('Card name').fill('pika')
-    await page.getByRole('button', { name: 'Check' }).click()
-    await expect(page.getByTestId('sv05-101')).toContainText('Not legal')
-    await expect(page.getByTestId('sv05-101')).toContainText('Regulation mark G is not legal')
-    await expect(page.getByTestId('sv05-190')).toContainText('Regulation mark H is legal')
+    await search()
+    const legality = (id: string, label: string) =>
+      page.getByTestId(id).getByText(label, { exact: true })
+    await expect(legality('sv05-101', 'Not legal')).toHaveAttribute(
+      'title',
+      'Regulation mark G is not legal',
+    )
+    await expect(legality('sv05-190', 'Legal')).toHaveAttribute(
+      'title',
+      'Regulation mark H is legal',
+    )
     for (const id of ['sv05-101', 'sv05-190']) {
       const picture = page.getByTestId(id).locator('img')
       await expect
@@ -111,8 +124,7 @@ test('downloads cards, then works offline and after a failed update', async () =
   }
   // Pictures that fail without a connection are tried again by the next search.
   await fakeInternet()
-  await page.getByLabel('Card name').fill('pika')
-  await page.getByRole('button', { name: 'Check' }).click()
+  await search()
   await expect(page.getByText('No picture available')).toHaveCount(2, { timeout: 15_000 })
   await fakeInternet(PIKACHU)
   await check()
@@ -120,14 +132,150 @@ test('downloads cards, then works offline and after a failed update', async () =
 
   page = await launch()
   await fakeInternet()
-  await expect(page.getByTestId('card-count')).toContainText('3 cards')
+  // Stored cards open the browser at once.
+  await expect(page.getByTestId('result-count')).toHaveText('3 cards')
   await check()
+  await page.getByRole('button', { name: 'Card data' }).click()
   await page.getByRole('button', { name: 'Update cards' }).click()
   await expect(page.getByRole('alert')).toContainText('Check your internet connection', {
     timeout: 15_000,
   })
   await expect(page.getByRole('alert')).toContainText('Your existing cards are unchanged.')
   await check()
+})
+
+test('filters cards and draws only the visible ones', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(
+    Array.from({ length: 900 }, (_, index) => ({
+      localId: String(index + 1).padStart(4, '0'),
+      name: index % 2 ? 'Eevee' : 'Pikachu',
+      hp: index % 2 ? 50 : 70,
+      regulationMark: index % 4 < 2 ? 'G' : 'H',
+    })),
+  )
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('card-count')).toContainText('901 cards')
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+
+  const count = page.getByTestId('result-count')
+  const cards = page.getByRole('region', { name: 'Cards' })
+  await expect(count).toHaveText('901 cards')
+  await expect(cards.getByRole('listitem').first()).toBeVisible()
+  expect(await cards.getByRole('listitem').count()).toBeLessThan(100)
+
+  // Every other card is an Eevee, and half of those have mark H.
+  await page.getByLabel('Search cards').fill('eev')
+  await expect(count).toHaveText('450 cards')
+  await page.getByRole('checkbox', { name: 'H', exact: true }).check()
+  await expect(count).toHaveText('225 cards')
+
+  await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight))
+  await expect(page.getByTestId('sv05-0900')).toBeInViewport()
+  // Another screen and back keeps the place.
+  await page.getByRole('button', { name: 'Card data' }).click()
+  await expect(cards).toBeHidden()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await expect(page.getByTestId('sv05-0900')).toBeInViewport()
+
+  // So does another window size, which changes the number of columns.
+  const resize = (width: number) =>
+    app!.evaluate(({ BrowserWindow }, width) => {
+      BrowserWindow.getAllWindows()[0]!.setSize(width, 800)
+    }, width)
+  const columns = () =>
+    cards.evaluate((element) => {
+      const lefts = [...element.querySelectorAll('li')].map((item) => item.style.left)
+      return new Set(lefts).size
+    })
+  const wide = await columns()
+  await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight / 2))
+  const topCard = () =>
+    cards.evaluate((element) => {
+      const view = element.getBoundingClientRect()
+      const items = [...element.querySelectorAll('li')]
+      return items.find((item) => {
+        const { top, bottom } = item.getBoundingClientRect()
+        return bottom > view.top + 20 && top < view.bottom
+      })?.dataset['testid']
+    })
+  // Empty until the grid has drawn the new rows.
+  await expect.poll(topCard).toBeTruthy()
+  const place = (await topCard())!
+  await resize(900)
+  await expect.poll(columns).toBeLessThan(wide)
+  await expect(page.getByTestId(place)).toBeInViewport()
+  await resize(1280)
+  await expect.poll(columns).toBe(wide)
+  await expect(page.getByTestId(place)).toBeInViewport()
+
+  // A new search starts at the top.
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(count).toHaveText('450 cards')
+  await expect(page.getByTestId('sv05-0002')).toBeInViewport()
+
+  await page.getByRole('combobox', { name: 'Lowest HP' }).selectOption('70')
+  await expect(page.getByText('No cards match')).toBeVisible()
+})
+
+test('saves pictures in the folder you choose', async () => {
+  let page = await launch()
+  await expect(page.getByTestId('picture-folder')).toHaveText(join(folder, 'images'))
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await expect(page.locator('li img')).toHaveCount(2)
+  await expect.poll(() => readdirSync(join(folder, 'images')).length).toBe(2)
+  await page.getByRole('button', { name: 'Card data' }).click()
+
+  const choose = async (filePaths: string[]) => {
+    await app!.evaluate(({ dialog }, filePaths) => {
+      dialog.showOpenDialog = async () => ({ canceled: !filePaths.length, filePaths })
+    }, filePaths)
+    await page.getByRole('button', { name: 'Browse…' }).click()
+  }
+  await choose([])
+  await expect(page.getByTestId('picture-folder')).toHaveText(join(folder, 'images'))
+
+  const chosen = join(folder, 'Pokemon card pictures')
+  await choose([folder])
+  await expect(page.getByTestId('picture-folder')).toHaveText(chosen)
+  await expect(page.getByRole('button', { name: 'Browse…' })).toBeEnabled()
+  expect(readdirSync(chosen).sort()).toEqual(['sv05-101.webp', 'sv05-190.webp'])
+  expect(existsSync(join(folder, 'images'))).toBe(false)
+  await app?.close()
+
+  page = await launch()
+  await page.getByRole('button', { name: 'Card data' }).click()
+  await expect(page.getByTestId('picture-folder')).toHaveText(chosen)
+})
+
+test('finishes moving pictures at the next start', async () => {
+  let page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  const old = join(folder, 'images')
+  await expect.poll(() => existsSync(old) && readdirSync(old).length).toBe(2)
+  await page.getByRole('button', { name: 'Card data' }).click()
+
+  const chosen = join(folder, 'Pokemon card pictures')
+  const inTheWay = join(chosen, 'sv05-101.webp')
+  mkdirSync(inTheWay, { recursive: true })
+  await app!.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+  }, folder)
+  await page.getByRole('button', { name: 'Browse…' }).click()
+  await expect(page.getByRole('alert')).toContainText('try again the next time it starts')
+  expect(readdirSync(old)).toEqual(['sv05-101.webp'])
+  await app?.close()
+
+  rmSync(inTheWay, { recursive: true })
+  page = await launch()
+  await expect.poll(() => existsSync(old)).toBe(false)
+  expect(readdirSync(chosen).sort()).toEqual(['sv05-101.webp', 'sv05-190.webp'])
 })
 
 test('keeps your own data after a restart', async () => {
@@ -147,6 +295,9 @@ test('keeps the interface away from the system', async () => {
   ).toEqual([])
   await expect(
     page.evaluate(() => window.api.getSetting('unknown' as 'testValue')),
+  ).rejects.toThrow()
+  await expect(
+    page.evaluate(() => window.api.searchCards({ text: 'x' } as never)),
   ).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })

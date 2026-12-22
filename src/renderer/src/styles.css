@@ -2,20 +2,39 @@
   color-scheme: light dark;
   font-family: 'Segoe UI', system-ui, sans-serif;
   line-height: 1.5;
+  --line: light-dark(#d5d5d5, #444);
+}
+
+html,
+body,
+#root {
+  height: 100%;
 }
 
 body {
   margin: 0;
 }
 
-main {
-  max-width: 44rem;
-  margin: 0 auto;
-  padding: 2.5rem 1.5rem;
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+header {
+  display: flex;
+  gap: 2rem;
+  align-items: center;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid var(--line);
 }
 
 h1 {
   margin: 0;
+  font-size: 1.2rem;
 }
 
 h2 {
@@ -30,13 +49,180 @@ h2 {
 }
 
 input,
+select,
 button {
   font: inherit;
+}
+
+input[type='search'],
+select,
+button {
   padding: 0.35rem 0.7rem;
 }
 
-.row input {
+nav [aria-current] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* Browse cards */
+
+.browse-screen {
   flex: 1;
+  min-height: 0;
+}
+
+.browser {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  height: 100%;
+}
+
+aside {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.75rem 1rem 1.5rem 1.5rem;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+
+.filters-title {
+  justify-content: space-between;
+}
+
+.filters-title h2 {
+  margin: 0;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+fieldset select {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Only sets and rarities are long enough to scroll. */
+.choices {
+  max-height: 17rem;
+  overflow-y: auto;
+}
+
+.choices label {
+  display: flex;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.toolbar {
+  gap: 1rem;
+  padding: 0.75rem 1.5rem;
+}
+
+.toolbar input[type='search'] {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.toolbar label,
+.toolbar span {
+  white-space: nowrap;
+}
+
+.results > p {
+  margin: 1rem 1.5rem;
+}
+
+.card-scroller {
+  flex: 1;
+  min-height: 0;
+  padding: 0.25rem 1.5rem 0;
+  overflow-y: scroll;
+}
+
+.card-scroller ul {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* CardGrid sets the position and size. */
+.card-scroller li {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.card-scroller li > strong,
+.card-scroller li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picture {
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 63 / 88;
+  border-radius: 0.5rem;
+  background: light-dark(#eee, #2a2a2a);
+}
+
+.missing {
+  display: grid;
+  place-items: center;
+  border: 1px dashed;
+  text-align: center;
+}
+
+.legal {
+  color: light-dark(#17692f, #7fd996);
+}
+
+.not-yet-legal {
+  color: light-dark(#7a5200, #f0c060);
+}
+
+.not-legal {
+  color: light-dark(#b3261e, #ff9b94);
+}
+
+/* Card data */
+
+.folder {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.data-screen {
+  box-sizing: border-box;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 0 max(1.5rem, calc(50% - 22rem)) 2.5rem;
+  overflow-y: auto;
 }
 
 dl {
@@ -54,43 +240,4 @@ dd {
 details ul {
   max-height: 16rem;
   overflow: auto;
-}
-
-.matches {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-  gap: 1.5rem 1rem;
-  padding: 0;
-  list-style: none;
-}
-
-.matches li {
-  display: flex;
-  flex-direction: column;
-}
-
-.picture {
-  box-sizing: border-box;
-  width: 100%;
-  aspect-ratio: 63 / 88;
-  border-radius: 0.5rem;
-}
-
-div.picture {
-  display: grid;
-  place-items: center;
-  border: 1px dashed;
-  text-align: center;
-}
-
-.legal {
-  color: light-dark(#17692f, #7fd996);
-}
-
-.not-yet-legal {
-  color: light-dark(#7a5200, #f0c060);
-}
-
-.not-legal {
-  color: light-dark(#b3261e, #ff9b94);
 }
