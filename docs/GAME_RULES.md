@@ -131,6 +131,12 @@ opponent may draw 1 card for each extra mulligan taken. They draw only after the
 mulligans has placed an Active Pokémon, and say first how many they will draw. Basic Pokémon drawn
 this way may go on the Bench, but the Active Pokémon stays.
 
+**Abilities to start:** Cinderace (ME01 028) may be put face down in the Active Spot when it is in the
+hand during setup. With it and no Basic Pokémon, the player may keep the hand or take a mulligan. The
+deck still needs a Basic Pokémon
+([Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Cinderace_(Mega_Evolution_28)); no official text
+found).
+
 ## 6. Turn
 
 1. **Draw** a card.

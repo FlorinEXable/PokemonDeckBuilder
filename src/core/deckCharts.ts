@@ -1,6 +1,6 @@
 import type { DeckCard } from '../shared/decks'
 import { basicEnergyType, deckNameKey, ENERGY_CODES } from './cards/normalize'
-import { countCards } from './deck'
+import { countCards, isUnknown } from './deck'
 
 export interface EnergyChart {
   /** The types that the deck has as Basic Energy or needs for an attack. */
@@ -21,10 +21,9 @@ export interface NamedCount {
 }
 
 export function getEnergyChart(cards: readonly DeckCard[]): EnergyChart {
-  const known = cards.filter((card) => !card.missing)
+  const known = cards.filter((card) => !isUnknown(card))
   const isEnergy = (card: DeckCard) => card.kind.endsWith('Energy')
-  const typeOf = (card: DeckCard) =>
-    card.kind === 'Basic Energy' ? basicEnergyType(card.name) : null
+  const typeOf = (card: DeckCard) => basicEnergyType(card.name)
   const count = (test: (card: DeckCard) => boolean) => countCards(known.filter(test))
   return {
     types: Object.keys(ENERGY_CODES)

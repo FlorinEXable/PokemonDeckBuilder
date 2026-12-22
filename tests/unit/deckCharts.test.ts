@@ -17,6 +17,7 @@ const card = (name: string, count: number, changes: Partial<DeckCard> = {}): Dec
   tags: [],
   evolvesFrom: [],
   attackTypes: [],
+  canStart: false,
   hasOtherPrintings: false,
   count,
   missing: false,
@@ -48,6 +49,19 @@ describe('energy chart', () => {
         { name: 'Prism Energy', count: 3 },
       ],
     })
+  })
+})
+
+describe('energy that left the card data', () => {
+  it('counts Basic Energy, because its name gives the type', () => {
+    const gone = { kind: '', missing: true }
+    expect(
+      getEnergyChart([
+        card('Basic Fire Energy', 3, gone),
+        energy('Basic Fire Energy', 2),
+        card('Jet Energy', 1, gone),
+      ]),
+    ).toEqual({ types: [{ type: 'Fire', energy: 5, pokemon: 0 }], special: [] })
   })
 })
 

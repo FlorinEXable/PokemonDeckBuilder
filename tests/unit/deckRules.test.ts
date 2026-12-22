@@ -16,6 +16,7 @@ const card = (name: string, count: number, changes: Partial<DeckCard> = {}): Dec
   tags: [],
   evolvesFrom: [],
   attackTypes: [],
+  canStart: false,
   hasOtherPrintings: false,
   count,
   missing: false,

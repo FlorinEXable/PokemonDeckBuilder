@@ -1,11 +1,11 @@
 import type { DeckCard } from '../shared/decks'
-import { deckNameKey } from './cards/normalize'
-import { countCards, DECK_SIZE, groupDeck } from './deck'
+import { basicEnergyType, deckNameKey } from './cards/normalize'
+import { countCards, DECK_SIZE, groupDeck, isUnknown } from './deck'
 
 /**
  * Odds of plain draws, after the setup in GAME_RULES.md section 5: draw 7 cards, again until there is
- * a Basic Pokémon among them, then set aside 6 Prizes. Cards that search or draw are not considered,
- * nor are the extra cards for the opponent's mulligans.
+ * a Pokémon among them that can start, then set aside 6 Prizes. Cards that search or draw are not
+ * considered, nor are the extra cards for the opponent's mulligans.
  */
 
 export const HAND_SIZE = 7
@@ -19,8 +19,8 @@ export interface NameCount {
   /** See CARD_KINDS. */
   kind: string
   copies: number
-  /** How many of the copies are Basic Pokémon. */
-  basics: number
+  /** How many of the copies can start the game in the Active Spot, so that a hand can be kept. */
+  starters: number
 }
 
 export type DeckOdds =
@@ -33,6 +33,8 @@ export type DeckOdds =
       known: true
       /** Basic Pokémon in the deck. */
       basics: number
+      /** Those, and the Pokémon with an Ability to start. A hand with only the latter counts as kept. */
+      starters: number
       mulligan: number
       /** Sorted by kind, then by name. */
       names: NameCount[]
@@ -41,11 +43,14 @@ export type DeckOdds =
 /** The only source of odds for a real deck, because it refuses decks that would give wrong ones. */
 export function getDeckOdds(cards: readonly DeckCard[]): DeckOdds {
   const names = countNames(cards)
-  const basics = names.reduce((total, name) => total + name.basics, 0)
+  const basics = countCards(cards.filter(isBasicPokemon))
   const problems = findProblems(cards, basics)
   if (problems.length) return { known: false, problems }
-  return { known: true, basics, mulligan: mulliganChance(basics), names }
+  const starters = names.reduce((total, name) => total + name.starters, 0)
+  return { known: true, basics, starters, mulligan: mulliganChance(starters), names }
 }
+
+const isBasicPokemon = (card: DeckCard) => card.kind === 'Pokemon' && card.stage === 'Basic'
 
 function findProblems(cards: readonly DeckCard[], basics: number): string[] {
   const problems: string[] = []
@@ -54,7 +59,7 @@ function findProblems(cards: readonly DeckCard[], basics: number): string[] {
     problems.push(`The deck has ${size} of ${DECK_SIZE} cards.`)
   }
   const list = (unknown: DeckCard[]) => [...new Set(unknown.map(({ name }) => name))].join(', ')
-  const missing = cards.filter((card) => card.missing)
+  const missing = cards.filter(isUnknown)
   if (missing.length) {
     problems.push(
       `Not in the card data, so the app cannot tell whether they are Basic Pokémon: ${list(missing)}.`,
@@ -66,7 +71,7 @@ function findProblems(cards: readonly DeckCard[], basics: number): string[] {
   }
   // Without a Basic Pokémon among the known cards, one of the others could still be it.
   if (basics === 0 && !missing.length && !noStage.length) {
-    problems.push('The deck has no Basic Pokémon, so no opening hand can be kept.')
+    problems.push('The deck has no Basic Pokémon, and every deck needs one.')
   }
   return problems
 }
@@ -75,17 +80,19 @@ function countNames(cards: readonly DeckCard[]): NameCount[] {
   const names = new Map<string, NameCount>()
   for (const card of groupDeck(cards).flatMap((group) => group.cards)) {
     const key = deckNameKey(card.name)
-    const entry = names.get(key) ?? { key, name: card.name, kind: card.kind, copies: 0, basics: 0 }
+    // Also for a card that left the card data, because the name says enough.
+    const kind = basicEnergyType(card.name) ? 'Basic Energy' : card.kind
+    const entry = names.get(key) ?? { key, name: card.name, kind, copies: 0, starters: 0 }
     entry.copies += card.count
-    if (card.kind === 'Pokemon' && card.stage === 'Basic') entry.basics += card.count
+    if (isBasicPokemon(card) || card.canStart) entry.starters += card.count
     names.set(key, entry)
   }
   return [...names.values()]
 }
 
-/** The chance that a hand has no Basic Pokémon. The same for every new hand. */
-export function mulliganChance(basics: number): number {
-  return 1 - chanceInCards(basics, HAND_SIZE)
+/** The chance that a hand has no Pokémon that can start. The same for every new hand. */
+export function mulliganChance(starters: number): number {
+  return 1 - chanceInCards(starters, HAND_SIZE)
 }
 
 /** The chance of at least one of `copies` among `drawn` random cards of a full deck. */
@@ -93,21 +100,23 @@ export function chanceInCards(copies: number, drawn: number): number {
   return 1 - choose(DECK_SIZE - copies, drawn) / choose(DECK_SIZE, drawn)
 }
 
-type Copies = Pick<NameCount, 'copies' | 'basics'>
+type Copies = Pick<NameCount, 'copies' | 'starters'>
 
 /**
  * The chance of each number of copies in the opening hand that is kept, starting with 0 copies.
- * `deckBasics` counts every Basic Pokémon in the deck, including the copies.
+ * `deckStarters` counts every Pokémon in the deck that can start, including the copies.
  */
-export function handChances({ copies, basics }: Copies, deckBasics: number): number[] {
-  if (deckBasics < 1) throw new RangeError('Without a Basic Pokémon no hand can be kept.')
-  const kept = choose(DECK_SIZE, HAND_SIZE) - choose(DECK_SIZE - deckBasics, HAND_SIZE)
+export function handChances({ copies, starters }: Copies, deckStarters: number): number[] {
+  if (deckStarters < 1)
+    throw new RangeError('Without a Pokémon that can start no hand can be kept.')
+  const kept = choose(DECK_SIZE, HAND_SIZE) - choose(DECK_SIZE - deckStarters, HAND_SIZE)
   const others = DECK_SIZE - copies
   return upTo(Math.min(copies, HAND_SIZE), (inHand) => {
     const all = choose(copies, inHand) * choose(others, HAND_SIZE - inHand)
-    const withoutBasic =
-      choose(copies - basics, inHand) * choose(others - (deckBasics - basics), HAND_SIZE - inHand)
-    return (all - withoutBasic) / kept
+    const withoutStarter =
+      choose(copies - starters, inHand) *
+      choose(others - (deckStarters - starters), HAND_SIZE - inHand)
+    return (all - withoutStarter) / kept
   })
 }
 
@@ -116,15 +125,15 @@ export function handChances({ copies, basics }: Copies, deckBasics: number): num
  * the opening hand. Going first or second makes no difference: both players draw at the start of each
  * of their turns, also the first.
  */
-export function chanceByTurn(card: Copies, deckBasics: number, turn: number): number {
+export function chanceByTurn(card: Copies, deckStarters: number, turn: number): number {
   // Prizes are random cards too, so drawing after setting them aside changes nothing.
   const noneDrawn = choose(AFTER_HAND - card.copies, turn) / choose(AFTER_HAND, turn)
-  return 1 - handChances(card, deckBasics)[0]! * noneDrawn
+  return 1 - handChances(card, deckStarters)[0]! * noneDrawn
 }
 
 /** The chance of each number of copies in the Prizes, starting with 0 copies. */
-export function prizeChances(card: Copies, deckBasics: number): number[] {
-  const hands = handChances(card, deckBasics)
+export function prizeChances(card: Copies, deckStarters: number): number[] {
+  const hands = handChances(card, deckStarters)
   return upTo(Math.min(card.copies, PRIZES), (prized) =>
     hands.reduce((total, chance, inHand) => {
       const left = card.copies - inHand

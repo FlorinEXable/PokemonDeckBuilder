@@ -32,14 +32,24 @@ test.afterEach(async () => {
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 })
 
+/** A Basic Pokémon, unless it says otherwise. The names are those of the main source. */
+interface FakeCard {
+  localId: string
+  name: string
+  hp?: number
+  regulationMark: string
+  category?: string
+  stage?: string
+  evolveFrom?: string
+  attacks?: { name: string; cost: string[] }[]
+  abilities?: { type: string; name: string; effect: string }[]
+}
+
 /**
  * Replaces the internet inside the app. Without `cards`, there is no connection. The sets have a
  * code for Pokémon TCG Live only when `withCodes` is true.
  */
-async function fakeInternet(
-  cards?: { localId: string; name: string; hp: number; regulationMark: string }[],
-  withCodes = false,
-) {
+async function fakeInternet(cards?: FakeCard[], withCodes = false) {
   await app!.evaluate(
     (_electron, { cards, withCodes }) => {
       const picture = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v3AgAA='
@@ -66,10 +76,10 @@ async function fakeInternet(
             data: {
               cards: [
                 ...cards.map((card) => ({
-                  ...card,
-                  id: `sv05-${card.localId}`,
                   category: 'Pokemon',
                   stage: 'Basic',
+                  ...card,
+                  id: `sv05-${card.localId}`,
                   image: 'https://example.test/' + card.localId,
                   set: { id: 'sv05' },
                 })),
@@ -631,6 +641,73 @@ test('shows the odds and charts of the open deck', async () => {
   await page.getByLabel('Card', { exact: true }).selectOption({ label: 'Mega (50)' })
   await expect(byTurn.getByRole('row', { name: /^Opening hand/ })).toContainText('> 99.9%')
   await expect(page.getByTestId('mulligan')).toHaveText('25.9%')
+})
+
+test('charts Energy and evolution lines, and counts Pokémon that can start', async () => {
+  const mark = { regulationMark: 'H' }
+  const page = await openNewDeck([
+    { ...mark, localId: '101', name: 'Scorbunny', hp: 70 },
+    {
+      ...mark,
+      localId: '102',
+      name: 'Raboot',
+      hp: 90,
+      stage: 'Stage1',
+      evolveFrom: 'Scorbunny',
+    },
+    {
+      ...mark,
+      localId: '103',
+      name: 'Cinderace',
+      hp: 160,
+      stage: 'Stage2',
+      evolveFrom: 'Raboot',
+      attacks: [{ name: 'Kick', cost: ['Fire', 'Colorless'] }],
+      abilities: [
+        {
+          type: 'Ability',
+          name: 'Explosiveness',
+          effect:
+            'If this Pokémon is in your hand when you are setting up to play, you may put it face down in the Active Spot.',
+        },
+      ],
+    },
+    { ...mark, localId: '104', name: 'Fire Energy', category: 'Energy', stage: undefined },
+  ])
+  await page.evaluate(async () => {
+    const id = await window.api.createDeck('Starters')
+    await window.api.changeDeckCard(id, 'sv05-101', 4)
+    await window.api.changeDeckCard(id, 'sv05-103', 4)
+    await window.api.changeDeckCard(id, 'sv05-104', 52)
+  })
+  const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name })
+  await tab('Decks').click()
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Starters' })
+    .getByRole('button', { name: 'Open', exact: true })
+    .click()
+  await tab('Odds').click()
+
+  await expect(page.getByTestId('mulligan')).toHaveText('34.6%')
+  const odds = page.getByRole('region', { name: 'Odds' })
+  await expect(odds).toContainText(
+    'none of the 4 Basic Pokémon in the deck, nor any of the 4 Pokémon with an Ability to start in the Active Spot. Fossil',
+  )
+  await expect(page.getByTestId('other-starters')).toBeVisible()
+
+  const cells = (region: string, row: RegExp) =>
+    page.getByRole('region', { name: region }).getByRole('row', { name: row }).getByRole('cell')
+  const energy = page.getByRole('region', { name: 'Energy' })
+  await expect(energy.getByRole('columnheader')).toHaveText([
+    'Type',
+    'Basic Energy',
+    'Pokémon that need it',
+  ])
+  await expect(cells('Energy', /^Fire/)).toHaveText(['52', '4'])
+  await expect(cells('Evolution lines', /Scorbunny/)).toHaveText('4')
+  await expect(cells('Evolution lines', /Raboot/)).toHaveText('Not in the deck')
+  await expect(cells('Evolution lines', /Cinderace/)).toHaveText('4')
 })
 
 test('swaps printings and restores versions', async () => {

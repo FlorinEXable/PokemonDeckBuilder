@@ -324,6 +324,25 @@ describe('card details', () => {
     ])
   })
 
+  it('tells a deck which Pokémon have an Ability to start', () => {
+    const ability = (effect: string) => ({
+      abilities: [{ name: 'Ability', type: 'Ability', effect }],
+    })
+    const start =
+      'If this Pokémon is in your hand when you are setting up to play, you may put it face down in the Active Spot.'
+    save([
+      card('mid-1', { name: 'Cinderace', stage: 'Stage 2', ...ability(start) }),
+      card('mid-2', { name: 'Raboot', stage: 'Stage 1', ...ability('Draw a card.') }),
+      card('mid-3', { name: 'Scorbunny' }),
+    ])
+    const facts = browser.listForDeck(['mid-1', 'mid-2', 'mid-3'])
+    expect(facts.map(({ id, canStart }) => [id, canStart])).toEqual([
+      ['mid-1', true],
+      ['mid-2', false],
+      ['mid-3', false],
+    ])
+  })
+
   it('does not mix up ex and the older EX, which are different names', () => {
     save([
       card('mid-1', { name: 'Genesect ex' }),

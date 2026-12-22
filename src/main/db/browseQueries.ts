@@ -104,6 +104,8 @@ export interface DeckFacts {
   tags: string[]
   /** See DeckCardInfo. */
   attackTypes: string[]
+  /** See DeckCardInfo. */
+  canStart: boolean
 }
 
 /** By card id. */
@@ -113,18 +115,21 @@ export function getDeckFacts(db: DatabaseSync, ids: string[]): Map<string, DeckF
       `SELECT id, stage, evolves_from AS evolvesFrom,
               (SELECT json_group_array(tag) FROM card_tags WHERE card_id = cards.id) AS tags,
               (SELECT json_group_array(DISTINCT value) FROM attacks, json_each(attacks.cost)
-               WHERE card_id = cards.id AND value <> 'Colorless') AS attackTypes
+               WHERE card_id = cards.id AND value <> 'Colorless') AS attackTypes,
+              EXISTS (SELECT 1 FROM abilities WHERE card_id = cards.id
+                      AND effect LIKE '%in your hand when you are setting up to play%') AS canStart
        FROM cards WHERE id IN (SELECT value FROM json_each(?))`,
     )
     .all(JSON.stringify(ids)) as unknown as (Pick<DeckFacts, 'stage' | 'evolvesFrom'> &
-    Record<'id' | 'tags' | 'attackTypes', string>)[]
+    Record<'id' | 'tags' | 'attackTypes', string> & { canStart: number })[]
   return new Map(
-    rows.map(({ id, tags, attackTypes, ...facts }) => [
+    rows.map(({ id, tags, attackTypes, canStart, ...facts }) => [
       id,
       {
         ...facts,
         tags: JSON.parse(tags) as string[],
         attackTypes: JSON.parse(attackTypes) as string[],
+        canStart: canStart === 1,
       },
     ]),
   )

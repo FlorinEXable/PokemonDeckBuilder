@@ -1,4 +1,4 @@
-import { countCards, groupDeck } from '../../core/deck'
+import { countCards, groupDeck, isUnknown } from '../../core/deck'
 import { getEnergyChart, getEvolutionLines } from '../../core/deckCharts'
 import type { DeckCard } from '../../shared/decks'
 import { BarTable } from './BarTable'
@@ -14,7 +14,7 @@ export function DeckCharts({ cards }: { cards: DeckCard[] }) {
   const most = Math.max(...types.flatMap(({ energy, pokemon }) => [energy, pokemon]))
   const lines = getEvolutionLines(cards)
   const longest = Math.max(...lines.flat(2).map(({ count }) => count))
-  const missing = countCards(cards.filter((card) => card.missing))
+  const missing = countCards(cards.filter(isUnknown))
 
   return (
     <>

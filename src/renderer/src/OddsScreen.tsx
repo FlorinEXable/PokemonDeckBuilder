@@ -1,5 +1,4 @@
 import { useId, useState } from 'react'
-import { groupDeck } from '../../core/deck'
 import {
   chanceByTurn,
   chanceInCards,
@@ -75,7 +74,7 @@ function Odds({ cards }: { cards: DeckCard[] }) {
     )
   }
 
-  const { basics, mulligan, names } = odds
+  const { basics, starters, mulligan, names } = odds
   const card = names.find(({ key }) => key === chosen) ?? names[0]!
   return (
     <section aria-label="Odds">
@@ -89,47 +88,52 @@ function Odds({ cards }: { cards: DeckCard[] }) {
         <dd data-testid="mulligan">{formatChance(mulligan)}</dd>
       </dl>
       <p className="hint">
-        The chance that a hand of {HAND_SIZE} has none of the {basics} Basic Pokémon in the deck.
-        Fossil Items do not count.
+        The chance that a hand of {HAND_SIZE} has none of the {basics} Basic Pokémon in the deck
+        {starters > basics &&
+          `, nor any of the ${starters - basics} Pokémon with an Ability to start in the Active Spot`}
+        . Fossil Items do not count.
       </p>
+      {starters > basics && (
+        <p className="hint" data-testid="other-starters">
+          All odds here assume that you keep a hand that can only start with such an Ability,
+          although you may take a mulligan.
+        </p>
+      )}
       <p className="row">
         <label htmlFor={field}>Card</label>
         <select id={field} value={card.key} onChange={(event) => setChosen(event.target.value)}>
-          {groupDeck(cards).map(({ kind }) => {
-            const members = names.filter((name) => name.kind === kind)
-            return (
-              members.length > 0 && (
-                <optgroup key={kind} label={kindLabel(kind!)}>
-                  {members.map(({ key, name, copies }) => (
-                    <option key={key} value={key}>
-                      {name} ({copies})
-                    </option>
-                  ))}
-                </optgroup>
-              )
-            )
-          })}
+          {[...new Set(names.map(({ kind }) => kind))].map((kind) => (
+            <optgroup key={kind} label={kindLabel(kind)}>
+              {names
+                .filter((name) => name.kind === kind)
+                .map(({ key, name, copies }) => (
+                  <option key={key} value={key}>
+                    {name} ({copies})
+                  </option>
+                ))}
+            </optgroup>
+          ))}
         </select>
       </p>
-      <CardOdds card={card} basics={basics} />
+      <CardOdds card={card} starters={starters} />
     </section>
   )
 }
 
-function CardOdds({ card, basics }: { card: NameCount; basics: number }) {
+function CardOdds({ card, starters }: { card: NameCount; starters: number }) {
   const row = (name: string, chance: number) => ({
     key: name,
     name,
     cells: [{ share: chance, text: formatChance(chance) }],
   })
-  const prized = prizeChances(card, basics)
+  const prized = prizeChances(card, starters)
   return (
     <>
       <BarTable
         caption="At least one copy drawn by your turn"
         headings={['Your turn', 'Chance']}
         rows={Array.from({ length: TURNS + 1 }, (_, turn) =>
-          row(turn === 0 ? 'Opening hand' : `Turn ${turn}`, chanceByTurn(card, basics, turn)),
+          row(turn === 0 ? 'Opening hand' : `Turn ${turn}`, chanceByTurn(card, starters, turn)),
         )}
       />
       <p className="hint">
@@ -140,7 +144,7 @@ function CardOdds({ card, basics }: { card: NameCount; basics: number }) {
       <p className="hint">
         In any {HAND_SIZE} random cards the chance is{' '}
         <span data-testid="any-hand">{formatChance(chanceInCards(card.copies, HAND_SIZE))}</span>.
-        The opening hand can differ, because a hand without a Basic Pokémon is drawn again.
+        The opening hand can differ, because a hand without a Pokémon that can start is drawn again.
       </p>
       <BarTable
         caption="Copies in your Prizes"

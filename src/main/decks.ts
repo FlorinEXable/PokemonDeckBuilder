@@ -207,6 +207,7 @@ const missingCard = (card: SavedDeckCard): DeckCard => ({
   tags: [],
   evolvesFrom: [],
   attackTypes: [],
+  canStart: false,
   hasOtherPrintings: false,
   missing: true,
 })

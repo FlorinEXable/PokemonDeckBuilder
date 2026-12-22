@@ -1,5 +1,6 @@
 import { CARD_KINDS } from '../shared/browse'
 import type { DeckCard } from '../shared/decks'
+import { basicEnergyType } from './cards/normalize'
 
 export const DECK_SIZE = 60
 
@@ -13,6 +14,9 @@ export interface DeckGroup {
 export function countCards(cards: readonly DeckCard[]): number {
   return cards.reduce((total, card) => total + card.count, 0)
 }
+
+/** Whether a card left the card data and its name does not tell what it was, as for Basic Energy. */
+export const isUnknown = (card: DeckCard) => card.missing && !basicEnergyType(card.name)
 
 /** Splits a deck by kind of card, each sorted by name. Changing a count never moves a card. */
 export function groupDeck(cards: readonly DeckCard[]): DeckGroup[] {

@@ -412,6 +412,8 @@ Decided in session A:
 - The odds follow the real setup: a hand without a Basic Pokémon is drawn again. So 4 copies of a Basic
   Pokémon, in a deck with 10, are in the opening hand in 53.9% of games, not 39.9%. The screen also
   shows the chance in any 7 random cards, which is the 39.9%.
+- A hand whose only Pokémon to start with has an Ability for it, such as Cinderace, counts as kept. The
+  screen says so. Such cards are found by the text of the Ability.
 - Turn N is the player's own turn N, up to 10. Going first or second gives the same chance, because both
   players draw at the start of each of their turns, also the first. The screen says so instead of
   offering a choice that changes nothing.
@@ -419,7 +421,8 @@ Decided in session A:
 - Copies are counted by the same name comparison as the limit of 4.
 - There are no odds, only the reasons, for a deck that does not have 60 cards, has no Basic Pokémon, or
   has a card that left the card data or a Pokémon without a stage, because it could be a Basic Pokémon.
-  Cards that are not legal do not matter. The charts are shown for every deck that is not empty.
+  Basic Energy that left the card data is known by its name, so it does not matter. Cards that are
+  not legal do not matter either. The charts are shown for every deck that is not empty.
 - A chance is never rounded to 0% or 100%: the screen shows "< 0.1%" and "> 99.9%".
 - The Energy chart compares Basic Energy cards with the Pokémon that have an attack needing that type.
   Special Energy is only listed, because the app does not work out what it provides.
