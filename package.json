@@ -1,0 +1,45 @@
+{
+  "name": "pokemon-deck-builder",
+  "productName": "Pokemon Deck Builder",
+  "version": "0.1.0",
+  "description": "Browse Pokémon TCG cards, build decks and plan strategy",
+  "author": "FlorinEXable",
+  "private": true,
+  "type": "module",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "package:dir": "electron-builder --win dir",
+    "package": "npm run build && electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~6.0",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}

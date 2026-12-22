@@ -1,0 +1,289 @@
+# Implementation design
+
+A Windows desktop app for browsing Pokémon TCG cards, building decks and planning strategy.
+Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on 2026-12-22.
+
+## Status
+
+| Phase | Result | Status |
+|---|---|---|
+| 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
+| 1. Card database | All current cards on your PC, with an Update button | Not started |
+| 2. Card browser | Search, filter and view cards | Not started |
+| 3. Deck builder | Build, save and validate decks; manage rotation | Not started |
+| 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
+| 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
+| 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
+| 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
+| 8. Polish and sharing | An installer you can give to friends | Not started |
+
+Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
+"missing cards" export in phase 7 reuses phase 4.
+
+## 1. Decisions
+
+| Topic | Decision |
+|---|---|
+| Format | Standard first; the model allows Expanded later |
+| Strategy | Odds, test hands, matchups, damage and notes. Full games are a future idea |
+| Collection | Owned cards and missing cards, phase 7 |
+| Import/export | Pokémon TCG Live text format |
+| Prices | Euros, from Cardmarket figures supplied by TCGdex |
+| Language | English; other languages are a future idea |
+| Images | Saved as viewed, plus "Download all" |
+| Users | One person per PC, no accounts; must be shareable with friends |
+| Development | Claude writes all code; the owner directs and tests each phase |
+
+## 2. Technology
+
+| Part | Choice | Reason |
+|---|---|---|
+| Language | TypeScript, strict mode | One language everywhere |
+| App shell | Electron (stable is 45.8.2, with Node.js 24.24.0) | Normal Windows app; no second language |
+| Interface | React with Vite | Suits filters, grids and drag-and-drop |
+| Database | SQLite | One local file, fast filtering, no server |
+| Data checking | Zod | Rejects malformed downloads before they are saved |
+| Tests | Vitest, plus Playwright for the running app | Rules are testable without the interface |
+| Installer | electron-builder | Standard Windows installer |
+
+**SQLite driver, settled in phase 0:** Node's built-in `node:sqlite`. Inside Electron 45.8.2 it passed
+tests for full-text search that ignores accents, rollback, backup and file replacement, with no
+compiled add-on. Only `src/main/db` may import it, so it can still be replaced.
+
+## 3. Structure
+
+```
+src/
+  core/       Pure rules: legality, validation, odds, damage, deck text. No Electron, no database.
+  main/       Electron main process: database, downloads, image files
+  preload/    The small, typed list of actions the interface may call
+  renderer/   React interface
+  shared/     Types used by all of the above
+data/         Format rules and card corrections, as JSON
+tests/        Tests and saved sample data
+docs/
+```
+
+- **`core` stays pure.** This makes the rules easy to test and reusable if full games are ever built.
+- **The interface has no direct access** to files, the network or the database. It uses `preload`,
+  with Electron's context isolation and sandbox on.
+- **Two database files**, in the app's user data folder:
+  - `cards.db`: downloaded data. Can be deleted and rebuilt at any time.
+  - `user.db`: decks, notes, collection, settings. Never touched by a card update, and backed up
+    before any change to its structure.
+
+## 4. Card data
+
+### Sources
+
+| Source | Used for | Notes |
+|---|---|---|
+| [TCGdex](https://tcgdex.dev) | Cards, sets, images, variants, prices | Main source. MIT-licensed project |
+| [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data) | Ancient, Future and Tera tags | No licence stated, so download it and never bundle it |
+| images.scrydex.com | Images TCGdex lacks | Fallback only |
+| `data/` in this repository | Legal marks, bans, corrections | Maintained by us, wins over the others |
+
+### What testing showed
+
+| Finding | What the app must do |
+|---|---|
+| All 3,382 H, I and J cards download through GraphQL in about 2 seconds | Download by group, not one card at a time |
+| GraphQL has no "last updated" field | Compare content to detect changes |
+| Basic Energy has no regulation mark | Download energy sets SVE and MEE as whole sets |
+| Pokémon TCG Pocket cards are mixed in | Exclude the `tcgp` series everywhere |
+| 144 cards have no image: 118 MEP and 26 SVP promos | Use the fallback source |
+| The fallback returns a **card back**, not an error, for unknown cards | Detect that image and treat it as missing |
+| Ancient, Future and Tera tags are missing | Add them from the second source |
+| The second source has no file for MEP promos | Copy tags from a matching printing, or use a correction |
+| Set IDs differ: `sv05` and `sv5` | Keep a mapping table; report sets that do not match |
+| 63 evolved Pokémon lack "evolves from" | Fill from other printings or corrections |
+| Set-level "legal" says Delta Reign is not Standard legal, but its cards say they are | Ignore it; calculate legality ourselves |
+| Damage can be a number or text such as `70×` | Store the number and the symbol separately |
+
+### Main tables
+
+**`cards.db`**
+
+- `sets`: id, name, series, Live code, release date, legal-from date
+- `cards`: one row per printing: id, set, number, name, category, HP, stage, evolves from, retreat,
+  regulation mark, rarity, artist, Trainer or Energy type, effect, image address, content hash
+- `attacks`, `abilities`, `card_types`, `weaknesses`, `resistances`
+- `card_tags`: ex, Mega, Tera, Ancient, Future, ACE SPEC, Rule Box
+- `variants`: normal, reverse, holo, promo
+- `prices`: card, variant, euro figures, date
+- `card_search`: full-text index over names, attacks, Abilities and effects
+- `update_log`: when each update ran and what changed
+
+**`user.db`**
+
+- `decks`: name, format, notes, cover card, created and changed dates
+- `deck_cards`: deck, card id, count, plus a copy of name, set code and number, so a deck stays
+  readable even if a card id changes
+- `deck_versions`: saved snapshots of a deck
+- `matchups`, `collection`, `settings`, `format_overrides`
+
+### Updating
+
+1. Download into a temporary database.
+2. Check it: valid structure, no unexpected drop in card count, no unknown marks or set IDs.
+3. Apply tags and corrections, then compare with the current data.
+4. Replace `cards.db` in one step. If anything fails, keep the old one.
+5. Show a summary: new sets, new cards, changed cards, and saved decks affected.
+
+First version scope: the Scarlet & Violet and Mega Evolution series, including promos and energy.
+Older series arrive with Expanded.
+
+## 5. Legality and rotation
+
+`data/formats.json` holds the rules, so rotation is a data change:
+
+```json
+{
+  "id": "standard",
+  "periods": [
+    { "from": "2026-04-10", "marks": ["H", "I", "J"], "banned": [] }
+  ],
+  "basicEnergyAlwaysLegal": true,
+  "trainerReprintsLegal": true,
+  "setLegalDelayDays": 14
+}
+```
+
+For a printing on a given date, stop at the first rule that applies:
+
+1. Banned: not legal.
+2. Set not yet tournament legal: not legal yet, showing the date.
+3. Basic Energy: legal.
+4. The card's own mark is legal: legal.
+5. Trainer with another printing that is legal under rules 1, 2 and 4: legal as a reprint.
+6. Otherwise: not legal.
+
+Every result includes its reason. The 14-day delay is a default that a set's own date can replace.
+Checking by date allows a **rotation preview**: "which of my decks break if H leaves in April?"
+A mark the app does not recognise raises a notice and is never assumed legal.
+
+The rule for Special Energy reprints is unconfirmed, so rule 5 leaves them out and shows a warning.
+
+## 6. Phases
+
+Every phase ends with passing tests, a working app you can try, and the status table updated.
+Session counts are rough guides.
+
+### Phase 0: Foundation (1 session)
+
+- Install Node.js (needs your approval), then set up the project, checks and tests.
+- Settle the SQLite driver.
+- Create both databases, with versioned structure changes.
+- Write `CLAUDE.md` with the commands and conventions future sessions need.
+
+**Done when:** the app opens, reads and writes a test value, and a packaged build does the same.
+
+### Phase 1: Card database (2 sessions)
+
+- *Session A:* downloading, checking, storing, tags and corrections.
+- *Session B:* updating and comparing, image saving, legality rules, a plain update screen.
+
+**Done when:**
+- Every H, I and J card is stored, plus Basic Energy, with no Pocket cards.
+- Pikachu SVP 101 is illegal and SVP 190 legal; an older Rare Candy is legal as a reprint.
+- An interrupted update leaves the old data working.
+- The app works offline after the first download.
+
+### Phase 2: Card browser (2 sessions)
+
+- *Session A:* fast image grid, text search, sorting, and filters for set, type, category, stage,
+  mark, rarity, HP, retreat, weakness, tags and legality.
+- *Session B:* card page with full details, variants, other printings and evolution line; browsing
+  by Pokémon and by set; "Download all images" with progress.
+
+**Done when:** filters combine correctly, results appear within about 100 ms, and scrolling the
+whole pool stays smooth.
+
+### Phase 3: Deck builder (2 to 3 sessions)
+
+- *Session A:* create, copy, rename and delete decks; add cards by click or drag; list and image views.
+- *Session B:* live validation with clear reasons, undo, saved versions, swapping printings.
+- *Session C:* format settings, rotation preview, warnings on affected decks.
+
+**Done when:** each construction rule in GAME_RULES.md section 1 that applies to Standard has
+passing and failing tests, unfinished decks can be saved, and changing the legal marks updates
+every deck without a code change.
+
+### Phase 4: Import and export (1 session)
+
+- Paste or copy Pokémon TCG Live text, with a preview before saving.
+- Match by set code and number, then by name. List unmatched lines; never drop them silently.
+- Handle the special `ALT` promo codes that Live can export.
+
+**Needed from you:** two or three decks exported from Live. I found no official description of
+the format, so real exports will be the test samples.
+
+**Done when:** those decks import correctly, and exported decks are accepted by Live.
+
+### Phase 5: Odds and test hands (1 to 2 sessions)
+
+- Mulligan chance, chance of a card by turn N, chance of copies being in the Prizes.
+- Charts for card mix, energy and evolution lines.
+- Practice draws: opening hand, mulligans, Prizes, next draws.
+
+**Done when:** calculated odds match known values, such as a 25.9% mulligan chance with 10 Basic
+Pokémon and a 39.9% chance of opening with at least one of 4 copies, and agree with simulation.
+
+Odds cover plain draws. Search and draw cards make real decks more consistent, and the screen says so.
+
+### Phase 6: Matchups and notes (2 sessions)
+
+- *Session A:* damage calculator with Weakness, Resistance, modifiers and hits needed to Knock Out.
+- *Session B:* opposing decks, a plan and notes per matchup, a simple win and loss record.
+
+**Done when:** the damage order in GAME_RULES.md section 7 is covered by tests.
+
+Card effects are written as text, so the calculator uses printed damage plus modifiers you enter.
+It does not work out effects automatically.
+
+### Phase 7: Collection and prices (1 to 2 sessions)
+
+- Owned count per printing and variant, with quick entry while browsing.
+- Missing cards per deck, counting any printing with the same name and text.
+- Euro prices for cards, decks and missing cards, with their date. A missing price shows as
+  unknown, never as zero.
+
+**Done when:** deck totals and missing lists are correct for decks that mix owned and unowned cards.
+
+### Phase 8: Polish and sharing (1 to 2 sessions)
+
+- Windows installer, icon, first-run download screen, backup and restore of your data.
+- Share a deck as a file or image.
+- Update format rules from the project's repository, so friends do not edit them by hand.
+
+**Done when:** it installs and runs on a PC with no developer tools.
+
+The installer contains no card data or images; each person's app downloads its own. Without a paid
+signing certificate, Windows will show an "unknown publisher" warning. Before sharing beyond
+friends, review the data sources' terms and Pokémon's rules for fan projects.
+
+## 7. Future ideas
+
+| Idea | What today's design leaves open |
+|---|---|
+| Expanded format | Formats are data; needs older sets, the ban list by printing, and Radiant, Prism Star and V-UNION rules |
+| Other languages | TCGdex serves them under the same card ids; needs a translations table |
+| Full games | `core` is reusable, but every card effect needs its own code; a separate, much larger project |
+| Tournament deck lists | Would build on phase 4 |
+
+## 8. Risks
+
+| Risk | Answer |
+|---|---|
+| TCGdex changes or closes | Only one module talks to it; existing data keeps working offline |
+| New cards arrive late or with errors | Corrections file and update checks |
+| New card types or marks appear | Unknown values are reported, not guessed |
+| Rule changes | Recheck GAME_RULES.md against the current official rulebook before phase 3 |
+
+## 9. Working across sessions
+
+1. Start a new session with: *"Read docs/IMPLEMENTATION_PLAN.md and do phase N"*, adding the
+   session letter where there is one.
+2. The session builds only that part, runs the tests and shows you the result.
+3. It updates the status table and records any changed decision here.
+4. You try it, then decide on corrections before the next phase.

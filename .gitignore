@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+out/
+release/
+*.tsbuildinfo
+
+# Test output and logs
+test-results/
+playwright-report/
+*.log
+
+# App databases, including downloaded cards and personal decks
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets and per-computer settings
+.env
+.env.*
+.claude/settings.local.json
