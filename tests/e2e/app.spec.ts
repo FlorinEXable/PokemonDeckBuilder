@@ -41,7 +41,10 @@ interface FakeCard {
   category?: string
   stage?: string
   evolveFrom?: string
-  attacks?: { name: string; cost: string[] }[]
+  types?: string[]
+  attacks?: { name: string; cost: string[]; damage?: number | string; effect?: string }[]
+  weaknesses?: { type: string; value: string }[]
+  resistances?: { type: string; value: string }[]
   abilities?: { type: string; name: string; effect: string }[]
 }
 
@@ -854,6 +857,114 @@ test('draws practice hands with the open deck', async () => {
   await tab('Practice').click()
   await expect(page.getByText('The deck has 0 of 60 cards.').last()).toBeVisible()
   await expect(hand).toHaveCount(0)
+})
+
+test('calculates damage, and asks for what depends on card text', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet([
+    {
+      localId: '001',
+      name: 'Charmander',
+      hp: 70,
+      regulationMark: 'H',
+      types: ['Fire'],
+      attacks: [
+        { name: 'Ember', cost: ['Fire'], damage: 60 },
+        {
+          name: 'Flare',
+          cost: ['Fire'],
+          damage: '30×',
+          effect: "Flip 3 coins. This attack's damage isn't affected by Weakness.",
+        },
+        { name: 'Curse', cost: [], effect: 'Put 5 damage counters on it.' },
+      ],
+    },
+    {
+      localId: '002',
+      name: 'Tangela',
+      hp: 210,
+      regulationMark: 'H',
+      types: ['Grass'],
+      weaknesses: [{ type: 'Fire', value: '×2' }],
+      resistances: [{ type: 'Fire', value: '-30' }],
+    },
+  ])
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByLabel('New deck name').fill('Fire')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Add Charmander, Set sv05 001 to the deck' }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+
+  await page.getByRole('button', { name: 'Damage', exact: true }).click()
+  const attacker = page.getByRole('region', { name: 'Attacker' })
+  const target = page.getByRole('region', { name: 'Target' })
+  const result = page.getByRole('region', { name: 'Result' })
+  const damage = page.getByTestId('damage')
+  const hits = page.getByTestId('hits')
+  await expect(page.getByText('Not calculated:')).toBeVisible()
+  await expect(result).toContainText('Choose an attacker.')
+  // The open deck is offered without typing.
+  await attacker.getByRole('button', { name: /^Charmander/ }).click()
+  await expect(attacker.getByRole('button', { name: 'Change attacker' })).toBeFocused()
+  await target.getByLabel('Find the target').fill('tang')
+  await target.getByRole('button', { name: /^Tangela/ }).click()
+
+  // 60 × 2 − 30.
+  await expect(attacker.getByLabel('Base damage')).toHaveValue('60')
+  await expect(damage).toHaveText('90')
+  await expect(hits).toHaveText('3')
+  await expect(page.getByTestId('hits-detail')).toContainText('120 HP after 1 hit')
+  await attacker.getByLabel('Effects on the attacker, + or −').fill('30')
+  await expect(damage).toHaveText('150')
+  await target.getByLabel('Effects on the target, + or −').fill('-20')
+  await expect(damage).toHaveText('130')
+  await target.getByLabel('Damage already on it').fill('80')
+  await expect(hits).toHaveText('1')
+  await target.getByLabel('Damage already on it').fill('85')
+  await expect(result).toContainText('Correct “Damage already on it”.')
+  await expect(damage).toBeHidden()
+  await target.getByLabel('Damage already on it').fill('')
+  await target.getByLabel('On the Bench').check()
+  await expect(damage).toHaveText('70')
+  await target.getByLabel('On the Bench').uncheck()
+
+  // Damage that depends on the text is never filled in.
+  await attacker.getByRole('radio', { name: /Flare/ }).check()
+  await expect(attacker.getByLabel('Base damage')).toHaveValue('')
+  await expect(page.getByTestId('enter-damage')).toContainText('The card prints 30×')
+  await expect(result).toContainText('Enter the base damage.')
+  await expect(damage).toBeHidden()
+  await attacker.getByLabel('Base damage').fill('60')
+  // (60 + 30) × 2 − 30 − 20, until the box is ticked.
+  await expect(damage).toHaveText('130')
+  await expect(page.getByTestId('ignores-reminder')).toBeVisible()
+  await expect(attacker.getByLabel('Ignores Weakness')).not.toBeChecked()
+  await attacker.getByLabel('Ignores Weakness').check()
+  await expect(damage).toHaveText('40')
+
+  // Damage counters skip every step.
+  await attacker.getByRole('radio', { name: /Curse/ }).check()
+  await expect(page.getByTestId('enter-damage')).toContainText('prints no damage')
+  await attacker.getByLabel('Places damage counters instead of doing damage').check()
+  await attacker.getByLabel('Damage counters placed').fill('5')
+  await expect(damage).toHaveText('50')
+  await expect(hits).toHaveText('5')
+  await expect(result.getByRole('table')).toBeHidden()
+
+  // Another target starts without the old changes. The old one can also be kept.
+  await target.getByRole('button', { name: 'Change target' }).click()
+  await expect(target.getByLabel('Find the target')).toBeFocused()
+  await target.getByRole('button', { name: 'Keep Tangela' }).click()
+  await expect(hits).toHaveText('5')
+  await target.getByRole('button', { name: 'Change target' }).click()
+  await target.getByLabel('Find the target').fill('char')
+  await target.getByRole('button', { name: /^Charmander/ }).click()
+  await expect(hits).toHaveText('2')
+  await attacker.getByRole('radio', { name: /Ember/ }).check()
+  await expect(target.getByLabel('Effects on the target, + or −')).toHaveValue('')
 })
 
 test('swaps printings and restores versions', async () => {

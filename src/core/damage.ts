@@ -1,0 +1,140 @@
+import type { Attack, Card, TypeModifier } from '../shared/cards'
+
+/**
+ * The damage of one attack, in the order of GAME_RULES.md section 7. Card text is never worked out:
+ * what it changes must be part of the input.
+ */
+
+export const DAMAGE_PER_COUNTER = 10
+
+export interface DamageInput {
+  attackerTypes: readonly string[]
+  weaknesses: readonly TypeModifier[]
+  resistances: readonly TypeModifier[]
+  /** With everything that the attack's own text adds or multiplies. */
+  baseDamage: number
+  /** The sum of the effects on the attacker, such as its Tool. Negative for less damage. */
+  attackerEffects: number
+  /** The sum of the effects on the target. Negative for less damage. */
+  targetEffects: number
+  onBench: boolean
+  ignoresWeakness: boolean
+  ignoresResistance: boolean
+  ignoresTargetEffects: boolean
+}
+
+export interface DamageStep {
+  name:
+    'Base damage' | 'Effects on the attacker' | 'Weakness' | 'Resistance' | 'Effects on the target'
+  /** What the step does, or why it does nothing. */
+  change: string
+  /** The damage after this step. */
+  damage: number
+}
+
+export type DamageResult =
+  | { known: true; damage: number; steps: DamageStep[] }
+  | {
+      known: false
+      /** Why the damage cannot be calculated. */
+      problem: string
+    }
+
+export function calculateDamage(input: DamageInput): DamageResult {
+  const steps: DamageStep[] = []
+  let damage = input.baseDamage
+  const add = (name: DamageStep['name'], change: string) => steps.push({ name, change, damage })
+  add('Base damage', String(damage))
+
+  const applyEffects = (name: DamageStep['name'], effects: number) => {
+    if (effects === 0) return add(name, 'None')
+    damage = Math.max(0, damage + effects)
+    add(name, formatChange(effects))
+  }
+
+  /** Returns what is wrong with the card data, if anything is. */
+  const applyType = (
+    name: 'Weakness' | 'Resistance',
+    values: readonly TypeModifier[],
+    ignored: boolean,
+  ): string | undefined => {
+    if (input.onBench) return void add(name, 'Not applied on the Bench')
+    if (ignored) return void add(name, 'Ignored by this attack')
+    const matching = values.filter(({ type }) => input.attackerTypes.includes(type))
+    if (matching.length === 0) {
+      return void add(name, values.length ? 'Another type' : 'None')
+    }
+    if (matching.length > 1) return `The target has more than one ${name} to this attacker.`
+    const { type, value } = matching[0]!
+    const changed = applyModifier(damage, value)
+    if (changed === null) return `The ${name} of the target has no value that the app can read.`
+    damage = changed
+    add(name, `${type} ${value!.replace('-', '−')}`)
+  }
+
+  const stages = [
+    () => applyEffects('Effects on the attacker', input.attackerEffects),
+    () => applyType('Weakness', input.weaknesses, input.ignoresWeakness),
+    () => applyType('Resistance', input.resistances, input.ignoresResistance),
+    () =>
+      input.ignoresTargetEffects
+        ? add('Effects on the target', 'Ignored by this attack')
+        : applyEffects('Effects on the target', input.targetEffects),
+  ]
+  for (const stage of stages) {
+    // An attack that does no damage gets none from later steps.
+    if (damage === 0) break
+    const problem = stage()
+    if (typeof problem === 'string') return { known: false, problem }
+  }
+  return { known: true, damage, steps }
+}
+
+/** Null when the value cannot be read. */
+function applyModifier(damage: number, value: string | null): number | null {
+  const match = /^([×+-])(\d+)$/.exec(value ?? '')
+  if (!match) return null
+  const amount = Number(match[2])
+  if (match[1] === '×') return damage * amount
+  return Math.max(0, damage + (match[1] === '+' ? amount : -amount))
+}
+
+/**
+ * Reads a typed amount, or returns null when it is not a multiple of `step`. An empty field is 0.
+ * Only `signed` amounts can be below 0.
+ */
+export function parseAmount(
+  text: string,
+  { step = DAMAGE_PER_COUNTER, signed = false } = {},
+): number | null {
+  const clean = text.trim().replace('−', '-')
+  if (!clean) return 0
+  if (!/^[+-]?\d{1,4}$/.test(clean)) return null
+  // Adding 0 turns -0 into 0.
+  const amount = Number(clean) + 0
+  return amount % step !== 0 || (amount < 0 && !signed) ? null : amount
+}
+
+/** With a sign, such as +30 or −30. */
+export const formatChange = (change: number) => (change < 0 ? `−${Math.abs(change)}` : `+${change}`)
+
+/** How often the same damage must be done to Knock Out. Null when it never does. */
+export function hitsToKnockOut(remainingHp: number, damage: number): number | null {
+  if (remainingHp <= 0) return 0
+  return damage > 0 ? Math.ceil(remainingHp / damage) : null
+}
+
+/** The base damage, if the card prints a plain number. Null when it must come from the player. */
+export const printedDamage = (attack: Attack) =>
+  attack.damageSymbol === null ? attack.damage : null
+
+/** As printed, such as "30×". Empty when the card prints no damage. */
+export const formatDamage = ({ damage, damageSymbol }: Attack) =>
+  `${damage ?? ''}${damageSymbol ?? ''}`
+
+/** Whether the text says that Weakness, Resistance or effects do not count for this attack. */
+export const mentionsIgnoring = (attack: Attack) =>
+  /damage isn['’]t affected by/i.test(attack.effect ?? '')
+
+/** The card data lacks the printed rule that Tera Pokémon take no damage from attacks on the Bench. */
+export const isTera = (card: Pick<Card, 'tags'>) => card.tags.includes('Tera')

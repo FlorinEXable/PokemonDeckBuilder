@@ -176,6 +176,9 @@ override any of these limits.
 Weakness and Resistance do not apply to Benched Pokémon. Attacks that *place damage counters*
 skip this calculation entirely.
 
+Attacks do no damage to a **Tera** Pokémon on the Bench, neither its owner's nor the opponent's (printed on
+the cards, read from Teal Mask Ogerpon ex, PRE 012). The card data does not have this text.
+
 ## 8. Special Conditions and Pokémon Checkup
 
 These affect only the Active Pokémon and end when it evolves or moves to the Bench. Between
