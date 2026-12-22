@@ -2,8 +2,15 @@ import { evolutionLine } from '../../core/cards/evolution'
 import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
 import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
+import type { Printing } from '../../core/deckText'
 import type { CardCheck } from '../../core/rotation'
-import type { CardDetails, CardListItem, CardQuery, Catalog } from '../../shared/browse'
+import {
+  EMPTY_QUERY,
+  type CardDetails,
+  type CardListItem,
+  type CardQuery,
+  type Catalog,
+} from '../../shared/browse'
 import type { DeckCardInfo } from '../../shared/decks'
 import type { Format, Legality } from '../../shared/legality'
 import {
@@ -137,6 +144,12 @@ export function createCardBrowser(
     }))
   }
 
+  /** Every stored card, newest first. */
+  function listPrintings(): Printing[] {
+    const keys = new Map(prepare().data.cards.map((card) => [card.id, sameCardKey(card)]))
+    return search(EMPTY_QUERY).map((card) => ({ ...card, sameCard: keys.get(card.id)! }))
+  }
+
   /** Null when the card is not stored, for example after an update removed it. */
   function getDetails(id: string): CardDetails | null {
     const stored = getCard(db, id)
@@ -182,5 +195,14 @@ export function createCardBrowser(
     }
   }
 
-  return { search, list, listForDeck, getDetails, getCatalog, checkWith, getComingRules }
+  return {
+    search,
+    list,
+    listForDeck,
+    listPrintings,
+    getDetails,
+    getCatalog,
+    checkWith,
+    getComingRules,
+  }
 }

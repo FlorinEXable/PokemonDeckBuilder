@@ -1,6 +1,7 @@
 import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
 import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from './decks'
+import type { DeckExport, ImportCard, ImportPreview } from './deckText'
 import type { FormatRules, RuleChange } from './legality'
 
 /** The complete list of actions the interface can ask the main process to do. */
@@ -50,6 +51,12 @@ export interface AppApi {
   /** Puts the cards of a version back in the deck. This can be undone. */
   restoreDeckVersion(id: number, versionId: number): Promise<Deck>
   deleteDeckVersion(versionId: number): Promise<void>
+  /** Finds the cards of a deck copied from Pokémon TCG Live. Saves nothing. */
+  previewImport(text: string): Promise<ImportPreview>
+  /** Creates a deck with these cards. The same card may appear more than once. Returns its id. */
+  importDeck(name: string, cards: ImportCard[]): Promise<number>
+  /** The cards that are in the deck now, as text for Pokémon TCG Live. */
+  exportDeck(id: number): Promise<DeckExport>
   getPictureStatus(): Promise<PictureStatus>
   /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
   chooseImageFolder(): Promise<ImageFolderResult>
@@ -172,6 +179,9 @@ export const CHANNELS = {
   saveDeckVersion: 'decks:save-version',
   restoreDeckVersion: 'decks:restore-version',
   deleteDeckVersion: 'decks:delete-version',
+  previewImport: 'decks:preview-import',
+  importDeck: 'decks:import',
+  exportDeck: 'decks:export',
   getPictureStatus: 'images:get-status',
   chooseImageFolder: 'images:choose-folder',
   downloadPictures: 'images:download-all',

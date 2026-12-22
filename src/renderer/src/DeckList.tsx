@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DECK_SIZE } from '../../core/deck'
 import type { Deck, DeckSummary } from '../../shared/decks'
+import { ImportDeck } from './ImportDeck'
 import { formatDate } from './labels'
 import { NameForm } from './NameForm'
 
@@ -22,6 +23,8 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
   const [error, setError] = useState<string>()
   /** The deck whose name is being changed or whose deletion must be confirmed. */
   const [asking, setAsking] = useState<{ id: number; about: 'name' | 'delete' }>()
+
+  const [importing, setImporting] = useState(false)
 
   const load = useCallback(
     () => window.api.listDecks().then(setDecks, (reason: unknown) => setError(String(reason))),
@@ -58,6 +61,21 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
           })
         }
       />
+      {importing ? (
+        <ImportDeck
+          onSaved={(id) => {
+            setImporting(false)
+            onOpen(id)
+          }}
+          onCancel={() => setImporting(false)}
+        />
+      ) : (
+        <p>
+          <button type="button" onClick={() => setImporting(true)}>
+            Import from Pokémon TCG Live
+          </button>
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {decks?.length === 0 && <p>You have no decks yet. Name your first one above.</p>}
       <ul className="decks" aria-label="Decks">

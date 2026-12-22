@@ -45,6 +45,19 @@ export function createDeck(db: DatabaseSync, name: string): number {
   return Number(lastInsertRowid)
 }
 
+/** Creates a deck that already holds cards. Returns its id. */
+export function createDeckWith(
+  db: DatabaseSync,
+  name: string,
+  cards: readonly SavedDeckCard[],
+): number {
+  return transaction(db, () => {
+    const id = createDeck(db, name)
+    insertCards(db, id, cards)
+    return id
+  })
+}
+
 /** Returns the id of the copy. */
 export function copyDeck(db: DatabaseSync, id: number, name: string): number {
   return transaction(db, () => {
@@ -123,14 +136,18 @@ export function replaceCards(
       .run(new Date().toISOString(), deckId)
     if (!changes) throw noDeck()
     db.prepare('DELETE FROM deck_cards WHERE deck_id = ?').run(deckId)
-    const insert = db.prepare(
-      `INSERT INTO deck_cards (deck_id, card_id, count, name, set_name, set_code, number)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    for (const { id, count, name, setName, setCode, number } of cards) {
-      insert.run(deckId, id, count, name, setName, setCode, number)
-    }
+    insertCards(db, deckId, cards)
   })
+}
+
+function insertCards(db: DatabaseSync, deckId: number, cards: readonly SavedDeckCard[]): void {
+  const insert = db.prepare(
+    `INSERT INTO deck_cards (deck_id, card_id, count, name, set_name, set_code, number)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  )
+  for (const { id, count, name, setName, setCode, number } of cards) {
+    insert.run(deckId, id, count, name, setName, setCode, number)
+  }
 }
 
 /** Newest first. */

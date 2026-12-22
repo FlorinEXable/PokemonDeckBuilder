@@ -15,9 +15,11 @@ import {
   type DeckCardInfo,
   type DeckSummary,
 } from '../shared/decks'
+import type { ImportCard } from '../shared/deckText'
 import {
   changeCopies,
   copyDeck,
+  createDeckWith,
   deleteDeck,
   getSavedDeck,
   getVersionCards,
@@ -109,6 +111,21 @@ export function createDeckStore(
     return copyDeck(user, id, name.slice(0, MAX_DECK_NAME - COPY.length) + COPY)
   }
 
+  /** Creates a deck. Lines with the same printing are added up. Returns the id. */
+  function importCards(name: string, cards: readonly ImportCard[]): number {
+    const counts = new Map<string, number>()
+    for (const { id, count } of cards) counts.set(id, (counts.get(id) ?? 0) + count)
+    if ([...counts.values()].some((count) => count > MAX_COPIES)) throw tooMany()
+    const stored = listCards([...counts.keys()])
+    // Saving the rest would lose cards without a word.
+    if (stored.length !== counts.size) throw notStored()
+    return createDeckWith(
+      user,
+      name,
+      stored.map((card) => ({ ...card, count: counts.get(card.id)! })),
+    )
+  }
+
   function remove(id: number): void {
     deleteDeck(user, id)
     // A new deck can get the same id.
@@ -143,9 +160,7 @@ export function createDeckStore(
       const card = listCards([newCardId])[0]
       if (!card) throw notStored()
       const count = old.count + (before.find(({ id }) => id === newCardId)?.count ?? 0)
-      if (count > MAX_COPIES) {
-        throw new Error(`A deck can hold at most ${MAX_COPIES} copies of a printing.`)
-      }
+      if (count > MAX_COPIES) throw tooMany()
       const others = before.filter((other) => other.id !== cardId && other.id !== newCardId)
       replaceCards(user, id, [...others, { ...card, count }])
     })
@@ -174,6 +189,7 @@ export function createDeckStore(
     preview,
     takeSnapshot,
     copy,
+    importCards,
     remove,
     changeCard,
     swapCard,
@@ -193,6 +209,7 @@ const missingCard = (card: SavedDeckCard): DeckCard => ({
   missing: true,
 })
 
+const tooMany = () => new Error(`A deck can hold at most ${MAX_COPIES} copies of a printing.`)
 const notStored = () => new Error('This card is not in the card data.')
 
 function isSameList(

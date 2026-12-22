@@ -8,9 +8,11 @@ import {
   type PictureStatus,
   type UpdateResult,
 } from '../shared/api'
+import { formatDeckText, matchDeckText } from '../core/deckText'
 import { compareDecks } from '../core/rotation'
 import { SORTS, type CardQuery } from '../shared/browse'
 import { MAX_COPIES, MAX_DECK_NAME } from '../shared/decks'
+import { MAX_DECK_TEXT, type ImportCard } from '../shared/deckText'
 import type { RuleChange } from '../shared/legality'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
@@ -62,6 +64,11 @@ const ruleChange: z.ZodType<RuleChange> = z.strictObject({
     .max(26),
 })
 const copies = z.number().int().min(-MAX_COPIES).max(MAX_COPIES)
+const deckText = z.string().max(MAX_DECK_TEXT)
+const importCards: z.ZodType<ImportCard[]> = z
+  .array(z.strictObject({ id: cardId, count: z.number().int().min(1).max(MAX_COPIES) }))
+  .min(1)
+  .max(MAX_DECK_TEXT)
 
 /** Returns a function that stops the running downloads. */
 export function registerIpc(databases: Databases, images: ImageStore): () => void {
@@ -152,6 +159,17 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   ipcMain.handle(CHANNELS.deleteDeckVersion, (_event, version: unknown) =>
     deleteVersion(databases.user, versionId.parse(version)),
   )
+  ipcMain.handle(CHANNELS.previewImport, (_event, text: unknown) =>
+    matchDeckText(deckText.parse(text), browser.listPrintings()),
+  )
+  ipcMain.handle(CHANNELS.importDeck, (_event, name: unknown, cards: unknown) =>
+    decks.importCards(deckName.parse(name), importCards.parse(cards)),
+  )
+  ipcMain.handle(CHANNELS.exportDeck, (_event, id: unknown) => {
+    const deck = decks.get(deckId.parse(id))
+    if (!deck) throw new Error('This deck no longer exists.')
+    return formatDeckText(deck.cards, browser.listPrintings())
+  })
   ipcMain.handle(CHANNELS.getPictureStatus, (): PictureStatus => ({
     folder: images.getFolder(),
     downloading: pictures.isRunning(),

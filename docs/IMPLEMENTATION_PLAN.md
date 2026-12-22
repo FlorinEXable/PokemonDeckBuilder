@@ -11,7 +11,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
-| 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
+| 4. Import and export | Copy decks to and from Pokémon TCG Live | Built, 2026-12-22. Open: the owner checks that Live accepts an exported deck |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
@@ -335,10 +335,55 @@ Decided in session C:
   alone can find the wrong card. List unmatched lines; never drop them silently.
 - Handle the special `ALT` promo codes that Live can export.
 
-**Needed from you:** two or three decks exported from Live. I found no official description of
-the format, so real exports will be the test samples.
+I found no official description of the format. Three decks that the owner exported from Live on
+2026-12-22 are the test samples, in `tests/samples/liveDecks.ts`.
 
 **Done when:** those decks import correctly, and exported decks are accepted by Live.
+
+What the three exports show:
+
+- Three parts, `Pokémon: 11`, `Trainer: 16` and `Energy: 1`, with an empty line between them, then
+  `Total Cards: 60`. The number of a part counts its **lines**, not its cards.
+- A card is `4 N's Zorua JTG 97`: count, name, set code, and number without leading zeros.
+- Energy types in names are icons: `Basic {D} Energy MEE 7`, `Voltaic {L} Energy PBL 84`.
+- The same printing can be on two lines. The exports do not say why.
+- MEP promos use the code `MEP`. 30th Celebration uses `30C`.
+
+Not confirmed, because the exports do not show it:
+
+- Whether Live accepts what the app writes: another order, and equal lines added up.
+- The code for SVP promos. The app uses `SVP`.
+- How Live writes the 30th Classic Collection, and Mew 30C R, G and B, and whether it tells apart two
+  cards that share a code and number.
+- Which `ALT` codes exist. Only `SWSHALT 127` for Boss's Orders is known, from the
+  [Limitless guide](https://docs.limitlesstcg.com/player/decklists).
+- Special Energy with a type in its name, other than Voltaic. The app writes them all in the same way.
+- What Live writes for a part without cards. The app leaves it out.
+- Endings after the number, exports in other languages, and older exports.
+
+Decided:
+
+- An import always makes a new deck. Nothing is saved before the preview.
+- A line matches only when set code, number and name all agree. Every other line is listed with the
+  reason, and with every card of that name to choose from.
+- A Trainer or Energy found by name gets a suggestion, the newest legal printing, because the name is
+  enough for it to be the same card. That is how ALT codes and sets the app does not have are handled.
+- A Pokémon gets a suggestion only when all cards with its name, in that set if the app has it, are the
+  same card. Otherwise, or if the app does not have the set, nothing is chosen until the user does.
+- Lines without a card are left out, and the preview says how many. It also says when the lines do not
+  add up to the totals in the text. A part may count its cards instead, as Limitless does.
+- Equal lines are added up, because the app does not store which variant a copy is.
+- The text to export is beside the open deck, sorted like the deck. It warns about cards that left the
+  card data, which it leaves out, and about a set code and number that two cards share.
+- `npm run test:live` exports and imports every stored card.
+
+Other ways to share decks, looked at but not built:
+
+| Format | Notes |
+|---|---|
+| Limitless text | Same layout as Live, but parts count cards and Basic Energy is `Fighting Energy SVE 22`. The app imports it |
+| Pokémon TCG Online text | The old game: `##Pokémon - 13`, then `* 1 Oranguru SUM 113`. Its lines are shown as not readable |
+| RK9, for official events | Imports Live text; no format of its own was found |
 
 ### Phase 5: Odds and test hands (1 to 2 sessions)
 

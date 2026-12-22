@@ -32,54 +32,62 @@ test.afterEach(async () => {
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 })
 
-/** Replaces the internet inside the app. Without `cards`, there is no connection. */
+/**
+ * Replaces the internet inside the app. Without `cards`, there is no connection. The sets have a
+ * code for Pokémon TCG Live only when `withCodes` is true.
+ */
 async function fakeInternet(
   cards?: { localId: string; name: string; hp: number; regulationMark: string }[],
+  withCodes = false,
 ) {
-  await app!.evaluate((_electron, cards) => {
-    const picture = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v3AgAA='
-    globalThis.fetch = async (input) => {
-      if (!cards) throw new TypeError('fetch failed')
-      const url = String(input)
-      if (url.endsWith('/high.webp')) return new Response(Buffer.from(picture, 'base64'))
-      if (url.endsWith('/series/sv') || url.endsWith('/series/me')) {
-        const id = url.slice(-2)
-        const set = id === 'sv' ? 'sv05' : 'me01'
-        const sets = [{ id: set, cardCount: { total: set === 'sv05' ? cards.length : 1 } }]
-        return Response.json({ id, name: id, sets })
+  await app!.evaluate(
+    (_electron, { cards, withCodes }) => {
+      const picture = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v3AgAA='
+      globalThis.fetch = async (input) => {
+        if (!cards) throw new TypeError('fetch failed')
+        const url = String(input)
+        if (url.endsWith('/high.webp')) return new Response(Buffer.from(picture, 'base64'))
+        if (url.endsWith('/series/sv') || url.endsWith('/series/me')) {
+          const id = url.slice(-2)
+          const set = id === 'sv' ? 'sv05' : 'me01'
+          const sets = [{ id: set, cardCount: { total: set === 'sv05' ? cards.length : 1 } }]
+          return Response.json({ id, name: id, sets })
+        }
+        if (url.includes('/sets/')) {
+          const id = url.slice(-4)
+          const abbreviation = withCodes ? { official: id === 'sv05' ? 'TEF' : 'MEG' } : null
+          return Response.json({ id, name: `Set ${id}`, releaseDate: '2024-03-22', abbreviation })
+        }
+        if (url.endsWith('/sv5.json') || url.endsWith('/me1.json')) {
+          return Response.json([{ name: 'Other', supertype: 'Trainer', number: '999' }])
+        }
+        if (url.endsWith('/graphql'))
+          return Response.json({
+            data: {
+              cards: [
+                ...cards.map((card) => ({
+                  ...card,
+                  id: `sv05-${card.localId}`,
+                  category: 'Pokemon',
+                  stage: 'Basic',
+                  image: 'https://example.test/' + card.localId,
+                  set: { id: 'sv05' },
+                })),
+                {
+                  id: 'me01-001',
+                  localId: '001',
+                  name: 'Mega',
+                  category: 'Trainer',
+                  set: { id: 'me01' },
+                },
+              ],
+            },
+          })
+        return new Response('', { status: 404 })
       }
-      if (url.includes('/sets/')) {
-        const id = url.slice(-4)
-        return Response.json({ id, name: `Set ${id}`, releaseDate: '2024-03-22' })
-      }
-      if (url.endsWith('/sv5.json') || url.endsWith('/me1.json')) {
-        return Response.json([{ name: 'Other', supertype: 'Trainer', number: '999' }])
-      }
-      if (url.endsWith('/graphql'))
-        return Response.json({
-          data: {
-            cards: [
-              ...cards.map((card) => ({
-                ...card,
-                id: `sv05-${card.localId}`,
-                category: 'Pokemon',
-                stage: 'Basic',
-                image: 'https://example.test/' + card.localId,
-                set: { id: 'sv05' },
-              })),
-              {
-                id: 'me01-001',
-                localId: '001',
-                name: 'Mega',
-                category: 'Trainer',
-                set: { id: 'me01' },
-              },
-            ],
-          },
-        })
-      return new Response('', { status: 404 })
-    }
-  }, cards)
+    },
+    { cards, withCodes },
+  )
 }
 
 // Different HP, so the first is not legal as a reprint of the second.
@@ -331,10 +339,13 @@ test('builds, copies, renames and deletes decks', async () => {
 })
 
 /** Downloads the cards, then creates a deck and opens it beside the card browser. */
-async function openNewDeck(cards: NonNullable<Parameters<typeof fakeInternet>[0]>) {
+async function openNewDeck(
+  cards: NonNullable<Parameters<typeof fakeInternet>[0]>,
+  withCodes = false,
+) {
   const page = await launch()
   await expect(page.getByTestId('card-count')).toBeVisible()
-  await fakeInternet(cards)
+  await fakeInternet(cards, withCodes)
   await page.getByRole('button', { name: 'Download cards' }).click()
   await expect(page.getByTestId('last-update')).toBeVisible()
   await page.getByRole('button', { name: 'Decks', exact: true }).click()
@@ -612,6 +623,80 @@ test('swaps printings and restores versions', async () => {
   await expect(version).toHaveCount(0)
 })
 
+test('imports a deck after a preview, and exports it', async () => {
+  const page = await openNewDeck(PIKACHU, true)
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByRole('button', { name: 'Import from Pokémon TCG Live' }).click()
+  const importer = page.getByRole('region', { name: 'Import a deck' })
+  const status = importer.getByRole('status')
+  const toCheck = importer.getByRole('list', { name: 'Lines to check' })
+  await importer.getByRole('textbox').fill(`Pokémon: 4
+3 Pikachu TEF 190
+1 Pikachu TEF 190
+2 Pikachu SSH 65
+1 Missingno TEF 1
+
+Trainer: 1
+2 Mega SWSHALT 127
+
+Total Cards: 10`)
+  await importer.getByRole('button', { name: 'Preview' }).click()
+
+  // What the app is not sure about is on screen before anything is saved.
+  await expect(status).toHaveText('6 of 60 cards will be saved. 2 lines are left out.')
+  await expect(importer).toContainText('announces 10 cards in total, but its lines add up to 9')
+  await expect(importer).toContainText('2 lines match by set code, number and name')
+  await expect(toCheck.getByRole('listitem')).toHaveCount(3)
+  await expect(toCheck).toContainText('No card has this name. Left out.')
+  await expect(page.getByLabel('Card for 2 Mega SWSHALT 127')).toHaveValue('me01-001')
+  const unsure = page.getByLabel('Card for 2 Pikachu SSH 65')
+  await expect(unsure).toHaveValue('')
+  await unsure.selectOption('sv05-101')
+  await expect(status).toHaveText('8 of 60 cards will be saved. 1 line is left out.')
+  expect(await page.evaluate(() => window.api.listDecks())).toHaveLength(1)
+
+  // Another text needs another preview.
+  const field = importer.getByRole('textbox', { name: /paste it here/ })
+  const text = await field.inputValue()
+  await field.fill(`${text}\n`)
+  await expect(toCheck).toHaveCount(0)
+  await field.fill(text)
+  await expect(status).toBeVisible()
+
+  await importer.getByLabel('Name of the imported deck').fill('From Live')
+  await importer.getByRole('button', { name: 'Save deck' }).click()
+  const panel = page.getByRole('region', { name: 'Deck', exact: true })
+  await expect(panel.getByRole('heading', { name: 'From Live' })).toBeVisible()
+  await expect(page.getByTestId('deck-count')).toHaveText('8 of 60 cards')
+  await expect(page.getByTestId('deck-sv05-190').getByTestId('copies')).toHaveText('4')
+
+  await panel.getByRole('button', { name: 'Export' }).click()
+  const exported = `Pokémon: 2
+2 Pikachu TEF 101
+4 Pikachu TEF 190
+
+Trainer: 1
+2 Mega MEG 1
+
+Total Cards: 8`
+  await expect(panel.getByLabel('Deck text')).toHaveValue(exported)
+  // The clipboard belongs to the person running the tests, so its text is put back.
+  const before = await app!.evaluate(({ clipboard }) => clipboard.readText())
+  await panel.getByRole('button', { name: 'Copy text' }).click()
+  await expect(panel.getByText('Copied.')).toBeVisible()
+  const clipboard = await app!.evaluate(({ clipboard }, before) => {
+    const text = clipboard.readText()
+    clipboard.writeText(before)
+    return text
+  }, before)
+  expect(clipboard.replace(/\r\n/g, '\n')).toBe(exported)
+
+  // The text follows the deck.
+  await page.getByRole('button', { name: 'Add Pikachu, Set sv05 101 to the deck' }).click()
+  await expect(panel.getByLabel('Deck text')).toHaveValue(/3 Pikachu TEF 101/)
+  await expect(panel.getByText('Copied.')).toHaveCount(0)
+})
+
 test('previews a rotation, then warns about saved rules', async () => {
   const page = await openNewDeck(PIKACHU)
   await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
@@ -777,6 +862,9 @@ test('keeps the interface away from the system', async () => {
   ).rejects.toThrow()
   await expect(page.evaluate(() => window.api.createDeck('  '))).rejects.toThrow()
   await expect(page.evaluate(() => window.api.getDeck('1' as never))).rejects.toThrow()
+  await expect(
+    page.evaluate(() => window.api.importDeck('x', [{ id: 'sv05-101', count: 0 }])),
+  ).rejects.toThrow()
   await expect(
     page.evaluate(() => window.api.saveRuleChange({ from: 'soon', marks: ['H'] })),
   ).rejects.toThrow()

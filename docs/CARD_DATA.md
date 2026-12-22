@@ -62,7 +62,7 @@ Neither source is always right.
 | The second source has wrong numbers: Antique Cover Fossil has Escavalier's number | A match needs the number **and** the name |
 | Promo sets repeat names: there are several Eevee in SVP | Never match by name alone; otherwise the name, HP and all attack and Ability names must match |
 | My First Battle announces 48 cards but has 34 | `cards` in `data/card-sources.json` |
-| 30th Celebration and its Classic Collection share the Live code `30C` and the numbers 001 to 030. Classic cards print their original number: Scizor ex is 108/115, not 025 | Not handled yet. Import must also compare the name |
+| 30th Celebration and its Classic Collection share the Live code `30C` and the numbers 001 to 030. Classic cards print their original number: Scizor ex is 108/115, not 025 | Import and export of decks compare the name too, and export warns about shared numbers. How Live numbers the classic cards is not confirmed |
 | The fallback for images uses the printed numbers of the 30th Classic Collection: its 4 is Charizard, ours is 001 | `imageNumbers` in `data/card-sources.json` translates them. All 30 were checked by eye on 2026-12-22. The fallback is used only for sets with an `imageSource` there |
 | The fallback answers with a card back for a card it lacks, such as `mep-Museum` and `svp-500` | Compared with the answer for a card that does not exist |
 | TCGdex marks every Delta Reign ex card as `EX` in `suffix` | `suffix` is not used; ex is read from the name |
