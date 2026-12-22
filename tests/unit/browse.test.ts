@@ -102,7 +102,7 @@ const CARDS = [
 let folder: string
 let databases: Databases
 let date: string
-let browse: ReturnType<typeof createCardBrowser>
+let browser: ReturnType<typeof createCardBrowser>
 
 const save = (cards: Card[]) =>
   saveCards(databases.cards, { sets: SETS, cards }, {} as UpdateSummary)
@@ -112,7 +112,7 @@ beforeEach(() => {
   databases = openDatabases(folder)
   save(CARDS)
   date = '2026-12-22'
-  browse = createCardBrowser(databases.cards, getFormat('standard'), () => date)
+  browser = createCardBrowser(databases.cards, getFormat('standard'), () => date)
 })
 
 afterEach(() => {
@@ -121,13 +121,13 @@ afterEach(() => {
 })
 
 const ids = (query: Partial<CardQuery>) =>
-  browse({ ...EMPTY_QUERY, ...query }).map((found) => found.id)
+  browser.search({ ...EMPTY_QUERY, ...query }).map((found) => found.id)
 const sorted = (query: Partial<CardQuery>) => ids(query).sort()
 
 describe('searching cards', () => {
   it('returns every card when nothing is asked', () => {
     expect(ids({})).toHaveLength(CARDS.length)
-    expect(browse({ ...EMPTY_QUERY, text: 'flab' })).toEqual([
+    expect(browser.search({ ...EMPTY_QUERY, text: 'flab' })).toEqual([
       {
         id: 'mid-2',
         name: 'Flabébé',
@@ -207,6 +207,101 @@ describe('filtering cards', () => {
     expect(sorted({ legality: ['not-legal'], sets: ['old'] })).toEqual(['old-1', 'old-2'])
     save(CARDS.map((item) => (item.id === 'old-1' ? { ...item, mark: 'I' } : item)))
     expect(sorted({ legality: ['not-legal'], sets: ['old'] })).toEqual(['old-2'])
+  })
+})
+
+describe('browsing by Pokémon and set', () => {
+  it('counts the cards of each Pokémon and set', () => {
+    const { pokemon, sets } = browser.getCatalog()
+    expect(pokemon).toEqual([
+      { name: 'Flabébé', cards: 1 },
+      { name: 'Pikachu', cards: 4 },
+      { name: 'Raichu', cards: 1 },
+    ])
+    expect(sets.map(({ id, cards }) => [id, cards])).toEqual([
+      ['new', 1],
+      ['mid', 6],
+      ['old', 3],
+      ['tba', 1],
+    ])
+    expect(sets[1]).toMatchObject({ liveCode: 'MID', seriesName: 'S&V', releaseDate: '2024-03-22' })
+  })
+
+  it('combines a Pokémon with other filters', () => {
+    expect(sorted({ pokemon: 'Raichu' })).toEqual(['mid-B'])
+    expect(sorted({ pokemon: 'Pikachu', marks: ['J'] })).toEqual(['new-1', 'tba-1'])
+    expect(sorted({ pokemon: 'Pika' })).toEqual([])
+  })
+})
+
+describe('card details', () => {
+  const found = (cards: { id: string }[]) => cards.map((item) => item.id)
+
+  it('returns the card exactly as it was saved', () => {
+    for (const saved of CARDS) {
+      const details = browser.getDetails(saved.id)!
+      expect(details.card).toEqual({ ...saved, tags: [...saved.tags].sort() })
+      expect(details.set).toEqual(SETS.find((item) => item.id === saved.setId))
+    }
+    expect(browser.getDetails('mid-99')).toBeNull()
+  })
+
+  it('separates other printings from other cards with the same name', () => {
+    const attacks = [
+      { name: 'Zap', cost: ['Lightning'], damage: 10, damageSymbol: '+', effect: null },
+    ]
+    save([
+      card('old-1', { mark: 'G', attacks }),
+      card('mid-1', { attacks }),
+      card('new-1', { attacks, rarity: 'Rare' }),
+      card('mid-2', { hp: 70 }),
+      trainer('old-5', { name: 'Poké Ball', effect: 'Flip a coin.' }),
+      trainer('mid-5', { name: 'Poké Ball', effect: 'New wording.' }),
+    ])
+    const details = browser.getDetails('old-1')!
+    expect(details.card.attacks).toEqual(attacks)
+    expect(details.legality.reason).toContain('reprint')
+    expect(found(details.printings)).toEqual(['new-1', 'mid-1'])
+    expect(found(details.sameName)).toEqual(['mid-2'])
+    expect(details.printings[1]!.legality.status).toBe('legal')
+    expect(found(browser.getDetails('old-5')!.printings)).toEqual(['mid-5'])
+  })
+
+  it('does not mix up ex and the older EX, which are different names', () => {
+    save([
+      card('mid-1', { name: 'Genesect ex' }),
+      card('mid-2', { name: 'Genesect ex', hp: 70 }),
+      card('old-1', { name: 'Genesect EX' }),
+      card('old-2', { name: 'Genesect-EX', hp: 70 }),
+    ])
+    expect(found(browser.getDetails('mid-1')!.sameName)).toEqual(['mid-2'])
+    expect(found(browser.getDetails('old-1')!.sameName)).toEqual(['old-2'])
+  })
+
+  it('shows the newest legal printing for each evolution', () => {
+    save([
+      card('old-1', { mark: 'G' }),
+      card('mid-1'),
+      card('new-1', { mark: 'J', hp: 80 }),
+      card('mid-3', { name: 'Raichu', stage: 'Stage 1', evolvesFrom: 'Pikachu', hp: 120 }),
+      card('mid-4', { name: 'Mew VMAX', stage: 'VMAX', evolvesFrom: 'Mew V' }),
+    ])
+    const line = (id: string) =>
+      browser
+        .getDetails(id)!
+        .evolution.map((step) => step.map(({ name, card }) => [name, card?.id ?? null]))
+    // new-1 is newer, but not legal yet.
+    expect(line('mid-3')).toEqual([[['Pikachu', 'mid-1']], [['Raichu', null]]])
+    expect(line('old-1')).toEqual([[['Pikachu', null]], [['Raichu', 'mid-3']]])
+    expect(line('mid-4')).toEqual([[['Mew V', null]], [['Mew VMAX', null]]])
+
+    // Without a legal one, a card with a picture is the better example.
+    save([
+      card('old-1', { mark: 'G', image: 'https://example.test/1' }),
+      card('mid-1', { mark: null }),
+      card('mid-3', { name: 'Raichu', stage: 'Stage 1', evolvesFrom: 'Pikachu' }),
+    ])
+    expect(line('mid-3')[0]).toEqual([['Pikachu', 'old-1']])
   })
 })
 

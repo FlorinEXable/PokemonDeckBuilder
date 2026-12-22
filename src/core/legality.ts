@@ -71,7 +71,9 @@ export function createLegalityChecker(
 
   return (card) => {
     if (banned.has(card.id)) return notLegal(`Banned in ${format.name}`)
-    if (excluded.has(card.setId)) return notLegal('Cards from its set are not tournament legal')
+    if (excluded.has(card.setId)) {
+      return notLegal(`Cards from its set are not legal in ${format.name}`)
+    }
     const from = legalFrom(card)
     if (!from) return notLegal('The release date of its set is unknown')
     if (from > date) {
@@ -97,7 +99,7 @@ const isPokemon = (card: LegalityCard) => card.category === 'Pokemon'
  * Equal for printings of the same card. The name is enough for Trainers and Energy, but different
  * Pokémon share names. Differences in spaces and punctuation do not matter.
  */
-function sameCardKey(card: LegalityCard): string {
+export function sameCardKey(card: LegalityCard): string {
   const text = isPokemon(card) ? (card.gameText ?? '') : ''
   const plain = text.normalize('NFKD').replace(/[\p{M}\s.,:;'’"“”-]/gu, '')
   return [card.category, nameKey(card.name), plain.toLowerCase()].join('|')

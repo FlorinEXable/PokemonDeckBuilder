@@ -1,6 +1,16 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { ENERGY_CODES } from '../../core/cards/normalize'
-import type { CardListItem, CardQuery, CardSort, FilterOptions } from '../../shared/browse'
+import type { EvolutionLink } from '../../core/cards/evolution'
+import type {
+  CardListItem,
+  CardQuery,
+  CardSort,
+  FilterOptions,
+  SetSummary,
+} from '../../shared/browse'
+
+/** Legality is not stored, so the caller must add it. */
+export type StoredListItem = Omit<CardListItem, 'legality'>
 
 /** Trainers and Energy are split up, so that one filter covers "Pokémon or Supporter". */
 const KIND = `CASE category
@@ -42,11 +52,15 @@ const ORDER: Readonly<Record<CardSort, string>> = {
   'hp-low': `cards.hp ASC NULLS LAST, cards.name COLLATE NOCASE, ${NEWEST}`,
 }
 
-/** Every matching printing in order. Legality is not stored, so the caller must filter by it. */
+const LIST_ITEMS = `
+  SELECT cards.id, cards.name, sets.name AS setName, sets.live_code AS setCode, number, mark
+  FROM cards JOIN sets ON sets.id = cards.set_id`
+
+/** Every matching printing in order. The caller must filter by legality and by Pokémon. */
 export function queryCards(
   db: DatabaseSync,
-  query: Omit<CardQuery, 'legality'>,
-): Omit<CardListItem, 'legality'>[] {
+  query: Omit<CardQuery, 'legality' | 'pokemon'>,
+): StoredListItem[] {
   const where: string[] = []
   const values: SQLInputValue[] = []
   const add = (condition: string, value: SQLInputValue) => {
@@ -67,12 +81,50 @@ export function queryCards(
 
   return db
     .prepare(
-      `SELECT cards.id, cards.name, sets.name AS setName, sets.live_code AS setCode, number, mark
-       FROM cards JOIN sets ON sets.id = cards.set_id
+      `${LIST_ITEMS}
        ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
        ORDER BY ${ORDER[query.sort]}`,
     )
-    .all(...values) as unknown as Omit<CardListItem, 'legality'>[]
+    .all(...values) as unknown as StoredListItem[]
+}
+
+/** Newest first. */
+export function listCardsById(db: DatabaseSync, ids: string[]): StoredListItem[] {
+  return db
+    .prepare(`${LIST_ITEMS} WHERE cards.id IN (SELECT value FROM json_each(?)) ORDER BY ${NEWEST}`)
+    .all(JSON.stringify(ids)) as unknown as StoredListItem[]
+}
+
+/** Newest first, but cards without a picture in the main source come last. */
+export function listExamples(db: DatabaseSync, names: string[]): StoredListItem[] {
+  return db
+    .prepare(
+      `${LIST_ITEMS} WHERE cards.name IN (SELECT value FROM json_each(?))
+       ORDER BY cards.image IS NULL, ${NEWEST}`,
+    )
+    .all(JSON.stringify(names)) as unknown as StoredListItem[]
+}
+
+/** Only the cards that evolve. */
+export function getEvolutionLinks(db: DatabaseSync): EvolutionLink[] {
+  return db
+    .prepare(
+      `SELECT DISTINCT name, evolves_from AS evolvesFrom FROM cards
+       WHERE evolves_from IS NOT NULL`,
+    )
+    .all() as unknown as EvolutionLink[]
+}
+
+/** Newest first. */
+export function getSetSummaries(db: DatabaseSync): SetSummary[] {
+  return db
+    .prepare(
+      `SELECT id, name, series_name AS seriesName, live_code AS liveCode,
+              release_date AS releaseDate,
+              (SELECT COUNT(*) FROM cards WHERE set_id = sets.id) AS cards
+       FROM sets ORDER BY release_date DESC NULLS LAST, id`,
+    )
+    .all() as unknown as SetSummary[]
 }
 
 /** Null when there is nothing to search for. */

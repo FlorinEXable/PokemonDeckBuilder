@@ -12,6 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises'
 import { join, parse, resolve } from 'node:path'
+import type { PictureProgress } from '../../shared/api'
 import type { Card } from '../../shared/cards'
 import { cardSources, type CardSources } from './config'
 import { fallbackImageUrl, NO_SUCH_CARD_URL } from './fallbackImages'
@@ -29,6 +30,11 @@ const FORMATS = [
   { extension: 'webp', type: 'image/webp', matches: (text: string) => /^RIFF.{4}WEBP/s.test(text) },
   { extension: 'png', type: 'image/png', matches: (text: string) => text.startsWith('\x89PNG') },
 ]
+
+/** Pictures downloaded at once by `downloadAll`. */
+const PARALLEL = 6
+/** After this many failures without a success, a source or the internet is gone. */
+const MAX_FAILURES = 10
 
 export type ImageStore = ReturnType<typeof createImageStore>
 
@@ -48,6 +54,8 @@ export function createImageStore(
   /** Moves run one after another, so a later one also takes what an earlier one brought. */
   let lastMove: Promise<void> = Promise.resolve()
   let writes = 0
+  /** Pictures being written right now. */
+  const saving = new Set<Promise<void>>()
 
   /** Null means that no source has a picture. Rejects when a source cannot be reached. */
   function get(id: string): Promise<CardImage | null> {
@@ -60,24 +68,85 @@ export function createImageStore(
   }
 
   async function load(id: string): Promise<CardImage | null> {
-    const card = findCard(id)
-    // The id becomes a file name, so nothing that could point elsewhere is allowed in it.
-    if (!card || !/^[\w.-]+$/.test(card.id) || missing.has(id)) return null
+    const card = findSafeCard(id)
+    if (!card || missing.has(id)) return null
     const saved = await read(id)
     if (saved) return saved
-
-    const data = await download(card)
-    if (!data) {
-      missing.add(id)
-      return null
-    }
-    const format = formatOf(data)
-    if (!format) throw new Error(`The picture of card ${id} is not a WebP or PNG image.`)
+    const image = await download(card, options)
+    if (!image) return null
     // A full disk or an unplugged drive should not hide a picture that was just downloaded.
-    await save(`${id}.${format.extension}`, data).catch((error: unknown) =>
+    await save(image.fileName, image.data).catch((error: unknown) =>
       console.error(`The picture of card ${id} was not saved:`, error),
     )
-    return { data, type: format.type }
+    return { data: image.data, type: image.type }
+  }
+
+  /** The id becomes a file name, so nothing that could point elsewhere is allowed in it. */
+  function findSafeCard(id: string): ImageCard | undefined {
+    const card = findCard(id)
+    return card && /^[\w.-]+$/.test(card.id) ? card : undefined
+  }
+
+  /**
+   * Saves the picture of every card that does not have one yet. Rejects when pictures cannot be
+   * saved or the main source is gone, and when `signal` stops it. Pictures saved until then are
+   * kept. Without the fallback, only the cards that need it fail.
+   */
+  async function downloadAll(
+    ids: readonly string[],
+    signal: AbortSignal,
+    onProgress: (progress: PictureProgress) => void = () => {},
+  ): Promise<{ saved: number; missing: number; failed: number }> {
+    const counts = { saved: 0, missing: 0, failed: 0 }
+    const present = await getSavedIds()
+    const wanted = ids.filter((id) => !present.has(id))
+    const progress = { done: ids.length - wanted.length, total: ids.length }
+    onProgress({ ...progress })
+
+    const failuresInARow = { main: 0, fallback: 0 }
+    const hasFallback = () => failuresInARow.fallback < MAX_FAILURES
+    const downloadOne = async (id: string) => {
+      signal.throwIfAborted()
+      const card = findSafeCard(id)
+      try {
+        // It may have been viewed, and so saved, since the start.
+        if (card && (await read(id))) return
+        const image =
+          card && !missing.has(id)
+            ? await download(card, { ...options, signal }, hasFallback)
+            : null
+        signal.throwIfAborted()
+        if (!image) {
+          counts.missing++
+          return
+        }
+        failuresInARow[image.source] = 0
+        await save(image.fileName, image.data).catch((cause: unknown) => {
+          throw new SaveError(`Pictures cannot be saved in ${folder}.`, { cause })
+        })
+        counts.saved++
+      } catch (error) {
+        if (signal.aborted || error instanceof SaveError) throw error
+        console.error(`The picture of card ${id} was not downloaded:`, error)
+        counts.failed++
+        const source = error instanceof FallbackError ? 'fallback' : 'main'
+        failuresInARow[source]++
+        if (failuresInARow.main >= MAX_FAILURES) throw error
+      }
+    }
+    await mapLimited(wanted, PARALLEL, async (id) => {
+      await downloadOne(id)
+      progress.done++
+      onProgress({ ...progress })
+    })
+    return counts
+  }
+
+  async function getSavedIds(): Promise<Set<string>> {
+    const names = await Promise.all(
+      [folder, ...oldFolders].map((source) => readdir(source).catch(() => [])),
+    )
+    return new Set(names.flat().flatMap((name) => pictureId(name) ?? []))
   }
 
   async function read(id: string): Promise<CardImage | null> {
@@ -103,7 +172,11 @@ export function createImageStore(
   }
 
   function save(name: string, data: Uint8Array): Promise<void> {
-    return put(folder, name, (partial) => writeFile(partial, data))
+    const write = put(folder, name, (partial) => writeFile(partial, data))
+    saving.add(write)
+    const finish = () => saving.delete(write)
+    write.then(finish, finish)
+    return write
   }
 
   /**
@@ -126,16 +199,40 @@ export function createImageStore(
     }
   }
 
-  async function download(card: ImageCard): Promise<Uint8Array | null> {
-    const main = card.image && (await getBytes(imageUrl(card.image), options))
-    if (main) return main
-    const fallbackSet = sources.sets[card.setId]?.imageSource
-    if (!fallbackSet) return null
-    const [fallback, back] = await Promise.all([
-      getBytes(fallbackImageUrl(fallbackSet, card.number), options),
+  /** Null, also remembered in `missing`, when no source has a picture. */
+  async function download(card: ImageCard, http: HttpOptions, hasFallback = () => true) {
+    const found = await request(card, http, hasFallback)
+    if (!found) {
+      missing.add(card.id)
+      return null
+    }
+    const { data, source } = found
+    const format = formatOf(data)
+    if (!format) {
+      const message = `The picture of card ${card.id} is not a WebP or PNG image.`
+      throw source === 'fallback' ? new FallbackError(message) : new Error(message)
+    }
+    return { data, source, type: format.type, fileName: `${card.id}.${format.extension}` }
+  }
+
+  async function request(
+    card: ImageCard,
+    http: HttpOptions,
+    hasFallback: () => boolean,
+  ): Promise<{ data: Uint8Array; source: 'main' | 'fallback' } | null> {
+    const main = card.image && (await getBytes(imageUrl(card.image), http))
+    if (main) return { data: main, source: 'main' }
+    const { imageSource, imageNumbers } = sources.sets[card.setId] ?? {}
+    const number = imageNumbers ? imageNumbers[card.number] : card.number
+    if (!imageSource || !number) return null
+    if (!hasFallback()) throw new FallbackError('Skipped, because the fallback does not answer.')
+    const [data, back] = await Promise.all([
+      getBytes(fallbackImageUrl(imageSource, number), http),
       getCardBack(),
-    ])
-    return fallback && hash(fallback) !== back ? fallback : null
+    ]).catch((cause: unknown) => {
+      throw new FallbackError(cause instanceof Error ? cause.message : String(cause), { cause })
+    })
+    return data && hash(data) !== back ? { data, source: 'fallback' } : null
   }
 
   /** The fallback source answers with a card back, not an error, when it lacks a card. */
@@ -174,6 +271,8 @@ export function createImageStore(
   async function movePictures(source: string, target: string): Promise<void> {
     // One folder can have several spellings. Moving it onto itself would delete everything.
     if ((await realFolder(source)) === (await realFolder(target))) return
+    // A picture that is still being written there would be left behind.
+    await Promise.allSettled(saving)
     const names = await readdir(source).catch(async (error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error
       // Without its drive, the folder is out of reach rather than empty.
@@ -181,7 +280,7 @@ export function createImageStore(
       return []
     })
     const pictures = names.filter((name) => {
-      const id = /^(.+)\.(?:webp|png)$/.exec(name)?.[1]
+      const id = pictureId(name)
       return id !== undefined && findCard(id) !== undefined
     })
     // Copied, not renamed, because the new folder is often on another drive.
@@ -203,8 +302,14 @@ export function createImageStore(
     await rmdir(source).catch(() => {})
   }
 
-  return { get, getFolder: () => folder, setFolder, moveFrom }
+  return { get, downloadAll, getFolder: () => folder, setFolder, moveFrom }
 }
+
+class SaveError extends Error {}
+class FallbackError extends Error {}
+
+/** The card a file belongs to. Undefined for files that are not pictures. */
+const pictureId = (fileName: string) => /^(.+)\.(?:webp|png)$/.exec(fileName)?.[1]
 
 const realFolder = (path: string) => realpath(path).catch(() => resolve(path))
 

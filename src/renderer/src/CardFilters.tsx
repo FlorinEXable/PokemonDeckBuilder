@@ -4,7 +4,7 @@ import {
   type CardFilters as Filters,
   type FilterOptions,
 } from '../../shared/browse'
-import { LEGALITY_LABELS } from './labels'
+import { capitalize, kindLabel, LEGALITY_LABELS } from './labels'
 
 interface Props {
   options: FilterOptions
@@ -31,6 +31,18 @@ export function CardFilters({ options, query, onChange }: Props) {
           Clear
         </button>
       </div>
+      {query.pokemon !== null && (
+        <fieldset>
+          <legend>Pokémon</legend>
+          <button
+            type="button"
+            aria-label={`Stop showing only ${query.pokemon}`}
+            onClick={() => onChange({ pokemon: null })}
+          >
+            {query.pokemon} ✕
+          </button>
+        </fieldset>
+      )}
       <Choices
         label="Standard"
         choices={LEGALITY}
@@ -172,12 +184,3 @@ function HpSelect({ label, values, value, onChange }: HpSelectProps) {
 
 const plain = (values: string[]) =>
   values.map((value) => ({ value, label: value === NO_VALUE ? 'None' : value }))
-
-/** The source mixes "Double rare" and "Ultra Rare". */
-const capitalize = (text: string) => text.replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
-
-function kindLabel(kind: string): string {
-  if (kind === 'Pokemon') return 'Pokémon'
-  // Only for a Trainer whose kind is missing from the card data.
-  return kind === 'Trainer' ? 'Other Trainer' : kind
-}

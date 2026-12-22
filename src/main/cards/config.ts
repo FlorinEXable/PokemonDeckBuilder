@@ -47,8 +47,10 @@ const sources = z.strictObject({
     z.strictObject({
       /** Set id in the second source, or null when it is known to have no file. */
       tagSource: z.string().nullable(),
-      /** Set id for fallback pictures. Only for sets where both sources use the same numbers. */
+      /** Set id for fallback pictures. Without `imageNumbers`, both sources must use the same numbers. */
       imageSource: z.string().optional(),
+      /** Our number to the fallback's, for a set it numbers differently. Others get no picture. */
+      imageNumbers: z.record(z.string(), z.string()).optional(),
       /** Real number of cards, when the main source announces a wrong one. */
       cards: z.number().int().optional(),
       legalFrom: z.iso.date().optional(),

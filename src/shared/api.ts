@@ -1,4 +1,4 @@
-import type { CardListItem, CardQuery, FilterOptions } from './browse'
+import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
 
 /** The complete list of actions the interface can ask the main process to do. */
@@ -15,9 +15,17 @@ export interface AppApi {
   /** Every printing that matches, in order. */
   searchCards(query: CardQuery): Promise<CardListItem[]>
   getFilterOptions(): Promise<FilterOptions>
-  getImageFolder(): Promise<string>
+  /** Null when the card is not stored. */
+  getCard(id: string): Promise<CardDetails | null>
+  getCatalog(): Promise<Catalog>
+  getPictureStatus(): Promise<PictureStatus>
   /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
   chooseImageFolder(): Promise<ImageFolderResult>
+  /** Saves the pictures of all cards. Joins the download that is already running, if any. */
+  downloadPictures(): Promise<PictureDownloadResult>
+  cancelPictures(): Promise<void>
+  /** Returns a function that stops listening. */
+  onPictureProgress(listener: (progress: PictureProgress) => void): () => void
 }
 
 export interface AppStatus {
@@ -35,6 +43,29 @@ export interface CardStatus {
   lastUpdate: UpdateSummary | null
   updating: boolean
 }
+
+export interface PictureStatus {
+  folder: string
+  downloading: boolean
+}
+
+export interface PictureProgress {
+  /** Cards that are finished, including those that already had a picture. */
+  done: number
+  total: number
+}
+
+export type PictureDownloadResult =
+  | {
+      status: 'done'
+      /** New pictures. */
+      saved: number
+      /** Cards without a picture in any source. */
+      missing: number
+      failed: number
+    }
+  | { status: 'cancelled' }
+  | { status: 'failed'; message: string }
 
 export interface ImageFolderResult {
   /** The folder in use now, also when the user cancelled. */
@@ -90,6 +121,11 @@ export const CHANNELS = {
   updateProgress: 'cards:update-progress',
   searchCards: 'cards:search',
   getFilterOptions: 'cards:get-filter-options',
-  getImageFolder: 'images:get-folder',
+  getCard: 'cards:get',
+  getCatalog: 'cards:get-catalog',
+  getPictureStatus: 'images:get-status',
   chooseImageFolder: 'images:choose-folder',
+  downloadPictures: 'images:download-all',
+  cancelPictures: 'images:cancel-download',
+  pictureProgress: 'images:download-progress',
 } as const

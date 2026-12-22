@@ -2,7 +2,8 @@ import { numberKey } from '../../core/cards/normalize'
 
 /**
  * The only module that knows the fallback for pictures, images.scrydex.com. It is used only for
- * sets with an `imageSource`: its numbers can differ from ours, which would give a wrong picture.
+ * sets with an `imageSource`: its numbers can differ from ours, which would give a wrong picture
+ * unless `imageNumbers` translates them.
  */
 const BASE = 'https://images.scrydex.com/pokemon'
 

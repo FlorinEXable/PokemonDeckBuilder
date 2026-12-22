@@ -1,43 +1,136 @@
-import { createLegalityChecker } from '../../core/legality'
-import type { CardListItem, CardQuery } from '../../shared/browse'
+import { evolutionLine } from '../../core/cards/evolution'
+import { deckNameKey } from '../../core/cards/normalize'
+import { createPokemonFinder } from '../../core/cards/pokemon'
+import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
+import type { CardDetails, CardListItem, CardQuery, Catalog } from '../../shared/browse'
 import type { Format, Legality } from '../../shared/legality'
-import { queryCards } from '../db/browseQueries'
-import { getDataVersion, getLegalityData } from '../db/cardQueries'
+import {
+  getEvolutionLinks,
+  getSetSummaries,
+  listCardsById,
+  listExamples,
+  queryCards,
+  type StoredListItem,
+} from '../db/browseQueries'
+import { getCard, getDataVersion, getLegalityData } from '../db/cardQueries'
 import type { Databases } from '../db/databases'
 
-/** Searches the stored cards and adds the legality of each one on the current date. */
-export function createCardBrowser(
-  db: Databases['cards'],
-  format: Format,
-  today: () => string,
-): (query: CardQuery) => CardListItem[] {
-  let cached: { key: string; legality: Map<string, Legality> } | undefined
+interface Prepared {
+  key: string
+  legality: Map<string, Legality>
+  /** The Pokémon on each Pokémon card. */
+  pokemon: Map<string, string[]>
+  /** Every printing, by deckNameKey. */
+  byName: Map<string, LegalityCard[]>
+}
 
-  /** Checking every card is too slow to repeat for each search. */
-  function getLegality(): Map<string, Legality> {
+/** Finds stored cards and adds the legality of each one on the current date. */
+export function createCardBrowser(db: Databases['cards'], format: Format, today: () => string) {
+  let cached: Prepared | undefined
+
+  /** Looking at every card is too slow to repeat for each search. */
+  function prepare(): Prepared {
     const date = today()
     const key = `${date} ${getDataVersion(db)}`
-    if (cached?.key !== key) {
-      const { cards, sets } = getLegalityData(db)
-      const check = createLegalityChecker(format, date, cards, sets)
-      // Equal results share one object, which makes sending thousands of cards much faster.
-      const shared = new Map<string, Legality>()
-      const share = (result: Legality) => {
-        const text = `${result.status} ${result.reason}`
-        if (!shared.has(text)) shared.set(text, result)
-        return shared.get(text)!
-      }
-      cached = { key, legality: new Map(cards.map((card) => [card.id, share(check(card))])) }
+    if (cached?.key === key) return cached
+
+    const { cards, sets } = getLegalityData(db)
+    const check = createLegalityChecker(format, date, cards, sets)
+    // Equal results share one object, which makes sending thousands of cards much faster.
+    const shared = new Map<string, Legality>()
+    const share = (result: Legality) => {
+      const text = `${result.status} ${result.reason}`
+      if (!shared.has(text)) shared.set(text, result)
+      return shared.get(text)!
     }
-    return cached.legality
+    const pokemonCards = cards.filter((card) => card.category === 'Pokemon')
+    const findPokemon = createPokemonFinder(pokemonCards.map((card) => card.name))
+    const byName = new Map<string, LegalityCard[]>()
+    for (const card of cards) {
+      const name = deckNameKey(card.name)
+      const group = byName.get(name)
+      if (group) group.push(card)
+      else byName.set(name, [card])
+    }
+    cached = {
+      key,
+      legality: new Map(cards.map((card) => [card.id, share(check(card))])),
+      pokemon: new Map(pokemonCards.map((card) => [card.id, findPokemon(card.name)])),
+      byName,
+    }
+    return cached
   }
 
-  return ({ legality: wanted, ...query }) => {
-    const legality = getLegality()
-    const found = queryCards(db, query).map((card) => ({
-      ...card,
-      legality: legality.get(card.id)!,
-    }))
-    return wanted.length ? found.filter((card) => wanted.includes(card.legality.status)) : found
+  const addLegality = (cards: StoredListItem[]): CardListItem[] => {
+    const { legality } = prepare()
+    return cards.map((card) => ({ ...card, legality: legality.get(card.id)! }))
   }
+
+  function search({ legality: wanted, pokemon, ...query }: CardQuery): CardListItem[] {
+    let found = addLegality(queryCards(db, query))
+    if (wanted.length) found = found.filter((card) => wanted.includes(card.legality.status))
+    if (pokemon !== null) {
+      const shown = prepare().pokemon
+      found = found.filter((card) => shown.get(card.id)?.includes(pokemon))
+    }
+    return found
+  }
+
+  /** Null when the card is not stored, for example after an update removed it. */
+  function getDetails(id: string): CardDetails | null {
+    const stored = getCard(db, id)
+    if (!stored) return null
+    const { card, set } = stored
+    const { legality, byName } = prepare()
+
+    const sameName = byName.get(deckNameKey(card.name)) ?? []
+    const key = sameCardKey(sameName.find((other) => other.id === id)!)
+    const printings = new Set(
+      sameName.filter((other) => sameCardKey(other) === key).map((other) => other.id),
+    )
+    const others = addLegality(
+      listCardsById(
+        db,
+        sameName.map((other) => other.id),
+      ),
+    ).filter((other) => other.id !== id)
+
+    return {
+      card,
+      set,
+      legality: legality.get(id)!,
+      printings: others.filter((other) => printings.has(other.id)),
+      sameName: others.filter((other) => !printings.has(other.id)),
+      evolution: getEvolution(card),
+    }
+  }
+
+  function getEvolution(card: CardDetails['card']): CardDetails['evolution'] {
+    const line = evolutionLine(card, getEvolutionLinks(db))
+    if (!line.length) return []
+    const candidates = addLegality(listExamples(db, line.flat()))
+    // A legal printing stands for each name when there is one.
+    const example = (name: string) => {
+      const named = candidates.filter((other) => other.name === name)
+      return named.find((other) => other.legality.status === 'legal') ?? named[0] ?? null
+    }
+    return line.map((names) =>
+      names.map((name) => ({ name, card: name === card.name ? null : example(name) })),
+    )
+  }
+
+  function getCatalog(): Catalog {
+    const counts = new Map<string, number>()
+    for (const names of prepare().pokemon.values()) {
+      for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1)
+    }
+    return {
+      pokemon: [...counts]
+        .map(([name, cards]) => ({ name, cards }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en')),
+      sets: getSetSummaries(db),
+    }
+  }
+
+  return { search, getDetails, getCatalog }
 }

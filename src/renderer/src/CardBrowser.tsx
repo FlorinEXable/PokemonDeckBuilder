@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react'
-import {
-  EMPTY_QUERY,
-  type CardListItem,
-  type CardQuery,
-  type CardSort,
-  type FilterOptions,
-} from '../../shared/browse'
+import type { CardListItem, CardQuery, CardSort, FilterOptions } from '../../shared/browse'
 import { CardFilters } from './CardFilters'
 import { CardGrid } from './CardGrid'
 
@@ -23,9 +17,16 @@ interface Results {
   search: number
 }
 
-/** Searches the stored cards as you type. `dataVersion` changes when the stored cards do. */
-export function CardBrowser({ dataVersion }: { dataVersion: string }) {
-  const [query, setQuery] = useState(EMPTY_QUERY)
+interface Props {
+  /** Changes when the stored cards do. */
+  dataVersion: string
+  query: CardQuery
+  onQuery: (change: (last: CardQuery) => CardQuery) => void
+  onOpen: (id: string) => void
+}
+
+/** Searches the stored cards as you type. */
+export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
   const [options, setOptions] = useState<FilterOptions>()
   const [results, setResults] = useState<Results>()
   const [error, setError] = useState<string>()
@@ -50,7 +51,7 @@ export function CardBrowser({ dataVersion }: { dataVersion: string }) {
     }
   }, [query, dataVersion])
 
-  const change = (changes: Partial<CardQuery>) => setQuery((last) => ({ ...last, ...changes }))
+  const change = (changes: Partial<CardQuery>) => onQuery((last) => ({ ...last, ...changes }))
   const count = results?.cards.length ?? 0
 
   return (
@@ -93,7 +94,9 @@ export function CardBrowser({ dataVersion }: { dataVersion: string }) {
         </div>
         {error && <p role="alert">{error}</p>}
         {results && count === 0 && <p>No cards match. Try removing a filter.</p>}
-        {results && count > 0 && <CardGrid cards={results.cards} search={results.search} />}
+        {results && count > 0 && (
+          <CardGrid cards={results.cards} search={results.search} onOpen={onOpen} />
+        )}
       </div>
     </div>
   )

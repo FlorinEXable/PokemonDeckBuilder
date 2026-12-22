@@ -9,7 +9,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 |---|---|---|
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
-| 2. Card browser | Search, filter and view cards | Session A done, 2026-12-22 |
+| 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Not started |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
@@ -93,8 +93,8 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 | GraphQL has no "last updated" field | Compare content to detect changes |
 | Basic Energy has no regulation mark | Download energy sets SVE and MEE as whole sets |
 | Pokémon TCG Pocket cards are mixed in | Exclude the `tcgp` series everywhere |
-| 144 H, I and J cards have no image: 118 MEP and 26 SVP promos. Nor do Basic Energy, My First Battle and the 30th Classic Collection | Use the fallback source for MEP, SVP, MEE and SVE. The other two sets stay without images |
-| The fallback numbers some sets differently, so it can return the wrong card | Use it only for sets with an `imageSource` in `data/card-sources.json` |
+| 144 H, I and J cards have no image: 118 MEP and 26 SVP promos. Nor do Basic Energy, My First Battle and the 30th Classic Collection | Use the fallback source for all of these except My First Battle, which stays without images |
+| The fallback numbers some sets differently, so it can return the wrong card | Use it only for sets with an `imageSource` in `data/card-sources.json`, and translate the numbers with `imageNumbers` where they differ |
 | The fallback returns a **card back**, not an error, for unknown cards | Detect that image and treat it as missing |
 | Ancient, Future and Tera tags are missing | Add them from the second source |
 | The second source has no file for MEP promos | Copy tags from a matching printing, or use a correction |
@@ -162,6 +162,10 @@ Older series arrive with Expanded.
   images are larger PNG files.
 - A card back from the fallback is recognised by asking for a card that does not exist and comparing.
 - Saved images are not downloaded again if the source replaces them.
+- "Download all pictures" saves the missing ones, six at a time, newest sets first. It can be stopped and
+  continues where it was. It gives up when a picture cannot be saved, or after 10 failures of the main
+  source without a success. After 10 of the fallback, only the cards that need it are skipped and
+  counted as failed. Single failures are only counted.
 
 ## 5. Legality and rotation
 
@@ -177,14 +181,14 @@ Older series arrive with Expanded.
   "basicEnergyAlwaysLegal": true,
   "reprintsLegal": true,
   "setLegalFriday": 2,
-  "excludedSets": ["mfb"]
+  "excludedSets": ["mfb", "30th-c"]
 }
 ```
 
 The rules follow the official TCG Tournament Handbook of September 1, 2026, sections 4.1.2 and 4.1.3.
 For a printing on a given date, stop at the first rule that applies:
 
-1. Banned, or from an excluded set such as My First Battle: not legal.
+1. Banned, or from an excluded set, such as My First Battle or the 30th Classic Collection: not legal.
 2. Set not yet tournament legal: not legal yet, showing the date. If the card will not be legal on
    that date either, it is not legal. Basic Energy and new printings of a legal card wait only for
    their release.
@@ -253,6 +257,17 @@ Decided in session A:
 - The grid draws only the rows near the visible part, without an extra package. A picture is
   requested only after its card has stayed for a moment, so fast scrolling does not download everything.
 - The browser starts with all cards, legal or not.
+
+Decided in session B:
+
+- The card page replaces the grid, which keeps its place. Back and Escape return one card at a time.
+- "Other printings" uses the same comparison as the reprint rule in section 5. Different Pokémon with
+  the same name are listed apart, because they share the limit of 4 in a deck.
+- The evolution line follows names: everything the card evolves from and into, but not other branches.
+  Each name shows a legal printing if there is one, otherwise the newest with a picture.
+- Browsing by Pokémon groups every form and owner: Charizard includes Mega Charizard X ex. The app
+  stores no Pokédex number, so the Pokémon is read from the card name in `src/core/cards/pokemon.ts`.
+- Choosing a Pokémon or a set clears the search and opens the card browser with that one filter.
 
 ### Phase 3: Deck builder (2 to 3 sessions)
 

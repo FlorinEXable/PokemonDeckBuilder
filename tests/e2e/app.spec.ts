@@ -219,6 +219,76 @@ test('filters cards and draws only the visible ones', async () => {
   await expect(page.getByText('No cards match')).toBeVisible()
 })
 
+test('opens cards, Pokémon and sets', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download all pictures' })).toBeDisabled()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+
+  const tile = page.getByRole('button', { name: 'Pikachu, Set sv05 101' })
+  const article = page.getByRole('article', { name: 'Card' })
+  await tile.click()
+  await expect(article.getByRole('heading', { name: 'Pikachu', exact: true })).toBeVisible()
+  await expect(article).toContainText('70 HP')
+  await expect(article).toContainText('Regulation mark G is not legal.')
+  // The other Pikachu has different HP, so it is another card.
+  await article.getByRole('button', { name: 'Pikachu, Set sv05 190' }).click()
+  await expect(article).toContainText('50 HP')
+
+  // Back goes through the cards, and then to the card in the grid.
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(article).toContainText('70 HP')
+  await page.keyboard.press('Escape')
+  await expect(article).toBeHidden()
+  await expect(tile).toBeFocused()
+
+  await page.getByRole('button', { name: 'Pokémon', exact: true }).click()
+  await page.getByLabel('Find a Pokémon').fill('PIKÁ')
+  await page.getByRole('button', { name: 'Pikachu 2 cards' }).click()
+  await expect(page.getByTestId('result-count')).toHaveText('2 cards')
+  await page.getByRole('button', { name: 'Stop showing only Pikachu' }).click()
+  await expect(page.getByTestId('result-count')).toHaveText('3 cards')
+
+  await page.getByRole('button', { name: 'Sets', exact: true }).click()
+  await page.getByRole('button', { name: /Set me01/ }).click()
+  await expect(page.getByTestId('result-count')).toHaveText('1 card')
+  await expect(page.getByTestId('me01-001')).toBeVisible()
+})
+
+test('downloads all pictures', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await page.getByRole('button', { name: 'Download all pictures' }).click()
+  const result = page.getByTestId('picture-result')
+  await expect(result).toHaveText('Saved 2 pictures. 1 card has no picture in any source.')
+  expect(readdirSync(join(folder, 'images')).sort()).toEqual(['sv05-101.webp', 'sv05-190.webp'])
+  await page.getByRole('button', { name: 'Download all pictures' }).click()
+  await expect(result).toContainText('There were no new pictures to save.')
+})
+
+test('stops downloading pictures', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  // Pictures that never arrive.
+  await app!.evaluate(() => {
+    globalThis.fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error))
+      })
+  })
+  await page.getByRole('button', { name: 'Download all pictures' }).click()
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByTestId('picture-result')).toContainText('The download was stopped.')
+  await expect(page.getByRole('button', { name: 'Download all pictures' })).toBeEnabled()
+})
+
 test('saves pictures in the folder you choose', async () => {
   let page = await launch()
   await expect(page.getByTestId('picture-folder')).toHaveText(join(folder, 'images'))
