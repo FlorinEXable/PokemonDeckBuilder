@@ -24,6 +24,7 @@ const CARDS: ImageCard[] = [
   { id: 'sv05-001', setId: 'sv05', number: '001', image: MAIN },
   { id: 'svp-085', setId: 'svp', number: '085', image: null },
   { id: '30th-c-004', setId: '30th-c', number: '004', image: null },
+  { id: 'svp-190', setId: 'svp', number: '190', image: `${MAIN}-gone` },
   { id: '../user', setId: 'sv05', number: '1', image: MAIN },
 ]
 
@@ -80,6 +81,12 @@ describe('card pictures', () => {
   it('uses the fallback for a card without a picture', async () => {
     expect((await store().get('svp-085'))?.type).toBe('image/png')
     expect(readdirSync(folder)).toEqual(['svp-085.png'])
+  })
+
+  it('uses the fallback when the main source has lost its picture', async () => {
+    answers[FALLBACK.replace('svp-85', 'svp-190')] = image(PNG)
+    expect((await store().get('svp-190'))?.type).toBe('image/png')
+    expect(requests[0]).toBe(`${MAIN}-gone/high.webp`)
   })
 
   it('treats the card back of the fallback as missing', async () => {

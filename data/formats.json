@@ -4,7 +4,8 @@
     "name": "Standard",
     "periods": [{ "from": "2026-04-10", "marks": ["H", "I", "J"], "banned": [] }],
     "basicEnergyAlwaysLegal": true,
-    "trainerReprintsLegal": true,
-    "setLegalDelayDays": 14
+    "reprintsLegal": true,
+    "setLegalFriday": 2,
+    "excludedSets": ["mfb"]
   }
 ]

@@ -64,6 +64,7 @@ const SUMMARY: UpdateSummary = {
   finishedAt: '2026-12-22T12:00:00.000Z',
   first: true,
   newSets: [],
+  redatedSets: [],
   added: 3,
   changed: 0,
   removed: 0,
@@ -206,6 +207,22 @@ describe('downloading', () => {
     await expect(download({ '/graphql': failed })).rejects.toThrow(/unexpected data/)
     const gone = () => new Response('', { status: 404 })
     await expect(download({ '/sv5.json': gone })).rejects.toThrow(/status 404/)
+  })
+
+  it('stops a request that is already running when cancelled', async () => {
+    const abort = new AbortController()
+    let requests = 0
+    const never = (_url: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        requests++
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error))
+      })
+    const options = { fetch: never as typeof fetch, retryDelayMs: 0, signal: abort.signal }
+    const result = downloadCards(options, SOURCES, [])
+    expect(requests).toBe(1)
+    abort.abort()
+    await expect(result).rejects.toThrow(/abort/i)
+    expect(requests).toBe(1)
   })
 
   it('stops when cancelled', async () => {

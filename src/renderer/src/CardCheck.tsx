@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { cardImageUrl, type CardMatch } from '../../shared/api'
+import { cardImageUrl, MAX_MATCHES, type CardMatch } from '../../shared/api'
 
 const LABELS = { legal: 'Legal', 'not-yet-legal': 'Not legal yet', 'not-legal': 'Not legal' }
 
@@ -7,12 +7,14 @@ const LABELS = { legal: 'Legal', 'not-yet-legal': 'Not legal yet', 'not-legal': 
 export function CardCheck() {
   const [name, setName] = useState('')
   const [matches, setMatches] = useState<CardMatch[]>()
+  const [searches, setSearches] = useState(0)
   const [error, setError] = useState<string>()
 
   async function search(event: FormEvent) {
     event.preventDefault()
     try {
       setMatches(await window.api.findCards(name))
+      setSearches((count) => count + 1)
       setError(undefined)
     } catch (reason) {
       setError(String(reason))
@@ -36,7 +38,11 @@ export function CardCheck() {
       </form>
       {error && <p role="alert">{error}</p>}
       {matches?.length === 0 && <p>No card has this name.</p>}
-      <ul className="matches">
+      {matches?.length === MAX_MATCHES && (
+        <p>Showing the newest {MAX_MATCHES} matches. Type more of the name to see fewer.</p>
+      )}
+      {/* The key makes every search try failed pictures again. */}
+      <ul key={searches} className="matches">
         {matches?.map((card) => (
           <li key={card.id} data-testid={card.id}>
             <Picture card={card} />

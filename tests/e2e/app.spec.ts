@@ -33,7 +33,9 @@ test.afterEach(async () => {
 })
 
 /** Replaces the internet inside the app. Without `cards`, there is no connection. */
-async function fakeInternet(cards?: { localId: string; name: string; regulationMark: string }[]) {
+async function fakeInternet(
+  cards?: { localId: string; name: string; hp: number; regulationMark: string }[],
+) {
   await app!.evaluate((_electron, cards) => {
     const picture = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v3AgAA='
     globalThis.fetch = async (input) => {
@@ -61,7 +63,6 @@ async function fakeInternet(cards?: { localId: string; name: string; regulationM
                 ...card,
                 id: `sv05-${card.localId}`,
                 category: 'Pokemon',
-                hp: 60,
                 stage: 'Basic',
                 image: 'https://example.test/' + card.localId,
                 set: { id: 'sv05' },
@@ -81,9 +82,10 @@ async function fakeInternet(cards?: { localId: string; name: string; regulationM
   }, cards)
 }
 
+// Different HP, so the first is not legal as a reprint of the second.
 const PIKACHU = [
-  { localId: '101', name: 'Pikachu', regulationMark: 'G' },
-  { localId: '190', name: 'Pikachu', regulationMark: 'H' },
+  { localId: '101', name: 'Pikachu', hp: 70, regulationMark: 'G' },
+  { localId: '190', name: 'Pikachu', hp: 50, regulationMark: 'H' },
 ]
 
 test('downloads cards, then works offline and after a failed update', async () => {
@@ -107,6 +109,12 @@ test('downloads cards, then works offline and after a failed update', async () =
         .toBeGreaterThan(0)
     }
   }
+  // Pictures that fail without a connection are tried again by the next search.
+  await fakeInternet()
+  await page.getByLabel('Card name').fill('pika')
+  await page.getByRole('button', { name: 'Check' }).click()
+  await expect(page.getByText('No picture available')).toHaveCount(2, { timeout: 15_000 })
+  await fakeInternet(PIKACHU)
   await check()
   await app?.close()
 

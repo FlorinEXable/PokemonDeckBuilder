@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { compareCards } from '../../src/core/cards/compare'
 import type { CardDownload, DownloadOptions } from '../../src/main/cards/download'
 import { createCardUpdater } from '../../src/main/cards/update'
-import { findCardsByName, getCardCounts } from '../../src/main/db/cardQueries'
+import { findCardsByName, getCardCounts, getLegalityData } from '../../src/main/db/cardQueries'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
+import { MAX_LISTED_CHANGES, MAX_MATCHES } from '../../src/shared/api'
 import type { Card, CardSet } from '../../src/shared/cards'
 
 const set = (id: string): CardSet => ({
@@ -148,6 +149,69 @@ describe('updating cards', () => {
     expect((await again).status).toBe('done')
   })
 
+  it('stops the download itself when cancelled', async () => {
+    const slow = updater(
+      ({ signal }) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason as Error))
+        }),
+    )
+    const cancelled = slow.run()
+    slow.cancel()
+    expect(await cancelled).toEqual({ status: 'cancelled' })
+  })
+
+  it('passes on the progress of the download', async () => {
+    const steps: unknown[] = []
+    await createCardUpdater(
+      databases.cards,
+      (progress) => steps.push(progress),
+      async ({ onProgress }) => {
+        onProgress?.({ setsDone: 1, setsTotal: 2 })
+        return data()
+      },
+    ).run()
+    expect(steps).toEqual([{ setsDone: 1, setsTotal: 2 }])
+  })
+
+  it('keeps the things to look at', async () => {
+    const issues = [{ kind: 'missing-data' as const, subject: 'sv05-1', message: 'no HP' }]
+    await run({ ...data(), issues })
+    expect(stored().lastUpdate?.issues).toEqual(issues)
+  })
+
+  it('counts every change but lists a limited number', async () => {
+    await run(data())
+    const extra = Array.from({ length: MAX_LISTED_CHANGES + 1 }, (_, index) => card(index + 41))
+    await run(data([...CARDS, ...extra]))
+    expect(stored().lastUpdate?.added).toBe(MAX_LISTED_CHANGES + 1)
+    expect(stored().lastUpdate?.changes).toHaveLength(MAX_LISTED_CHANGES)
+  })
+
+  it('reports stored sets whose release or legal date changed', async () => {
+    const [first, second, third] = [set('sv05'), set('sv06'), set('sv07')]
+    await run(data(CARDS, [first!, second!, third!]))
+    expect(stored().lastUpdate?.redatedSets).toEqual([])
+    await run(
+      data(CARDS, [
+        { ...first!, releaseDate: '2027-01-15' },
+        { ...second!, legalFrom: '2024-04-01' },
+        third!,
+        set('new'),
+      ]),
+    )
+    expect(stored().lastUpdate).toMatchObject({
+      newSets: ['Set new'],
+      redatedSets: ['Set sv05', 'Set sv06'],
+      changed: 0,
+    })
+  })
+
+  it('reads a summary saved before set dates were compared', () => {
+    databases.cards.prepare('INSERT INTO update_log (summary) VALUES (?)').run('{"added":1}')
+    expect(stored().lastUpdate).toEqual({ added: 1, redatedSets: [] })
+  })
+
   it('runs once when asked twice', async () => {
     let downloads = 0
     const once = updater(async () => {
@@ -171,7 +235,39 @@ describe('comparing', () => {
 
   it('counts missing cards even when new ones make up for them', () => {
     const others = versions(100).map((version) => ({ ...version, id: `new-${version.id}` }))
-    expect(() => compareCards(versions(100), others)).toThrow(/missing 100/)
+    expect(() => compareCards(versions(100), others)).toThrow(/missing 100.*delete cards\.db/)
+  })
+})
+
+describe('comparing printings', () => {
+  const texts = () => getLegalityData(databases.cards).cards.map(({ gameText }) => gameText)
+  const attack = { name: 'Whirl', cost: [], damage: 20, damageSymbol: null, effect: null }
+
+  it('gives only the same Pokémon the same text', async () => {
+    const changes: Partial<Card>[] = [
+      { hp: 40 },
+      { retreat: 2 },
+      { types: ['Fire'] },
+      { attacks: [attack] },
+      { attacks: [{ ...attack, damage: 30 }] },
+      { abilities: [{ name: 'Shield', type: 'Ability', effect: null }] },
+      { weaknesses: [{ type: 'Metal', value: '×2' }] },
+      { resistances: [{ type: 'Metal', value: '-30' }] },
+      { tags: ['Tera'] },
+    ]
+    await run(data([card(1), ...changes.map((change, index) => card(index + 2, change))]))
+    expect(new Set(texts()).size).toBe(changes.length + 1)
+
+    await run(
+      data(Array.from({ length: 10 }, (_, index) => card(index + 1, { rarity: `${index}` }))),
+    )
+    expect(new Set(texts()).size).toBe(1)
+    expect(findCardsByName(databases.cards, 'flabebe')[0]?.gameText).toBe(texts()[0])
+  })
+
+  it('gives other cards no text', async () => {
+    await run(data([card(1, { category: 'Trainer' })]))
+    expect(texts()).toEqual([null])
   })
 })
 
@@ -183,6 +279,11 @@ describe('finding cards', () => {
     expect(names('flabe')).toEqual(['Flabébé 1'])
     expect(names("boss's ord")).toEqual(["Boss's Orders"])
     expect(names('labe')).toEqual([])
+  })
+
+  it('returns a limited number of cards', async () => {
+    await run(data(Array.from({ length: MAX_MATCHES + 1 }, (_, index) => card(index + 1))))
+    expect(names('flabebe')).toHaveLength(MAX_MATCHES)
   })
 
   it('treats search syntax as plain text', async () => {

@@ -15,8 +15,9 @@ const format = z.strictObject({
     )
     .min(1),
   basicEnergyAlwaysLegal: z.boolean(),
-  trainerReprintsLegal: z.boolean(),
-  setLegalDelayDays: z.number().int().min(0),
+  reprintsLegal: z.boolean(),
+  setLegalFriday: z.number().int().min(1),
+  excludedSets: z.array(z.string()),
 })
 
 const formats: Format[] = z.array(format).parse(formatsJson)

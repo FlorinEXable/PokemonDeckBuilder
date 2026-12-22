@@ -86,19 +86,26 @@ export function CardUpdate({ onCardsChange }: { onCardsChange: (hasCards: boolea
 }
 
 function Summary({ summary }: { summary: UpdateSummary }) {
-  const { first, newSets, added, changed, removed, changes, issues } = summary
+  const { first, newSets, redatedSets, added, changed, removed, changes, issues } = summary
   const total = added + changed + removed
   const counts = first
     ? `First download: ${added.toLocaleString('en')} cards.`
     : total
       ? `${added} new, ${changed} changed and ${removed} removed cards.`
-      : 'Nothing changed.'
+      : newSets.length || redatedSets.length
+        ? 'No cards changed.'
+        : 'Nothing changed.'
   return (
     <div data-testid="last-update">
       <p>
         Last update: {new Date(summary.finishedAt).toLocaleString()}. {counts}
       </p>
       {newSets.length > 0 && <p>New sets: {newSets.join(', ')}.</p>}
+      {redatedSets.length > 0 && (
+        <p>
+          Sets with a new release or legal date: {redatedSets.join(', ')}. Check their legality.
+        </p>
+      )}
       {changes.length > 0 && (
         <details>
           <summary>Changed cards</summary>

@@ -5,9 +5,12 @@ export interface Format {
   /** Each period lasts until the next one starts. */
   periods: FormatPeriod[]
   basicEnergyAlwaysLegal: boolean
-  trainerReprintsLegal: boolean
-  /** Days from a set's release until tournaments allow it, unless the set has its own date. */
-  setLegalDelayDays: number
+  /** Whether a card is legal when another printing of the same card is. */
+  reprintsLegal: boolean
+  /** A new set is legal on this Friday after its release (2 = second), unless it has its own date. */
+  setLegalFriday: number
+  /** Ids of sets that tournaments never allow, whatever is printed on their cards. */
+  excludedSets: string[]
 }
 
 export interface FormatPeriod {

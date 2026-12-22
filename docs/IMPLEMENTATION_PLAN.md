@@ -140,8 +140,8 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 3. Compare with the current data. Losing more than 5% of the stored cards stops the update.
 4. Replace the contents of `cards.db` in one transaction. If anything fails, the old data stays. This
    gives the same safety as swapping a temporary database file, without closing the database.
-5. Show a summary: new sets, new, changed and removed cards, and things to look at. Saved decks
-   affected are added in phase 3, when decks exist.
+5. Show a summary: new sets, sets with a new date, new, changed and removed cards, and things to
+   look at. Saved decks affected are added in phase 3, when decks exist.
 
 A malformed answer, an empty known set or a large gap in the card count stops the update. New sets,
 unknown marks and single odd cards are reported instead, so they never block a new release.
@@ -170,29 +170,35 @@ Older series arrive with Expanded.
     { "from": "2026-04-10", "marks": ["H", "I", "J"], "banned": [] }
   ],
   "basicEnergyAlwaysLegal": true,
-  "trainerReprintsLegal": true,
-  "setLegalDelayDays": 14
+  "reprintsLegal": true,
+  "setLegalFriday": 2,
+  "excludedSets": ["mfb"]
 }
 ```
 
+The rules follow the official TCG Tournament Handbook of September 1, 2026, sections 4.1.2 and 4.1.3.
 For a printing on a given date, stop at the first rule that applies:
 
-1. Banned: not legal.
-2. Set not yet tournament legal: not legal yet, showing the date.
+1. Banned, or from an excluded set such as My First Battle: not legal.
+2. Set not yet tournament legal: not legal yet, showing the date. If the card will not be legal on
+   that date either, it is not legal. Basic Energy and new printings of a legal card wait only for
+   their release.
 3. Basic Energy: legal.
 4. The card's own mark is legal: legal.
-5. Trainer with another printing that is legal under rules 1, 2 and 4: legal as a reprint.
+5. Another printing of the same card is legal under rules 1, 2 and 4: legal as a reprint.
 6. Otherwise: not legal.
 
-Every result includes its reason. The 14-day delay is a default that a set's own date can replace.
+Every result includes its reason. A new set is legal on the second Friday after its release;
+a set's own date can replace that.
 Checking by date allows a **rotation preview**: "which of my decks break if H leaves in April?"
 A mark the app does not recognise raises a notice and is never assumed legal.
 
-The rule for Special Energy reprints is unconfirmed, so rule 5 leaves them out and shows a warning.
-On 2026-12-22 this affected no card: no Special Energy had both a legal and a rotated mark.
+For rule 5, Trainers and Energy are matched by name. Pokémon must be the same in everything that
+matters in play, because different Pokémon share names. A reprint with new wording is therefore missed
+for a Pokémon, and accepted for a Trainer or Energy even if its effect changed.
 
-Printings are matched by name for rule 5. Bans list card ids. A set without a release date is not
-legal, and a card added later to an old set, such as a promo, counts from the date of that set.
+Bans list card ids. A set without a release date is not legal. A card added later to an old set, such
+as a promo, counts from the date of that set, although promos really have their own legal dates.
 
 ## 6. Phases
 
@@ -215,7 +221,7 @@ Session counts are rough guides.
 
 **Done when:**
 - Every H, I and J card is stored, plus Basic Energy, with no Pocket cards.
-- Pikachu SVP 101 is illegal and SVP 190 legal; an older Rare Candy is legal as a reprint.
+- Pikachu SVP 085 is illegal and SVP 190 legal; SVP 101 and an older Rare Candy are legal as reprints.
 - An interrupted update leaves the old data working.
 - The app works offline after the first download.
 
@@ -265,7 +271,7 @@ Odds cover plain draws. Search and draw cards make real decks more consistent, a
 ### Phase 6: Matchups and notes (2 sessions)
 
 - *Session A:* damage calculator with Weakness, Resistance, modifiers and hits needed to Knock Out.
-- *Session B:* opposing decks, a plan and notes per matchup, a simple win and loss record.
+- *Session B:* opposing decks, a plan and notes per matchup, a simple record of wins, losses and ties.
 
 **Done when:** the damage order in GAME_RULES.md section 7 is covered by tests.
 
@@ -284,7 +290,7 @@ It does not work out effects automatically.
 ### Phase 8: Polish and sharing (1 to 2 sessions)
 
 - Windows installer, icon, first-run download screen, backup and restore of your data.
-- Share a deck as a file or image.
+- Share a deck as a file or image, or print it as a tournament deck list.
 - Update format rules from the project's repository, so friends do not edit them by hand.
 
 **Done when:** it installs and runs on a PC with no developer tools.

@@ -31,7 +31,9 @@ export function compareCards(
   }
   if (old.size > before.length * (1 - MINIMUM_SHARE)) {
     throw new Error(
-      `The download is missing ${old.size} of the ${before.length} cards you already have.`,
+      `The download is missing ${old.size} of the ${before.length} cards you already have. ` +
+        'If this keeps happening, close the app, delete cards.db from its data folder and ' +
+        'download the cards again. Your own data is in another file.',
     )
   }
   for (const { id, name } of old.values()) changes.push({ id, name, kind: 'removed' })

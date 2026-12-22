@@ -5,7 +5,7 @@ import {
   type UpdateResult,
   type UpdateSummary,
 } from '../../shared/api'
-import { getCardVersions, getSetIds } from '../db/cardQueries'
+import { getCardVersions, getSetDates } from '../db/cardQueries'
 import { contentHash, saveCards } from '../db/cards'
 import type { Databases } from '../db/databases'
 import { downloadCards, type DownloadOptions } from './download'
@@ -65,11 +65,16 @@ function summarize(
   const changes = compareCards(before, after)
   const count = (kind: string) => changes.filter((change) => change.kind === kind).length
   const first = before.length === 0
-  const oldSets = new Set(getSetIds(db))
+  const oldSets = new Map(getSetDates(db).map((set) => [set.id, set]))
+  const redated = data.sets.filter((set) => {
+    const old = oldSets.get(set.id)
+    return old && (old.releaseDate !== set.releaseDate || old.legalFrom !== set.legalFrom)
+  })
   return {
     finishedAt: new Date().toISOString(),
     first,
     newSets: first ? [] : data.sets.filter((set) => !oldSets.has(set.id)).map((set) => set.name),
+    redatedSets: redated.map((set) => set.name),
     added: count('added'),
     changed: count('changed'),
     removed: count('removed'),

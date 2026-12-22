@@ -85,7 +85,12 @@ describe('the real card download', () => {
     const { cards, sets } = getLegalityData(databases.cards)
     const check = createLegalityChecker(getFormat('standard'), '2026-12-22', cards, sets)
     const status = (id: string) => check(cards.find((card) => card.id === id)!)
-    expect(status('svp-101').status).toBe('not-legal')
+    expect(status('svp-085').status).toBe('not-legal')
+    // The same card as SVP 225 (I) and MEP 093 (J).
+    expect(status('svp-101')).toMatchObject({
+      status: 'legal',
+      reason: expect.stringContaining('reprint'),
+    })
     expect(status('svp-190').status).toBe('legal')
     expect(status('sv01-191')).toMatchObject({
       status: 'legal',
@@ -93,6 +98,9 @@ describe('the real card download', () => {
     })
     expect(status('sve-001').status).toBe('legal')
     expect(status('30th-c-001').status).toBe('not-legal')
+    // Potion and Basic Grass Energy from My First Battle.
+    expect(status('mfb-33').status).toBe('not-legal')
+    expect(status('mfb-8').status).toBe('not-legal')
   })
 
   it('finds no changes in a second download', async () => {

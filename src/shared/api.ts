@@ -12,7 +12,7 @@ export interface AppApi {
   cancelUpdate(): Promise<void>
   /** Returns a function that stops listening. */
   onUpdateProgress(listener: (progress: UpdateProgress) => void): () => void
-  /** Finds printings by the start of the words in their name, newest first. */
+  /** Finds printings by the start of the words in their name, newest first. At most MAX_MATCHES. */
   findCards(name: string): Promise<CardMatch[]>
 }
 
@@ -43,6 +43,8 @@ export interface UpdateSummary {
   /** The first download lists no new sets or changes, because everything is new. */
   first: boolean
   newSets: string[]
+  /** Names of stored sets whose release or legal date changed, which can change legality. */
+  redatedSets: string[]
   added: number
   changed: number
   removed: number
@@ -52,6 +54,7 @@ export interface UpdateSummary {
 }
 
 export const MAX_LISTED_CHANGES = 500
+export const MAX_MATCHES = 100
 
 export type UpdateResult =
   | { status: 'done'; summary: UpdateSummary }

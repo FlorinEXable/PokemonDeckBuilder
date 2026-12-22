@@ -119,16 +119,18 @@ reprint (`30th-c-005`) without a Trainer type. Misty has no mark, so it is not S
 2. Find its id in the second source's
    [set list](https://github.com/PokemonTCG/pokemon-tcg-data/blob/master/sets/en.json) and add it to
    `data/card-sources.json`. Use `null` if there is no file for it. Ids differ: `sv10.5b` is `zsv10pt5`.
-3. If it has a new regulation mark, confirm it on a card and add it to `marks` in the same file. It
+3. Check its US release date, because the legal date is counted from it. If TCGdex is wrong, set
+   `legalFrom` in the same file.
+4. If it has a new regulation mark, confirm it on a card and add it to `marks` in the same file. It
    becomes legal only when it is also added to a period in `data/formats.json`.
-4. If TCGdex has no images for it, look at several images from the fallback. Add its set id there as
+5. If TCGdex has no images for it, look at several images from the fallback. Add its set id there as
    `imageSource` only if every number shows the right card.
-5. Run `npm run test:live` again and look at every reported card.
-6. Write a throwaway script, outside the repository, that compares the fields listed as not detected.
+6. Run `npm run test:live` again and look at every reported card.
+7. Write a throwaway script, outside the repository, that compares the fields listed as not detected.
    Match by number and name. Also count the distinct values of each field in the set: odd ones such
    as `j`, `None` or `x2` stand out immediately.
-7. Look for the same field missing across a whole set. That is how Black Bolt and Delta Reign were found.
-8. Check disagreements on the printed card, then add corrections.
+8. Look for the same field missing across a whole set. That is how Black Bolt and Delta Reign were found.
+9. Check disagreements on the printed card, then add corrections.
 
 New sets are the most likely to be wrong. Delta Reign, the newest here, had the most kinds of problem.
 
