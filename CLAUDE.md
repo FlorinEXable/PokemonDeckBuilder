@@ -8,6 +8,8 @@ The owner directs and tests; Claude writes all the code.
 - `docs/GAME_RULES.md`: the rules the app must follow.
 - `docs/CARD_DATA.md`: known card data errors and how to find new ones. Read it before changing the
   card download, adding a set or fixing a wrong card, and add any new kind of problem to it.
+- `docs/DEPENDENCIES.md`: how to check and update packages. At the start of a session, read its "Last
+  check" date; if it is over a month old, remind the owner in one line. Update only when asked.
 
 ## Commands
 
