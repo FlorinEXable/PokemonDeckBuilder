@@ -224,7 +224,8 @@ every deck without a code change.
 ### Phase 4: Import and export (1 session)
 
 - Paste or copy Pokémon TCG Live text, with a preview before saving.
-- Match by set code and number, then by name. List unmatched lines; never drop them silently.
+- Match by set code, number and name, then by name. Two sets share the code `30C`, so code and number
+  alone can find the wrong card. List unmatched lines; never drop them silently.
 - Handle the special `ALT` promo codes that Live can export.
 
 **Needed from you:** two or three decks exported from Live. I found no official description of

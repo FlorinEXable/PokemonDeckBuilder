@@ -89,6 +89,9 @@ function checkCard(card: Card, knownMarks: readonly string[]): CardIssue[] {
     if (!card.trainerType) missing('Trainer type')
     else if (!TRAINER_TYPES.includes(card.trainerType)) unknown(`Trainer type ${card.trainerType}`)
     if (!card.effect) missing('effect text')
-  } else if (card.energyType === 'Special' && !card.effect) missing('effect text')
+  } else if (card.energyType === 'Special') {
+    if (!card.effect) missing('effect text')
+    if (!card.types.length) missing('type of Energy it provides')
+  }
   return issues
 }

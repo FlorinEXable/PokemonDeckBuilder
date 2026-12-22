@@ -37,6 +37,8 @@ Neither source is always right.
 | 10 SVP promos have no Weakness in either source | Corrections |
 | Delta Reign Trainers and one Ultra Ball have no effect text (28 filled) | Second source, without the reminder text printed on every Trainer |
 | Evolved Pokémon have no "evolves from" (96 filled) | Second source, then other printings if they all agree |
+| Most Basic Energy has no type (44 filled) | Taken from the name |
+| Most Special Energy has no type (29 cards) | Reported only. How to store Energy that provides several types is not decided |
 | MEP promos, and SVP promos after 165, are not in the second source | Data copied from the same card in another set |
 
 ### Different spelling of the same thing
@@ -47,6 +49,7 @@ Neither source is always right.
 | Mark `j`, or the text `None` | `J`, or no mark |
 | Weakness `x2` and `×2` | Stored as `×2` |
 | HTML inside card text | Removed; Energy icons become codes such as `{R}` |
+| Icons written as words, mostly in Delta Reign and 30th Celebration: "Grass Energy", "ColorlessColorless less" | Stored as codes. The search index has the words instead |
 | `Nidoran ♀` and `Nidoran♀`, `Genesect-EX` and `Genesect EX` | `nameKey` ignores spaces and punctuation |
 | "Professor's Research (Professor Sada)" in the second source | The part in brackets is dropped |
 
@@ -59,6 +62,7 @@ Neither source is always right.
 | The second source has wrong numbers: Antique Cover Fossil has Escavalier's number | A match needs the number **and** the name |
 | Promo sets repeat names: there are several Eevee in SVP | Never match by name alone; otherwise the name, HP and all attack and Ability names must match |
 | My First Battle announces 48 cards but has 34 | `cards` in `data/card-sources.json` |
+| 30th Celebration and its Classic Collection share the Live code `30C` and the numbers 001 to 030. Classic cards print their original number: Scizor ex is 108/115, not 025 | Not handled yet. Import must also compare the name |
 | TCGdex marks every Delta Reign ex card as `EX` in `suffix` | `suffix` is not used; ex is read from the name |
 
 Matching by name alone was a real mistake during development. It paired SVP 197 Koraidon ex with a
@@ -67,7 +71,7 @@ unexpected conflict as a possible matching error before blaming the source.
 
 ## Corrections made
 
-All 21 are in `data/corrections.json`, each with its reason and
+All 22 are in `data/corrections.json`, each with its reason and
 each checked against an image of that exact card.
 
 | Cards | Correction |
@@ -77,6 +81,7 @@ each checked against an image of that exact card.
 | SV02 064, 211 | Evolves from Pikachu |
 | ME06 080, 115 | Free attack instead of an Ability |
 | SVP 178, 179, 180, 185, 186, 187, 188, 190, 197, 198 | Weakness and Resistance added |
+| 30th-c 025 (Scizor ex) | Stage 1, evolves from Scyther, Poké-Body added |
 
 Checked on the card and left unchanged: Adventure Lantern (ME06 090) is an Item, although the second
 source says Tool. MEP 082, 099, 100 and 107 to 110 share a name with Tera or Future cards but show no
@@ -91,7 +96,7 @@ such tag.
 | A set missing from `data/card-sources.json` | Data with an unexpected structure |
 | Unknown mark, type, Trainer type or damage | The same card id twice |
 | Conflicting mark or stage without a correction | A known set with no cards |
-| Missing HP, type, stage, "evolves from" or effect text | Less than 95% of the expected cards |
+| Missing HP, type (also of Special Energy), stage, "evolves from" or effect text | Less than 95% of the expected cards |
 | A playable Pokémon with no Weakness and nothing to confirm it | A mapped file missing from the second source |
 | A correction for a card that no longer exists | |
 
@@ -103,8 +108,8 @@ such tag.
 - A different Trainer type.
 - A wrong value that both sources share, or that only one source has.
 
-The report currently has one accepted entry: the classic Misty reprint (`30th-c-005`) has no Trainer
-type. It has no mark, so it is not Standard legal.
+The report currently has 30 accepted entries: 29 Special Energy without a type, and the classic Misty
+reprint (`30th-c-005`) without a Trainer type. Misty has no mark, so it is not Standard legal.
 
 ## Checking a new set
 

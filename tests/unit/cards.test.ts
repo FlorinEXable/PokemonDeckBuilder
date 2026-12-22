@@ -9,7 +9,9 @@ import {
   cleanText,
   nameKey,
   parseDamage,
+  searchText,
 } from '../../src/core/cards/normalize'
+import { toReferenceCard } from '../../src/main/cards/tagSource'
 import type { Attack, Card } from '../../src/shared/cards'
 
 const attack = (name: string): Attack => ({
@@ -111,6 +113,41 @@ describe('normalizing', () => {
     expect(cleanText('')).toBeNull()
   })
 
+  it.each([
+    ['provides Grass Energy.', 'provides {G} Energy.'],
+    ['Attach a Basic Fire Energy card.', 'Attach a Basic {R} Energy card.'],
+    ['The Water Pokémon this is attached to', 'The {W} Pokémon this is attached to'],
+    ['Retreat Cost is ColorlessColorless less.', 'Retreat Cost is {C}{C} less.'],
+    ['Search for a Growing Grass Energy card.', 'Search for a Growing Grass Energy card.'],
+    ["can't use Dragon Strike.", "can't use Dragon Strike."],
+  ])('writes the types in %j as codes', (text, expected) => {
+    expect(cleanText(text)).toBe(expected)
+  })
+
+  it('writes codes as words for searching', () => {
+    expect(searchText('a {R} Energy').split(/ +/)).toEqual(['a', 'Fire', 'Energy'])
+    expect(searchText('{C}{C} less').trim().split(/ +/)).toEqual(['Colorless', 'Colorless', 'less'])
+  })
+
+  it('reads the spelling of the second source', () => {
+    const read = (name: string, evolvesFrom?: string) =>
+      toReferenceCard('sv05', {
+        name,
+        supertype: 'Pokémon',
+        subtypes: [],
+        number: '1',
+        evolvesFrom,
+        rules: [],
+        abilities: [],
+        attacks: [{ name: 'Slash', cost: ['Free'] }],
+        weaknesses: [],
+        resistances: [],
+      })
+    expect(read("Professor's Research (Professor Sada)").name).toBe("Professor's Research")
+    expect(read('Nidorina', 'Nidoran ♀').evolvesFrom).toBe('Nidoran♀')
+    expect(read('Azurill').attacks[0]?.cost).toEqual([])
+  })
+
   it('compares names across spellings', () => {
     expect(nameKey('Nidoran ♀')).toBe(nameKey('Nidoran♀'))
     expect(nameKey('Nidoran♀')).not.toBe(nameKey('Nidoran♂'))
@@ -155,6 +192,17 @@ describe('completing cards', () => {
     expect(settled.issues).toEqual([])
   })
 
+  it('keeps an evolved stage on a conflict, and reports it until a correction settles it', () => {
+    const cards = [card({ stage: 'Stage 2', evolvesFrom: 'Scyther' })]
+    const references = [card({ stage: 'Stage 1' })]
+    const open = enrichCards(cards, references, [])
+    expect(open.cards[0]?.stage).toBe('Stage 2')
+    expect(open.issues).toMatchObject([{ kind: 'source-conflict', subject: 'sv05-001' }])
+
+    const fix = { id: 'sv05-001', set: { stage: 'Stage 2' }, reason: 'test' }
+    expect(enrichCards(cards, references, [fix]).issues).toEqual([])
+  })
+
   it('does not match a different card that has the same number', () => {
     const { card: result } = only(
       [card({ name: 'Escavalier' })],
@@ -186,6 +234,11 @@ describe('completing cards', () => {
     const twin = card({ setId: 'sv06', tags: ['Tera'] })
     const namesake = card({ setId: 'sv07', attacks: [attack('Bite')], tags: ['Ancient'] })
     expect(only([promo], [twin, namesake]).card.tags).toEqual(['Tera'])
+  })
+
+  it('does not copy from a printing with different HP', () => {
+    const other = card({ setId: 'sv06', hp: 90, tags: ['Tera'] })
+    expect(only([card()], [other]).card.tags).toEqual([])
   })
 
   it('fills missing Trainer text', () => {
@@ -237,6 +290,12 @@ describe('checking a download', () => {
     expect(() => kinds([card()], [{ ...set, cards: 10 }])).toThrow(/1 of 10/)
   })
 
+  it('stops below 95% of the expected cards', () => {
+    const cards = Array.from({ length: 19 }, (_, index) => card({ id: `sv05-${index}` }))
+    expect(kinds(cards, [{ ...set, cards: 20 }])).toEqual(['incomplete-set'])
+    expect(() => kinds(cards, [{ ...set, cards: 21 }])).toThrow(/19 of 21/)
+  })
+
   it('accepts a new set but reports it, even while it is still empty', () => {
     const next = { id: 'me07', name: 'Next', known: false, cards: 120 }
     expect(kinds([card()], [set, next])).toEqual(['unknown-set', 'incomplete-set'])
@@ -248,5 +307,8 @@ describe('checking a download', () => {
     expect(kinds([card({ stage: 'Stage 1' })])).toEqual(['missing-data'])
     expect(kinds([trainer({ effect: null })])).toEqual(['missing-data'])
     expect(kinds([trainer({ trainerType: 'Gadget' })])).toEqual(['unknown-value'])
+    const energy = trainer({ category: 'Energy', trainerType: null, energyType: 'Special' })
+    expect(kinds([energy])).toEqual(['missing-data'])
+    expect(kinds([{ ...energy, types: ['Fire'] }])).toEqual([])
   })
 })

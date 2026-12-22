@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   basicEnergyName,
+  basicEnergyType,
   cleanMark,
   cleanModifier,
   cleanStage,
@@ -137,6 +138,8 @@ export async function getSetCards(setId: string, options: HttpOptions): Promise<
 
 export function toCard(raw: z.infer<typeof tcgdexCardSchema>): Card {
   const basicEnergy = raw.category === 'Energy' ? basicEnergyName(raw.name) : null
+  // The source leaves out the type of most Basic Energy.
+  const energyType = basicEnergy && basicEnergyType(basicEnergy)
   return {
     id: raw.id,
     setId: raw.set.id,
@@ -155,7 +158,7 @@ export function toCard(raw: z.infer<typeof tcgdexCardSchema>): Card {
     energyType: raw.category === 'Energy' ? (basicEnergy ? 'Basic' : 'Special') : null,
     effect: cleanText(raw.effect),
     image: raw.image || null,
-    types: raw.types ?? [],
+    types: energyType ? [energyType] : (raw.types ?? []),
     attacks: (raw.attacks ?? []).map((attack) => ({
       name: attack.name,
       cost: attack.cost ?? [],

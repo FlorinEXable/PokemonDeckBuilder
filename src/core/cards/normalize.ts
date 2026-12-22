@@ -17,9 +17,25 @@ export const ENERGY_CODES: Readonly<Record<string, string>> = {
 const BASIC_ENERGY =
   /^(?:Basic )?(Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal|Fairy) Energy$/
 
+const TYPE_NAMES = Object.keys(ENERGY_CODES).join('|')
+const TYPE_NAME = new RegExp(TYPE_NAMES, 'g')
+/**
+ * Type names that stand for a printed icon, sometimes glued together: "ColorlessColorless less".
+ * Names of Special Energy, such as "Growing Grass Energy", are left alone.
+ */
+const TYPE_ICONS = new RegExp(
+  `\\b(?:${TYPE_NAMES})+(?= (?:Pokémon|Mega Evolution Pokémon|less|more)\\b)` +
+    `|(?<!\\b(?!Basic )[A-Z][\\w'’-]* )\\b(?:${TYPE_NAMES})+(?= Energy\\b)`,
+  'g',
+)
+
+export function basicEnergyType(name: string): string | null {
+  return BASIC_ENERGY.exec(name)?.[1] ?? null
+}
+
 /** The sources mix "Grass Energy" and "Basic Grass Energy" for the same card. */
 export function basicEnergyName(name: string): string | null {
-  const type = BASIC_ENERGY.exec(name)?.[1]
+  const type = basicEnergyType(name)
   return type ? `Basic ${type} Energy` : null
 }
 
@@ -35,7 +51,7 @@ export function numberKey(number: string): string {
   return number.replace(/^0+(?=\d)/, '').toLowerCase()
 }
 
-/** Removes HTML that some card texts contain. Energy icons become codes such as {R}. */
+/** Removes HTML that some card texts contain. Energy icons, also when written as words, become codes such as {R}. */
 export function cleanText(text: string | null | undefined): string | null {
   if (!text) return null
   const clean = text
@@ -49,8 +65,17 @@ export function cleanText(text: string | null | undefined): string | null {
     .replace(/[ \t]+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{2,}/g, '\n')
+    .replace(TYPE_ICONS, (types) => types.replace(TYPE_NAME, (type) => `{${ENERGY_CODES[type]}}`))
     .trim()
   return clean || null
+}
+
+/** Card text for searching: codes such as {R} become the words people type. */
+export function searchText(text: string): string {
+  return text.replace(/\{(\w)\}/g, (match, code: string) => {
+    const type = Object.keys(ENERGY_CODES).find((name) => ENERGY_CODES[name] === code)
+    return type ? ` ${type} ` : match
+  })
 }
 
 export function cleanMark(mark: string | null | undefined): string | null {

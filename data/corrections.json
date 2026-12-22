@@ -243,5 +243,20 @@
       ]
     },
     "reason": "Read from the printed card; missing from both sources"
+  },
+  {
+    "id": "30th-c-025",
+    "set": {
+      "stage": "Stage 1",
+      "evolvesFrom": "Scyther",
+      "abilities": [
+        {
+          "name": "Danger Perception",
+          "type": "Poké-BODY",
+          "effect": "As long as Scizor ex's remaining HP is 60 or less, Scizor ex does 40 more damage to the Defending Pokémon (before applying Weakness and Resistance)."
+        }
+      ]
+    },
+    "reason": "Read from the printed card, which says Scyther or Scyther ex; TCGdex says Basic and has no Poké-BODY"
   }
 ]

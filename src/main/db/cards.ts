@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
+import { searchText } from '../../core/cards/normalize'
 import type { Card, CardSet } from '../../shared/cards'
 
 /** Replaces all card data in one step. If anything fails, the old cards stay. */
@@ -120,7 +121,7 @@ function insertCards(db: DatabaseSync, cards: readonly Card[]): void {
       card.name,
       card.attacks.map((attack) => attack.name).join('\n'),
       card.abilities.map((ability) => ability.name).join('\n'),
-      effects.filter(Boolean).join('\n'),
+      searchText(effects.filter(Boolean).join('\n')),
     )
   }
 }

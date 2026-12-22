@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { CardSources } from '../../src/main/cards/config'
 import { downloadCards } from '../../src/main/cards/download'
 import { contentHash, saveCards } from '../../src/main/db/cards'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
@@ -20,7 +21,7 @@ const CARDS = [
     regulationMark: 'H',
     set: { id: 'sv05' },
     abilities: [{ type: 'Ability', name: 'Petal Shield', effect: 'Prevent <em>all</em> damage.' }],
-    attacks: [{ cost: null, name: 'Whirl', effect: null, damage: '20×' }],
+    attacks: [{ cost: null, name: 'Whirl', effect: 'Discard a {R} Energy.', damage: '20×' }],
     weaknesses: [{ type: 'Metal', value: 'x2' }],
     variants: { normal: true, reverse: true, holo: false, wPromo: false },
   },
@@ -56,7 +57,7 @@ const REFERENCES = [
   },
 ]
 
-const SOURCES = { series: ['sv'], marks: ['H'], sets: { sv05: { tagSource: 'sv5' } } }
+const SOURCES: CardSources = { series: ['sv'], marks: ['H'], sets: { sv05: { tagSource: 'sv5' } } }
 
 type Answers = Record<string, () => Response>
 
@@ -77,7 +78,7 @@ function answers(changes: Answers = {}): Answers {
   }
 }
 
-function download(changes?: Answers, signal?: AbortSignal) {
+function download(changes?: Answers, signal?: AbortSignal, sources = SOURCES) {
   const routes = Object.entries(answers(changes))
   const fakeFetch = async (url: string | URL | Request) => {
     const route = routes.find(([end]) => String(url).endsWith(end))
@@ -85,7 +86,7 @@ function download(changes?: Answers, signal?: AbortSignal) {
   }
   return downloadCards(
     { fetch: fakeFetch as typeof fetch, retryDelayMs: 0, ...(signal && { signal }) },
-    SOURCES,
+    sources,
     [],
   )
 }
@@ -107,7 +108,8 @@ describe('downloading', () => {
       attacks: [{ name: 'Whirl', cost: [], damage: 20, damageSymbol: '×' }],
     })
     expect(result.cards[1]?.effect).toBe('Provides every type.')
-    expect(result.issues).toEqual([])
+    expect(result.cards[2]?.types).toEqual(['Grass'])
+    expect(result.issues).toMatchObject([{ kind: 'missing-data', subject: 'sv05-002' }])
   })
 
   it('retries temporary failures', async () => {
@@ -118,6 +120,39 @@ describe('downloading', () => {
     })
     expect(calls).toBe(3)
     expect(result.cards).toHaveLength(3)
+  })
+
+  it.each([429, 503])('gives up after 3 attempts with status %i', async (status) => {
+    let calls = 0
+    const busy = () => {
+      // Ends a retry loop that does not stop by itself.
+      if (++calls > 5) return new Response('', { status: 404 })
+      return new Response('', { status })
+    }
+    await expect(download({ '/sets/sv05': busy })).rejects.toThrow(`status ${status}`)
+    expect(calls).toBe(3)
+  })
+
+  it('refuses ids that could change a query or address', async () => {
+    const sets = [{ id: 'sv05" }) { id', cardCount: { total: 3 } }]
+    const unsafe = () => Response.json({ id: 'sv', name: 'S&V', sets })
+    await expect(download({ '/series/sv': unsafe })).rejects.toThrow(/unexpected data at sets.0.id/)
+  })
+
+  it('refuses an answer that may have been cut off', async () => {
+    const full = () => Response.json({ data: { cards: new Array(1_000).fill(CARDS[0]) } })
+    await expect(download({ '/graphql': full })).rejects.toThrow(/too large/)
+  })
+
+  it('uses our own legal date and card count for a set', async () => {
+    const sv05 = { tagSource: 'sv5', legalFrom: '2024-04-05', cards: 4 }
+    const result = await download({}, undefined, { ...SOURCES, sets: { sv05 } }).catch(String)
+    expect(result).toMatch(/3 of 4 cards/)
+    const dated = await download({}, undefined, {
+      ...SOURCES,
+      sets: { sv05: { ...sv05, cards: 3 } },
+    })
+    expect(dated.sets[0]?.legalFrom).toBe('2024-04-05')
   })
 
   it('does not retry or accept malformed data', async () => {
@@ -182,6 +217,14 @@ describe('storing cards', () => {
       )
       expect(search.all(words)).toEqual([{ card_id: 'sv05-001' }])
     }
+  })
+
+  it('finds Energy codes by the name of the type', async () => {
+    saveCards(databases.cards, await download())
+    expect(all(`SELECT card_id FROM card_search WHERE card_search MATCH '"fire energy"'`)).toEqual([
+      { card_id: 'sv05-001' },
+    ])
+    expect(all('SELECT effect FROM attacks')).toEqual([{ effect: 'Discard a {R} Energy.' }])
   })
 
   it('replaces old cards completely', async () => {
