@@ -6,6 +6,6 @@
     "basicEnergyAlwaysLegal": true,
     "reprintsLegal": true,
     "setLegalFriday": 2,
-    "excludedSets": ["mfb"]
+    "excludedSets": ["mfb", "30th-c"]
   }
 ]

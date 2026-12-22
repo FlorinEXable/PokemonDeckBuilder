@@ -8,23 +8,16 @@ import {
 import { getCardVersions, getSetDates } from '../db/cardQueries'
 import { contentHash, saveCards } from '../db/cards'
 import type { Databases } from '../db/databases'
+import { createJob, type Job } from '../job'
 import { downloadCards, type DownloadOptions } from './download'
 
-export interface CardUpdater {
-  /** Never rejects. A second call joins the update that is already running. */
-  run(): Promise<UpdateResult>
-  cancel(): void
-  isRunning(): boolean
-}
-
+/** Never rejects. */
 export function createCardUpdater(
   db: Databases['cards'],
   onProgress: (progress: UpdateProgress) => void = () => {},
   download: (options: DownloadOptions) => ReturnType<typeof downloadCards> = downloadCards,
-): CardUpdater {
-  let running: { result: Promise<UpdateResult>; abort: AbortController } | undefined
-
-  async function update(signal: AbortSignal): Promise<UpdateResult> {
+): Job<UpdateResult> {
+  return createJob(async (signal) => {
     try {
       const data = await download({ signal, onProgress })
       signal.throwIfAborted()
@@ -36,20 +29,7 @@ export function createCardUpdater(
       if (signal.aborted) return { status: 'cancelled' }
       return { status: 'failed', message: error instanceof Error ? error.message : String(error) }
     }
-  }
-
-  return {
-    run() {
-      if (!running) {
-        const abort = new AbortController()
-        const result = update(abort.signal).finally(() => (running = undefined))
-        running = { result, abort }
-      }
-      return running.result
-    },
-    cancel: () => running?.abort.abort(),
-    isRunning: () => running !== undefined,
-  }
+  })
 }
 
 function summarize(

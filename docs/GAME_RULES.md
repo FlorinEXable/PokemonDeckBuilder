@@ -70,7 +70,11 @@ These are the validator's rules.
 - **My First Battle cards are not tournament legal**, not even its Basic Energy
   ([Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/My_First_Battle_(TCG)); the handbook does not
   mention the set).
-- **No mark usually means not Standard legal**, such as the 30th Classic Collection reprints.
+- **30th Classic Collection cards are not Standard legal.** They may be played only in formats that
+  allow the original prints
+  ([Pokémon media alert](https://press.pokemon.com/en-CA/releases/MEDIA-ALERT-Pokemon-Unveils-New-Pokemon-Trading-Card-Game-30th-Celebra),
+  search summary only). The rest of 30th Celebration is legal by its marks.
+- **No mark usually means not Standard legal.**
 - **New cards** become tournament legal on the second Friday after their US release, so a card can
   be released but not yet legal.
 - **Promo cards have their own legal dates**, listed on the official Promo Card Legality Status page

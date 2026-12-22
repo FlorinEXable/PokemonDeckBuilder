@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog } from 'electron'
 import { createImageStore } from './cards/images'
-import type { CardUpdater } from './cards/update'
 import { getImageCard } from './db/cardQueries'
 import { openDatabases, type Databases } from './db/databases'
 import { getSavedImageFolder, moveOldPictures } from './imageFolder'
@@ -16,7 +15,7 @@ else if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')} (d
 registerImageScheme()
 
 let databases: Databases | undefined
-let updater: CardUpdater | undefined
+let stopDownloads: (() => void) | undefined
 let mainWindow: BrowserWindow | undefined
 
 function createWindow(): void {
@@ -65,7 +64,7 @@ async function start(): Promise<void> {
   )
   serveImages(images.get)
   void moveOldPictures(images, user)
-  updater = registerIpc(databases, images).updater
+  stopDownloads = registerIpc(databases, images)
   createWindow()
 }
 
@@ -77,7 +76,7 @@ if (app.requestSingleInstanceLock()) {
   })
   app.on('window-all-closed', () => app.quit())
   app.on('will-quit', () => {
-    updater?.cancel()
+    stopDownloads?.()
     databases?.close()
   })
   void start()

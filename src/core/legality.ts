@@ -97,7 +97,7 @@ const isPokemon = (card: LegalityCard) => card.category === 'Pokemon'
  * Equal for printings of the same card. The name is enough for Trainers and Energy, but different
  * Pokémon share names. Differences in spaces and punctuation do not matter.
  */
-function sameCardKey(card: LegalityCard): string {
+export function sameCardKey(card: LegalityCard): string {
   const text = isPokemon(card) ? (card.gameText ?? '') : ''
   const plain = text.normalize('NFKD').replace(/[\p{M}\s.,:;'’"“”-]/gu, '')
   return [card.category, nameKey(card.name), plain.toLowerCase()].join('|')

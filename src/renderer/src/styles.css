@@ -174,8 +174,34 @@ fieldset select {
   line-height: 1.4;
 }
 
-.card-scroller li > strong,
-.card-scroller li > span {
+.open-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.open-card:hover strong {
+  text-decoration: underline;
+}
+
+/* Drawn inside, because the list item cuts off what is outside. */
+.open-card:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: -3px;
+}
+
+.card-scroller strong,
+.card-scroller li > span,
+.tiles strong,
+.tiles li > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -207,6 +233,209 @@ fieldset select {
 
 .not-legal {
   color: light-dark(#b3261e, #ff9b94);
+}
+
+/* One card */
+
+.card-screen,
+.catalog-screen {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  padding: 0.75rem 1.5rem 2.5rem;
+  overflow-y: auto;
+}
+
+.card-details {
+  display: grid;
+  grid-template-columns: minmax(14rem, 24rem) minmax(0, 40rem);
+  gap: 2rem;
+  align-items: start;
+  margin-top: 0.75rem;
+}
+
+.card-title h2 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.card-details h3 {
+  margin: 1rem 0 0;
+  font-size: 1rem;
+}
+
+.card-details dl {
+  margin-top: 1.5rem;
+}
+
+.card-text {
+  margin: 0.25rem 0 0;
+  white-space: pre-line;
+}
+
+.attack-name {
+  flex: 1;
+}
+
+.ability {
+  color: light-dark(#b3261e, #ff9b94);
+}
+
+.modifier + .modifier {
+  margin-left: 0.75rem;
+}
+
+.tags {
+  flex-wrap: wrap;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tags li {
+  padding: 0 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.energy {
+  display: inline-block;
+  width: 1.3em;
+  border-radius: 50%;
+  background: #d8d4cc;
+  color: #111;
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: 1.3em;
+  text-align: center;
+}
+
+.cost .energy + .energy {
+  margin-left: 0.15rem;
+}
+
+.energy.grass {
+  background: #7cc65b;
+}
+
+.energy.fire {
+  background: #f58a55;
+}
+
+.energy.water {
+  background: #6fbdf0;
+}
+
+.energy.lightning {
+  background: #f7d23e;
+}
+
+.energy.psychic {
+  background: #c79be0;
+}
+
+.energy.fighting {
+  background: #d99a5b;
+}
+
+.energy.darkness {
+  background: #2f4a54;
+  color: #fff;
+}
+
+.energy.metal {
+  background: #a9b7bf;
+}
+
+.energy.dragon {
+  background: #c4ab3a;
+}
+
+.energy.fairy {
+  background: #f0a0c8;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 9rem);
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tiles li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.evolution {
+  display: flex;
+  gap: 2.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Steps with many cards, such as the evolutions of Eevee, wrap. */
+.evolution > li {
+  flex: 0 1 auto;
+  min-width: 9rem;
+}
+
+.evolution > li + li {
+  position: relative;
+}
+
+.evolution > li + li::before {
+  content: '→';
+  position: absolute;
+  top: 5rem;
+  left: -1.8rem;
+  font-size: 1.2rem;
+}
+
+.evolution .tiles {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.evolution .tiles li {
+  width: 9rem;
+}
+
+/* Pokémon and sets */
+
+.catalog-screen .toolbar {
+  padding: 0;
+}
+
+.catalog {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog.sets {
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+}
+
+.catalog button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  text-align: start;
+}
+
+.catalog span {
+  font-size: 0.85rem;
 }
 
 /* Card data */

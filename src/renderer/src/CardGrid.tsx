@@ -1,7 +1,6 @@
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { cardImageUrl } from '../../shared/api'
 import type { CardListItem } from '../../shared/browse'
-import { LEGALITY_LABELS } from './labels'
+import { CardTile } from './CardTile'
 
 const MIN_TILE_WIDTH = 170
 const GAP = 16
@@ -9,17 +8,17 @@ const CAPTION_HEIGHT = 72
 const PICTURE_RATIO = 88 / 63
 /** Rows drawn above and below the visible ones, so pictures are ready before they appear. */
 const EXTRA_ROWS = 2
-/** Cards that fly past while scrolling fast are gone before their picture is requested. */
-const PICTURE_DELAY_MS = 100
 
 interface Props {
   cards: CardListItem[]
   /** Different for every search. Pictures that failed are tried again when it changes. */
   search: number
+  /** Must stay the same function, or every tile is drawn again. */
+  onOpen: (id: string) => void
 }
 
 /** Draws only the rows near the visible part, so thousands of cards scroll smoothly. */
-export function CardGrid({ cards, search }: Props) {
+export function CardGrid({ cards, search, onOpen }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   /** The first card of the top row, and how much of that row is scrolled past. */
@@ -83,6 +82,7 @@ export function CardGrid({ cards, search }: Props) {
               key={card.id}
               card={card}
               search={search}
+              onOpen={onOpen}
               position={index + 1}
               total={cards.length}
               left={(index % columns) * (width + GAP)}
@@ -100,6 +100,7 @@ export function CardGrid({ cards, search }: Props) {
 interface TileProps {
   card: CardListItem
   search: number
+  onOpen: (id: string) => void
   position: number
   total: number
   left: number
@@ -108,41 +109,10 @@ interface TileProps {
   height: number
 }
 
-const Tile = memo(function Tile({ card, search, position, total, ...box }: TileProps) {
-  const { status, reason } = card.legality
+const Tile = memo(function Tile({ card, search, onOpen, position, total, ...box }: TileProps) {
   return (
     <li style={box} data-testid={card.id} aria-posinset={position} aria-setsize={total}>
-      <Picture card={card} search={search} />
-      <strong title={card.name}>{card.name}</strong>
-      <span title={`${card.setName} ${card.number}`}>
-        {card.setCode ?? card.setName} {card.number}
-        {card.mark && ` · ${card.mark}`}
-      </span>
-      <span className={status} title={reason}>
-        {LEGALITY_LABELS[status]}
-      </span>
+      <CardTile card={card} attempt={search} onOpen={onOpen} />
     </li>
   )
 })
-
-function Picture({ card, search }: { card: CardListItem; search: number }) {
-  const [wanted, setWanted] = useState(false)
-  const [failedSearch, setFailedSearch] = useState<number>()
-
-  useEffect(() => {
-    const timer = setTimeout(() => setWanted(true), PICTURE_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [])
-
-  if (!wanted) return <div className="picture" />
-  if (failedSearch === search) return <div className="picture missing">No picture available</div>
-  return (
-    <img
-      className="picture"
-      src={cardImageUrl(card.id)}
-      alt={`${card.name}, ${card.setName} ${card.number}`}
-      decoding="async"
-      onError={() => setFailedSearch(search)}
-    />
-  )
-}

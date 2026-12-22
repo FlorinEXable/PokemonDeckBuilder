@@ -1,15 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AppStatus, CardStatus } from '../../shared/api'
+import { EMPTY_QUERY, type CardFilters } from '../../shared/browse'
 import { CardBrowser } from './CardBrowser'
+import { CardPage } from './CardPage'
 import { CardUpdate } from './CardUpdate'
+import { Catalog } from './Catalog'
 import { PictureFolder } from './PictureFolder'
 
-type Screen = 'browse' | 'data'
+type Screen = 'browse' | 'pokemon' | 'sets' | 'data'
 
 export function App() {
   const [status, setStatus] = useState<AppStatus>()
   const [cardStatus, setCardStatus] = useState<CardStatus>()
   const [chosen, setChosen] = useState<Screen>()
+  const [query, setQuery] = useState(EMPTY_QUERY)
+  /** The card on screen is the last one. Back returns to the one before it. */
+  const [openCards, setOpenCards] = useState<string[]>([])
+  /** What opened the first card, to return the keyboard focus there. */
+  const opener = useRef<Element>(null)
 
   useEffect(() => {
     window.api.getStatus().then(setStatus, console.error)
@@ -21,37 +29,87 @@ export function App() {
     setChosen((last) => last ?? (next.cards > 0 ? 'browse' : 'data'))
   }, [])
 
+  const openFirst = useCallback((id: string) => {
+    opener.current = document.activeElement
+    setOpenCards([id])
+  }, [])
+  const openNext = (id: string) => setOpenCards((last) => [...last, id])
+  const goBack = () => setOpenCards((last) => last.slice(0, -1))
+
+  const card = openCards.at(-1)
+  useLayoutEffect(() => {
+    if (card !== undefined) return
+    if (opener.current instanceof HTMLElement) opener.current.focus({ preventScroll: true })
+    opener.current = null
+  }, [card])
+
+  function browse(filters: Partial<CardFilters>) {
+    setQuery({ ...EMPTY_QUERY, ...filters })
+    setOpenCards([])
+    setChosen('browse')
+  }
+
   const screen = chosen ?? 'data'
   const hasCards = !!cardStatus?.cards
+  const dataVersion = cardStatus?.lastUpdate?.finishedAt ?? ''
   const tab = (name: Screen, label: string, disabled = false) => (
     <button
       type="button"
       aria-current={screen === name ? 'page' : undefined}
       disabled={disabled}
-      onClick={() => setChosen(name)}
+      onClick={() => {
+        setChosen(name)
+        if (name === 'browse') setOpenCards([])
+      }}
     >
       {label}
     </button>
   )
 
-  // Both screens stay loaded, to keep the search, the scroll position and a running update.
+  // All screens stay loaded, to keep the search, the scroll position and running downloads.
   return (
     <>
       <header>
         <h1>Pokemon Deck Builder</h1>
         <nav className="row">
           {tab('browse', 'Browse cards', !hasCards)}
+          {tab('pokemon', 'Pokémon', !hasCards)}
+          {tab('sets', 'Sets', !hasCards)}
           {tab('data', 'Card data')}
         </nav>
       </header>
       {hasCards && (
-        <main className="browse-screen" hidden={screen !== 'browse'}>
-          <CardBrowser dataVersion={cardStatus.lastUpdate?.finishedAt ?? ''} />
-        </main>
+        <>
+          <main className="browse-screen" hidden={screen !== 'browse' || card !== undefined}>
+            <CardBrowser
+              dataVersion={dataVersion}
+              query={query}
+              onQuery={setQuery}
+              onOpen={openFirst}
+            />
+          </main>
+          {card !== undefined && (
+            <main className="card-screen" hidden={screen !== 'browse'}>
+              <CardPage
+                key={`${openCards.length} ${card}`}
+                id={card}
+                dataVersion={dataVersion}
+                active={screen === 'browse'}
+                onOpen={openNext}
+                onBack={goBack}
+              />
+            </main>
+          )}
+          {(['pokemon', 'sets'] as const).map((show) => (
+            <main key={show} className="catalog-screen" hidden={screen !== show}>
+              <Catalog show={show} dataVersion={dataVersion} onChoose={browse} />
+            </main>
+          ))}
+        </>
       )}
       <main className="data-screen" hidden={screen !== 'data'}>
         <CardUpdate onStatus={showCards} />
-        <PictureFolder />
+        <PictureFolder hasCards={hasCards} />
         {status && (
           <section>
             <h2>Details</h2>

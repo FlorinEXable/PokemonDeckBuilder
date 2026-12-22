@@ -1,3 +1,4 @@
+import type { Card, CardSet } from './cards'
 import type { Legality } from './legality'
 
 export const SORTS = ['newest', 'oldest', 'name', 'hp-high', 'hp-low'] as const
@@ -21,6 +22,8 @@ export interface CardFilters {
   retreats: number[]
   hpMin: number | null
   hpMax: number | null
+  /** A name from Catalog.pokemon: every card that shows this Pokémon, in any form. */
+  pokemon: string | null
 }
 
 /** What the card browser asks for. */
@@ -48,6 +51,7 @@ export const NO_FILTERS: CardFilters = {
   retreats: [],
   hpMin: null,
   hpMax: null,
+  pokemon: null,
 }
 
 export const EMPTY_QUERY: CardQuery = {
@@ -84,3 +88,35 @@ export interface CardListItem {
   mark: string | null
   legality: Legality
 }
+
+/** Everything the page of one card shows. */
+export interface CardDetails {
+  card: Card
+  set: CardSet
+  legality: Legality
+  /** Other printings of the same card, which count as reprints. Newest first. */
+  printings: CardListItem[]
+  /** Different cards with the same name, which share its limit of 4 in a deck. Newest first. */
+  sameName: CardListItem[]
+  /** Steps from first to last, or empty when the card has no evolutions. */
+  evolution: EvolutionStep[][]
+}
+
+export interface EvolutionStep {
+  name: string
+  /** An example of a card with this name. Null for the shown card, and when none is stored. */
+  card: CardListItem | null
+}
+
+/** What can be browsed. */
+export interface Catalog {
+  /** In alphabetical order. */
+  pokemon: { name: string; cards: number }[]
+  /** Newest first. */
+  sets: SetSummary[]
+}
+
+export type SetSummary = Pick<
+  CardSet,
+  'id' | 'name' | 'seriesName' | 'liveCode' | 'releaseDate'
+> & { cards: number }

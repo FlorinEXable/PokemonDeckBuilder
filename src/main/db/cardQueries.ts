@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import type { CardVersion } from '../../core/cards/compare'
 import type { LegalityCard, LegalitySet } from '../../core/legality'
 import type { CardStatus, UpdateSummary } from '../../shared/api'
+import type { Ability, Attack, Card, CardSet, TypeModifier } from '../../shared/cards'
 import type { ImageCard } from '../cards/images'
 
 /** Everything that must be equal for two Pokémon to be the same card. See LegalityCard. */
@@ -71,3 +72,62 @@ export function getImageCard(db: DatabaseSync, id: string): ImageCard | undefine
   return db.prepare('SELECT id, set_id AS setId, number, image FROM cards WHERE id = ?').get(id) as
     ImageCard | undefined
 }
+
+/** Newest sets first, so their pictures are saved first. */
+export function getCardIds(db: DatabaseSync): string[] {
+  return db
+    .prepare(
+      `SELECT cards.id FROM cards JOIN sets ON sets.id = set_id
+       ORDER BY release_date DESC NULLS LAST, cards.id`,
+    )
+    .all()
+    .map((row) => String(row['id']))
+}
+
+/** One printing with everything that is stored about it. */
+export function getCard(db: DatabaseSync, id: string): { card: Card; set: CardSet } | undefined {
+  const row = db
+    .prepare(
+      `SELECT id, set_id AS setId, number, name, category, hp, stage, evolves_from AS evolvesFrom,
+              retreat, mark, rarity, artist, trainer_type AS trainerType,
+              energy_type AS energyType, effect, image
+       FROM cards WHERE id = ?`,
+    )
+    .get(id) as Omit<Card, ListField> | undefined
+  if (!row) return undefined
+
+  const rows = (columns: string, table: string, order: string) =>
+    db.prepare(`SELECT ${columns} FROM ${table} WHERE card_id = ? ORDER BY ${order}`).all(id)
+  const values = (column: string, table: string, order = column) =>
+    rows(column, table, order).map((found) => String(found[column]))
+  const set = db
+    .prepare(
+      `SELECT id, name, series_id AS seriesId, series_name AS seriesName, live_code AS liveCode,
+              release_date AS releaseDate, legal_from AS legalFrom, logo, symbol
+       FROM sets WHERE id = ?`,
+    )
+    .get(row.setId) as unknown as CardSet
+  return {
+    set,
+    card: {
+      ...row,
+      types: values('type', 'card_types', 'position'),
+      attacks: rows(
+        'name, cost, damage, damage_symbol AS damageSymbol, effect',
+        'attacks',
+        'position',
+      ).map((attack) => ({
+        ...(attack as unknown as Attack),
+        cost: JSON.parse(String(attack['cost'])) as string[],
+      })),
+      abilities: rows('name, type, effect', 'abilities', 'position') as unknown as Ability[],
+      weaknesses: rows('type, value', 'weaknesses', 'type') as unknown as TypeModifier[],
+      resistances: rows('type, value', 'resistances', 'type') as unknown as TypeModifier[],
+      tags: values('tag', 'card_tags'),
+      variants: values('variant', 'variants'),
+    },
+  }
+}
+
+type ListField =
+  'types' | 'attacks' | 'abilities' | 'weaknesses' | 'resistances' | 'tags' | 'variants'
