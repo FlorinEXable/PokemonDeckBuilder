@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto'
-import { copyFile, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import {
+  access,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises'
+import { join, parse, resolve } from 'node:path'
 import type { Card } from '../../shared/cards'
 import { cardSources, type CardSources } from './config'
 import { fallbackImageUrl, NO_SUCH_CARD_URL } from './fallbackImages'
@@ -32,6 +43,11 @@ export function createImageStore(
   /** Cards without a picture in any source. Forgotten on exit, as one may be added later. */
   const missing = new Set<string>()
   let cardBack: Promise<string> | undefined
+  /** Earlier folders that still hold pictures. */
+  const oldFolders = new Set<string>()
+  /** Moves run one after another, so a later one also takes what an earlier one brought. */
+  let lastMove: Promise<void> = Promise.resolve()
+  let writes = 0
 
   /** Null means that no source has a picture. Rejects when a source cannot be reached. */
   function get(id: string): Promise<CardImage | null> {
@@ -65,9 +81,20 @@ export function createImageStore(
   }
 
   async function read(id: string): Promise<CardImage | null> {
+    const saved = await readFrom(folder, id)
+    if (saved || !oldFolders.size) return saved
+    for (const old of oldFolders) {
+      const waiting = await readFrom(old, id).catch(() => null)
+      if (waiting) return waiting
+    }
+    // It may have been moved between the two looks.
+    return readFrom(folder, id)
+  }
+
+  async function readFrom(source: string, id: string): Promise<CardImage | null> {
     for (const { extension, type } of FORMATS) {
       try {
-        return { data: await readFile(join(folder, `${id}.${extension}`)), type }
+        return { data: await readFile(join(source, `${id}.${extension}`)), type }
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       }
@@ -79,14 +106,17 @@ export function createImageStore(
     return put(folder, name, (partial) => writeFile(partial, data))
   }
 
-  /** Written under another name first, so closing the app never leaves half a picture. */
+  /**
+   * Written under another name first, so closing the app never leaves half a picture. The name is
+   * different each time, because a picture can be downloaded and moved at the same moment.
+   */
   async function put(
     target: string,
     name: string,
     write: (path: string) => Promise<void>,
   ): Promise<void> {
     await mkdir(target, { recursive: true })
-    const partial = join(target, `${name}.partial`)
+    const partial = join(target, `${name}.${++writes}.partial`)
     try {
       await write(partial)
       await rename(partial, join(target, name))
@@ -127,28 +157,56 @@ export function createImageStore(
     folder = target
   }
 
-  /** Brings the pictures from an earlier folder. Any other file there is left alone. */
-  async function moveFrom(source: string): Promise<void> {
-    const target = folder
-    const names = await readdir(source).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return []
-      throw error
+  /**
+   * Brings the pictures from an earlier folder. Any other file there is left alone. Rejects when
+   * some could not be moved; those are still shown from the earlier folder.
+   */
+  function moveFrom(source: string): Promise<void> {
+    oldFolders.add(source)
+    const move = lastMove.then(async () => {
+      await movePictures(source, folder)
+      oldFolders.delete(source)
+    })
+    lastMove = move.catch(() => {})
+    return move
+  }
+
+  async function movePictures(source: string, target: string): Promise<void> {
+    // One folder can have several spellings. Moving it onto itself would delete everything.
+    if ((await realFolder(source)) === (await realFolder(target))) return
+    const names = await readdir(source).catch(async (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error
+      // Without its drive, the folder is out of reach rather than empty.
+      await access(parse(resolve(source)).root)
+      return []
     })
     const pictures = names.filter((name) => {
       const id = /^(.+)\.(?:webp|png)$/.exec(name)?.[1]
       return id !== undefined && findCard(id) !== undefined
     })
     // Copied, not renamed, because the new folder is often on another drive.
+    const failures: unknown[] = []
     await mapLimited(pictures, 8, async (name) => {
-      await put(target, name, (partial) => copyFile(join(source, name), partial))
-      await rm(join(source, name))
+      try {
+        await put(target, name, (partial) => copyFile(join(source, name), partial))
+        await rm(join(source, name))
+      } catch (error) {
+        failures.push(error)
+      }
     })
+    if (failures.length) {
+      throw new Error(`${failures.length} of ${pictures.length} pictures were not moved.`, {
+        cause: failures[0],
+      })
+    }
     // Fails when other files are left, which is fine.
     await rmdir(source).catch(() => {})
   }
 
   return { get, getFolder: () => folder, setFolder, moveFrom }
 }
+
+const realFolder = (path: string) => realpath(path).catch(() => resolve(path))
 
 const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
 

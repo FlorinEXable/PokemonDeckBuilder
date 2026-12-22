@@ -37,17 +37,46 @@ export async function chooseImageFolder(
     console.error('Picture folder refused:', error)
     return { folder: current, problem: `Pictures cannot be saved in ${target}. Nothing changed.` }
   }
+  // Remembered first, so that a move cut short by closing the app continues at the next start.
+  setOldFolders(user, [...new Set([...getOldFolders(user), current])])
   setSetting(user, 'imageFolder', target)
-  try {
-    await images.moveFrom(current)
-    return { folder: target, problem: null }
-  } catch (error) {
-    console.error('Moving pictures failed:', error)
-    return {
-      folder: target,
-      problem:
-        `New pictures are saved in the new folder, but some old ones could not be moved from ` +
-        `${current}. They will be downloaded again when needed.`,
-    }
+  const left = await moveOldPictures(images, user)
+  if (!left.length) return { folder: target, problem: null }
+  return {
+    folder: target,
+    problem:
+      `New pictures are saved in the new folder, but some old ones could not be moved from ` +
+      `${left.join(' and ')}. The app will try again the next time it starts.`,
   }
+}
+
+/** Moves what is still in earlier folders. Returns the folders that could not be emptied. */
+export async function moveOldPictures(
+  images: ImageStore,
+  user: Databases['user'],
+): Promise<string[]> {
+  const left: string[] = []
+  await Promise.all(
+    getOldFolders(user).map(async (old) => {
+      try {
+        await images.moveFrom(old)
+        setOldFolders(
+          user,
+          getOldFolders(user).filter((other) => other !== old),
+        )
+      } catch (error) {
+        console.error(`Moving pictures from ${old} failed:`, error)
+        left.push(old)
+      }
+    }),
+  )
+  return left
+}
+
+function getOldFolders(user: Databases['user']): string[] {
+  return JSON.parse(getSetting(user, 'oldImageFolders') ?? '[]') as string[]
+}
+
+function setOldFolders(user: Databases['user'], folders: string[]): void {
+  setSetting(user, 'oldImageFolders', JSON.stringify(folders))
 }

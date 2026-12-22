@@ -156,6 +156,8 @@ Older series arrive with Expanded.
 - The folder is `images` in the user data folder until the user picks another with the Browse button on
   the Card data screen. The app then uses a `Pokemon card pictures` folder inside the chosen one and
   moves the saved pictures there. The databases always stay in the user data folder.
+- Pictures that could not be moved are still shown from the old folder, and the move continues at the
+  next start.
 - One size is saved, 600 × 825 pixels: about 90 KB per card, or roughly 500 MB for all cards. Fallback
   images are larger PNG files.
 - A card back from the fallback is recognised by asking for a card that does not exist and comparing.

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
@@ -179,6 +179,37 @@ test('filters cards and draws only the visible ones', async () => {
   await page.getByRole('button', { name: 'Browse cards' }).click()
   await expect(page.getByTestId('sv05-0900')).toBeInViewport()
 
+  // So does another window size, which changes the number of columns.
+  const resize = (width: number) =>
+    app!.evaluate(({ BrowserWindow }, width) => {
+      BrowserWindow.getAllWindows()[0]!.setSize(width, 800)
+    }, width)
+  const columns = () =>
+    cards.evaluate((element) => {
+      const lefts = [...element.querySelectorAll('li')].map((item) => item.style.left)
+      return new Set(lefts).size
+    })
+  const wide = await columns()
+  await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight / 2))
+  const topCard = () =>
+    cards.evaluate((element) => {
+      const view = element.getBoundingClientRect()
+      const items = [...element.querySelectorAll('li')]
+      return items.find((item) => {
+        const { top, bottom } = item.getBoundingClientRect()
+        return bottom > view.top + 20 && top < view.bottom
+      })?.dataset['testid']
+    })
+  // Empty until the grid has drawn the new rows.
+  await expect.poll(topCard).toBeTruthy()
+  const place = (await topCard())!
+  await resize(900)
+  await expect.poll(columns).toBeLessThan(wide)
+  await expect(page.getByTestId(place)).toBeInViewport()
+  await resize(1280)
+  await expect.poll(columns).toBe(wide)
+  await expect(page.getByTestId(place)).toBeInViewport()
+
   // A new search starts at the top.
   await page.getByRole('button', { name: 'Clear' }).click()
   await expect(count).toHaveText('450 cards')
@@ -218,6 +249,33 @@ test('saves pictures in the folder you choose', async () => {
   page = await launch()
   await page.getByRole('button', { name: 'Card data' }).click()
   await expect(page.getByTestId('picture-folder')).toHaveText(chosen)
+})
+
+test('finishes moving pictures at the next start', async () => {
+  let page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  const old = join(folder, 'images')
+  await expect.poll(() => existsSync(old) && readdirSync(old).length).toBe(2)
+  await page.getByRole('button', { name: 'Card data' }).click()
+
+  const chosen = join(folder, 'Pokemon card pictures')
+  const inTheWay = join(chosen, 'sv05-101.webp')
+  mkdirSync(inTheWay, { recursive: true })
+  await app!.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+  }, folder)
+  await page.getByRole('button', { name: 'Browse…' }).click()
+  await expect(page.getByRole('alert')).toContainText('try again the next time it starts')
+  expect(readdirSync(old)).toEqual(['sv05-101.webp'])
+  await app?.close()
+
+  rmSync(inTheWay, { recursive: true })
+  page = await launch()
+  await expect.poll(() => existsSync(old)).toBe(false)
+  expect(readdirSync(chosen).sort()).toEqual(['sv05-101.webp', 'sv05-190.webp'])
 })
 
 test('keeps your own data after a restart', async () => {

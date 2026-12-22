@@ -4,7 +4,7 @@ import { createImageStore } from './cards/images'
 import type { CardUpdater } from './cards/update'
 import { getImageCard } from './db/cardQueries'
 import { openDatabases, type Databases } from './db/databases'
-import { getSavedImageFolder } from './imageFolder'
+import { getSavedImageFolder, moveOldPictures } from './imageFolder'
 import { registerImageScheme, serveImages } from './imageProtocol'
 import { registerIpc } from './ipc'
 
@@ -64,6 +64,7 @@ async function start(): Promise<void> {
     getImageCard(cards, id),
   )
   serveImages(images.get)
+  void moveOldPictures(images, user)
   updater = registerIpc(databases, images).updater
   createWindow()
 }

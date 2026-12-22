@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -145,6 +153,55 @@ describe('card pictures', () => {
     expect(existsSync(folder)).toBe(false)
     await images.moveFrom(folder)
     expect(readdirSync(target)).toEqual(['sv05-001.webp'])
+  })
+
+  it('moves the other pictures when one fails, and can finish later', async () => {
+    const images = store()
+    await images.get('sv05-001')
+    await images.get('svp-085')
+    const target = join(folder, '..', 'new')
+    await images.setFolder(target)
+    mkdirSync(join(target, 'sv05-001.webp'))
+    await expect(images.moveFrom(folder)).rejects.toThrow('1 of 2 pictures')
+    expect(readdirSync(folder)).toEqual(['sv05-001.webp'])
+    expect(readdirSync(target).sort()).toEqual(['sv05-001.webp', 'svp-085.png'])
+
+    rmSync(join(target, 'sv05-001.webp'), { recursive: true })
+    const asked = requests.length
+    expect((await images.get('sv05-001'))?.type).toBe('image/webp')
+    expect(requests).toHaveLength(asked)
+    await images.moveFrom(folder)
+    expect(existsSync(folder)).toBe(false)
+  })
+
+  it('shows saved pictures without a connection during a move', async () => {
+    const images = store()
+    await images.get('sv05-001')
+    await images.get('svp-085')
+    answers = { [`${MAIN}/high.webp`]: offline, [FALLBACK]: offline, [NO_SUCH_CARD_URL]: offline }
+    await images.setFolder(join(folder, '..', 'new'))
+    const move = images.moveFrom(folder)
+    expect(await images.get('sv05-001')).not.toBeNull()
+    expect(await images.get('svp-085')).not.toBeNull()
+    await move
+  })
+
+  it('keeps every picture when the new folder is the old one, spelled differently', async () => {
+    const images = store()
+    await images.get('sv05-001')
+    const link = join(folder, '..', 'link')
+    symlinkSync(folder, link, 'junction')
+    const spellings = process.platform === 'win32' ? [link, folder.toUpperCase()] : [link]
+    for (const spelling of spellings) {
+      await images.setFolder(spelling)
+      await images.moveFrom(folder)
+      expect(readdirSync(folder)).toEqual(['sv05-001.webp'])
+    }
+  })
+
+  it.runIf(process.platform === 'win32')('does not take a missing drive for empty', async () => {
+    const letter = [...'QRSTUVWXYZ'].find((name) => !existsSync(`${name}:\\`))
+    await expect(store().moveFrom(`${letter}:\\pictures`)).rejects.toThrow()
   })
 
   it('keeps the current folder when the new one cannot be used', async () => {

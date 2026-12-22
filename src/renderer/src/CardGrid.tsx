@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { cardImageUrl } from '../../shared/api'
 import type { CardListItem } from '../../shared/browse'
 import { LEGALITY_LABELS } from './labels'
@@ -22,7 +22,8 @@ interface Props {
 export function CardGrid({ cards, search }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
-  const [scrollTop, setScrollTop] = useState(0)
+  /** The first card of the top row, and how much of that row is scrolled past. */
+  const [place, setPlace] = useState({ card: 0, part: 0 })
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -45,11 +46,25 @@ export function CardGrid({ cards, search }: Props) {
   const rows = Math.ceil(cards.length / columns)
 
   // After a search the old position can lie beyond the end until the scroll event arrives.
-  const top = Math.min(scrollTop, Math.max(0, rows * rowHeight - size.height))
+  const placeTop = (Math.floor(place.card / columns) + place.part) * rowHeight
+  const top = Math.min(placeTop, Math.max(0, rows * rowHeight - size.height))
   const firstRow = Math.max(0, Math.floor(top / rowHeight) - EXTRA_ROWS)
   const endRow = Math.ceil((top + size.height) / rowHeight) + EXTRA_ROWS
   const first = firstRow * columns
   const visible = size.width > 0 ? cards.slice(first, endRow * columns) : []
+
+  // A new window size moves every card, so scroll to where the same ones are now.
+  const keepPlace = useEffectEvent(() => {
+    scroller.current!.scrollTop = top
+  })
+  useLayoutEffect(() => keepPlace(), [columns, rowHeight])
+
+  function onScroll(scrollTop: number) {
+    // Not a move by the user. Browsers round the position.
+    if (Math.abs(scrollTop - placeTop) <= 1) return
+    const row = scrollTop / rowHeight
+    setPlace({ card: Math.floor(row) * columns, part: row % 1 })
+  }
 
   return (
     <div
@@ -58,7 +73,7 @@ export function CardGrid({ cards, search }: Props) {
       role="region"
       aria-label="Cards"
       tabIndex={0}
-      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+      onScroll={(event) => onScroll(event.currentTarget.scrollTop)}
     >
       <ul style={{ height: rows * rowHeight }}>
         {visible.map((card, offset) => {
