@@ -16,7 +16,14 @@ import { createCardUpdater } from './cards/update'
 import { getFilterOptions } from './db/browseQueries'
 import { getCardCounts, getCardIds } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
-import { createDeck, deleteDeck, listDecks, renameDeck } from './db/decks'
+import {
+  createDeck,
+  deleteVersion,
+  listDecks,
+  listVersions,
+  renameDeck,
+  saveVersion,
+} from './db/decks'
 import { getSetting, setSetting } from './db/settings'
 import { createDeckStore } from './decks'
 import { getFormat } from './formats'
@@ -46,6 +53,8 @@ const cardQuery: z.ZodType<CardQuery> = z.strictObject({
 })
 const cardId = z.string().max(100)
 const deckId = z.number().int().positive()
+const versionId = z.number().int().positive()
+/** Also for versions. */
 const deckName = z.string().trim().min(1).max(MAX_DECK_NAME)
 const copies = z.number().int().min(-MAX_COPIES).max(MAX_COPIES)
 
@@ -83,7 +92,7 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   ipcMain.handle(CHANNELS.getCard, (_event, id: unknown) => browser.getDetails(cardId.parse(id)))
   ipcMain.handle(CHANNELS.getCatalog, () => browser.getCatalog())
   ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))
-  const decks = createDeckStore(databases.user, browser.list)
+  const decks = createDeckStore(databases.user, browser.listForDeck)
   ipcMain.handle(CHANNELS.listDecks, () => listDecks(databases.user))
   ipcMain.handle(CHANNELS.getDeck, (_event, id: unknown) => decks.get(deckId.parse(id)))
   ipcMain.handle(CHANNELS.createDeck, (_event, name: unknown) =>
@@ -93,11 +102,25 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   ipcMain.handle(CHANNELS.renameDeck, (_event, id: unknown, name: unknown) =>
     renameDeck(databases.user, deckId.parse(id), deckName.parse(name)),
   )
-  ipcMain.handle(CHANNELS.deleteDeck, (_event, id: unknown) =>
-    deleteDeck(databases.user, deckId.parse(id)),
-  )
+  ipcMain.handle(CHANNELS.deleteDeck, (_event, id: unknown) => decks.remove(deckId.parse(id)))
   ipcMain.handle(CHANNELS.changeDeckCard, (_event, id: unknown, card: unknown, change: unknown) =>
     decks.changeCard(deckId.parse(id), cardId.parse(card), copies.parse(change)),
+  )
+  ipcMain.handle(CHANNELS.swapDeckCard, (_event, id: unknown, card: unknown, other: unknown) =>
+    decks.swapCard(deckId.parse(id), cardId.parse(card), cardId.parse(other)),
+  )
+  ipcMain.handle(CHANNELS.undoDeck, (_event, id: unknown) => decks.undo(deckId.parse(id)))
+  ipcMain.handle(CHANNELS.listDeckVersions, (_event, id: unknown) =>
+    listVersions(databases.user, deckId.parse(id)),
+  )
+  ipcMain.handle(CHANNELS.saveDeckVersion, (_event, id: unknown, name: unknown) =>
+    saveVersion(databases.user, deckId.parse(id), deckName.parse(name)),
+  )
+  ipcMain.handle(CHANNELS.restoreDeckVersion, (_event, id: unknown, version: unknown) =>
+    decks.restore(deckId.parse(id), versionId.parse(version)),
+  )
+  ipcMain.handle(CHANNELS.deleteDeckVersion, (_event, version: unknown) =>
+    deleteVersion(databases.user, versionId.parse(version)),
   )
   ipcMain.handle(CHANNELS.getPictureStatus, (): PictureStatus => ({
     folder: images.getFolder(),

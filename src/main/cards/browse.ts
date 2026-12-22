@@ -3,8 +3,10 @@ import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
 import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
 import type { CardDetails, CardListItem, CardQuery, Catalog } from '../../shared/browse'
+import type { DeckCardInfo } from '../../shared/decks'
 import type { Format, Legality } from '../../shared/legality'
 import {
+  getDeckFacts,
   getEvolutionLinks,
   getSetSummaries,
   listCardsById,
@@ -79,24 +81,36 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
   /** Newest first. Ids that are not stored are left out. */
   const list = (ids: string[]) => addLegality(listCardsById(db, ids))
 
+  /** The stored cards with the same name, and the ids of those that are the same card. */
+  function getNamesakes({ id, name }: Pick<CardListItem, 'id' | 'name'>) {
+    const sameName = prepare().byName.get(deckNameKey(name)) ?? []
+    const key = sameCardKey(sameName.find((other) => other.id === id)!)
+    const printings = sameName.filter((other) => sameCardKey(other) === key)
+    return { sameName, printings: new Set(printings.map((other) => other.id)) }
+  }
+
+  /** Like `list`, with what a deck needs to know. */
+  function listForDeck(ids: string[]): DeckCardInfo[] {
+    const facts = getDeckFacts(db, ids)
+    return list(ids).map((card) => ({
+      ...card,
+      ...facts.get(card.id)!,
+      hasOtherPrintings: getNamesakes(card).printings.size > 1,
+    }))
+  }
+
   /** Null when the card is not stored, for example after an update removed it. */
   function getDetails(id: string): CardDetails | null {
     const stored = getCard(db, id)
     if (!stored) return null
     const { card, set } = stored
-    const { legality, byName } = prepare()
-
-    const sameName = byName.get(deckNameKey(card.name)) ?? []
-    const key = sameCardKey(sameName.find((other) => other.id === id)!)
-    const printings = new Set(
-      sameName.filter((other) => sameCardKey(other) === key).map((other) => other.id),
-    )
+    const { sameName, printings } = getNamesakes(card)
     const others = list(sameName.map((other) => other.id)).filter((other) => other.id !== id)
 
     return {
       card,
       set,
-      legality: legality.get(id)!,
+      legality: prepare().legality.get(id)!,
       printings: others.filter((other) => printings.has(other.id)),
       sameName: others.filter((other) => !printings.has(other.id)),
       evolution: getEvolution(card),
@@ -130,5 +144,5 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     }
   }
 
-  return { search, list, getDetails, getCatalog }
+  return { search, list, listForDeck, getDetails, getCatalog }
 }

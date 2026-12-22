@@ -1,6 +1,6 @@
 import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
-import type { Deck, DeckSummary } from './decks'
+import type { Deck, DeckSummary, DeckVersion } from './decks'
 
 /** The complete list of actions the interface can ask the main process to do. */
 export interface AppApi {
@@ -31,6 +31,17 @@ export interface AppApi {
   deleteDeck(id: number): Promise<void>
   /** Adds copies of a printing, or removes them when `change` is negative. */
   changeDeckCard(id: number, cardId: string, change: number): Promise<Deck>
+  /** Replaces all copies of a printing with another printing. */
+  swapDeckCard(id: number, cardId: string, newCardId: string): Promise<Deck>
+  /** Takes back the last change of the cards since the app started. */
+  undoDeck(id: number): Promise<Deck>
+  /** Newest first. */
+  listDeckVersions(id: number): Promise<DeckVersion[]>
+  /** Keeps a snapshot of the cards that are in the deck now. */
+  saveDeckVersion(id: number, name: string): Promise<void>
+  /** Puts the cards of a version back in the deck. This can be undone. */
+  restoreDeckVersion(id: number, versionId: number): Promise<Deck>
+  deleteDeckVersion(versionId: number): Promise<void>
   getPictureStatus(): Promise<PictureStatus>
   /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
   chooseImageFolder(): Promise<ImageFolderResult>
@@ -143,6 +154,12 @@ export const CHANNELS = {
   renameDeck: 'decks:rename',
   deleteDeck: 'decks:delete',
   changeDeckCard: 'decks:change-card',
+  swapDeckCard: 'decks:swap-card',
+  undoDeck: 'decks:undo',
+  listDeckVersions: 'decks:list-versions',
+  saveDeckVersion: 'decks:save-version',
+  restoreDeckVersion: 'decks:restore-version',
+  deleteDeckVersion: 'decks:delete-version',
   getPictureStatus: 'images:get-status',
   chooseImageFolder: 'images:choose-folder',
   downloadPictures: 'images:download-all',

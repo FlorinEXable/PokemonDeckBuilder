@@ -96,6 +96,23 @@ export function listCardsById(db: DatabaseSync, ids: string[]): StoredListItem[]
     .all(JSON.stringify(ids)) as unknown as StoredListItem[]
 }
 
+/** What the deck rules need besides the list item, by card id. */
+export function getDeckFacts(
+  db: DatabaseSync,
+  ids: string[],
+): Map<string, { stage: string | null; tags: string[] }> {
+  const rows = db
+    .prepare(
+      `SELECT id, stage,
+              (SELECT json_group_array(tag) FROM card_tags WHERE card_id = cards.id) AS tags
+       FROM cards WHERE id IN (SELECT value FROM json_each(?))`,
+    )
+    .all(JSON.stringify(ids)) as unknown as { id: string; stage: string | null; tags: string }[]
+  return new Map(
+    rows.map(({ id, stage, tags }) => [id, { stage, tags: JSON.parse(tags) as string[] }]),
+  )
+}
+
 /** Newest first, but cards without a picture in the main source come last. */
 export function listExamples(db: DatabaseSync, names: string[]): StoredListItem[] {
   return db

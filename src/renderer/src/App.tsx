@@ -123,6 +123,7 @@ export function App() {
                   key={deck.deck.id}
                   deck={deck.deck}
                   error={deck.error}
+                  active={screen === 'browse'}
                   onOpen={card === undefined ? openFirst : openNext}
                   onClose={() => deck.open(undefined)}
                 />

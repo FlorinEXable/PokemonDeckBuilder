@@ -6,6 +6,10 @@ export interface DeckEditor {
   /** Copies in the deck by card id. */
   counts: ReadonlyMap<string, number>
   change: (cardId: string, change: number) => void
+  /** Replaces all copies of a printing with another one. */
+  swap: (cardId: string, newCardId: string) => void
+  restore: (versionId: number) => void
+  undo: () => void
 }
 
 /** Null when no deck is open. */
@@ -47,25 +51,32 @@ export function useDeck(dataVersion: string) {
   }, [])
   const reload = useCallback(() => setRequest((last) => last + 1), [])
 
-  const change = useCallback(
-    (cardId: string, change: number) => {
+  const actions = useMemo(() => {
+    const run = (action: (id: number) => Promise<Deck>) => {
       if (openId === undefined) return
-      window.api.changeDeckCard(openId, cardId, change).then(
+      action(openId).then(
         (deck) => {
           setLoaded(deck)
           setError(undefined)
         },
         (reason: unknown) => setError(String(reason)),
       )
-    },
-    [openId],
-  )
+    }
+    return {
+      change: (cardId: string, change: number) =>
+        run((id) => window.api.changeDeckCard(id, cardId, change)),
+      swap: (cardId: string, newCardId: string) =>
+        run((id) => window.api.swapDeckCard(id, cardId, newCardId)),
+      restore: (versionId: number) => run((id) => window.api.restoreDeckVersion(id, versionId)),
+      undo: () => run((id) => window.api.undoDeck(id)),
+    }
+  }, [openId])
 
   // The last loaded deck can be another one, while the next is loading or after closing.
   const deck = loaded?.id === openId ? loaded : null
   const editor = useMemo<DeckEditor | null>(
-    () => deck && { counts: new Map(deck.cards.map((card) => [card.id, card.count])), change },
-    [deck, change],
+    () => deck && { counts: new Map(deck.cards.map((card) => [card.id, card.count])), ...actions },
+    [deck, actions],
   )
   return { deck, editor, error, open, reload }
 }
