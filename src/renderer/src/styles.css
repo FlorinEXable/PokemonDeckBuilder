@@ -1035,6 +1035,17 @@ section.deck-panel {
   width: 5rem;
 }
 
+.work-it-out {
+  padding: 0 0.75rem 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.work-it-out .notice {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
 .damage-check {
   display: flex;
   gap: 0.4rem;

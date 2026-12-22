@@ -132,6 +132,31 @@ export const printedDamage = (attack: Attack) =>
 export const formatDamage = ({ damage, damageSymbol }: Attack) =>
   `${damage ?? ''}${damageSymbol ?? ''}`
 
+/**
+ * How the damage of an attack that counts something is worked out: from `start`, an amount is added or
+ * taken away for each thing counted. With "×", the card prints that amount, so nothing comes before it.
+ */
+export function countingStart({ damage, damageSymbol }: Attack) {
+  return {
+    start: damageSymbol === '×' ? 0 : (damage ?? 0),
+    less: damageSymbol === '-',
+    each: damageSymbol === '×' ? damage : null,
+  }
+}
+
+/** Null while an amount is missing or cannot be read. */
+export function workOutDamage(attack: Attack, each: string, count: string): number | null {
+  const amount = each.trim() ? parseAmount(each) : null
+  const times = count.trim() ? parseAmount(count, { step: 1 }) : null
+  if (amount === null || times === null) return null
+  const { start, less } = countingStart(attack)
+  return Math.max(0, start + (less ? -1 : 1) * amount * times)
+}
+
+/** Whether the text counts Energy, and not Energy cards. One card can provide more than one Energy. */
+export const countsEnergy = (attack: Attack) =>
+  /for each (?:\{\w\} )?Energy (?:and each \{\w\} Energy )?attached/i.test(attack.effect ?? '')
+
 /** Whether the text says that Weakness, Resistance or effects do not count for this attack. */
 export const mentionsIgnoring = (attack: Attack) =>
   /damage isn['’]t affected by/i.test(attack.effect ?? '')

@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   calculateDamage,
+  countingStart,
+  countsEnergy,
   DAMAGE_PER_COUNTER,
   formatDamage,
   hitsToKnockOut,
@@ -8,6 +10,7 @@ import {
   mentionsIgnoring,
   parseAmount,
   printedDamage,
+  workOutDamage,
   type DamageStep,
 } from '../../core/damage'
 import { groupDeck } from '../../core/deck'
@@ -24,6 +27,9 @@ const NEW_ATTACK = {
   index: 0,
   /** Null for the printed damage. */
   baseDamage: null as string | null,
+  /** The helper that works out the base damage. `each` is null for the printed amount. */
+  each: null as string | null,
+  count: '',
   placesCounters: false,
   counters: '',
   ignoresWeakness: false,
@@ -104,7 +110,8 @@ export function DamageScreen({ deck, dataVersion }: Props) {
                   <AmountField
                     label="Base damage"
                     value={baseText}
-                    onChange={(baseDamage) => changeMove({ baseDamage })}
+                    // The helper would otherwise show a sum that is no longer used.
+                    onChange={(baseDamage) => changeMove({ baseDamage, count: '' })}
                   />
                   {printed === null && (
                     <p className="hint" data-testid="enter-damage">
@@ -113,6 +120,21 @@ export function DamageScreen({ deck, dataVersion }: Props) {
                         : 'The card prints no damage for this attack.'}{' '}
                       Enter the total damage it does, before the changes below.
                     </p>
+                  )}
+                  {printed === null && (
+                    <WorkItOut
+                      attack={attack}
+                      each={move.each}
+                      count={move.count}
+                      onChange={(each, count) => {
+                        const worked = workOutDamage(attack, each, count)
+                        changeMove({
+                          each,
+                          count,
+                          baseDamage: worked === null ? null : String(worked),
+                        })
+                      }}
+                    />
                   )}
                   <AmountField
                     label="Effects on the attacker, + or −"
@@ -496,6 +518,48 @@ function AttackChoice({ attacks, chosen, onChoose }: AttackChoiceProps) {
           <span>{formatDamage(attack)}</span>
         </label>
       ))}
+    </fieldset>
+  )
+}
+
+interface WorkItOutProps {
+  attack: Attack
+  /** Null for the printed amount, if there is one. */
+  each: string | null
+  count: string
+  onChange: (each: string, count: string) => void
+}
+
+/** Does the arithmetic for an attack that counts something. The user reads the text and counts. */
+function WorkItOut({ attack, each, count, onChange }: WorkItOutProps) {
+  const { start, less, each: printed } = countingStart(attack)
+  const amount = each ?? (printed === null ? '' : String(printed))
+  const worked = workOutDamage(attack, amount, count)
+  return (
+    <fieldset className="work-it-out">
+      <legend>Work it out (optional)</legend>
+      <AmountField
+        label={less ? 'Less damage for each' : 'Damage for each'}
+        value={amount}
+        onChange={(next) => onChange(next, count)}
+      />
+      <AmountField
+        label="How many"
+        value={count}
+        step={1}
+        onChange={(next) => onChange(amount, next)}
+      />
+      <p className="hint" data-testid="worked-out">
+        {start > 0 && `${start} ${less ? '−' : '+'} `}
+        {amount.trim() || '?'} × {count.trim() || '?'}
+        {worked !== null && ` = ${worked}`}
+      </p>
+      {countsEnergy(attack) && (
+        <p className="notice" data-testid="energy-reminder">
+          Count the Energy that is provided, not the cards. With Meganium’s Wild Growth, each Basic
+          Grass Energy card on your Pokémon counts as 2.
+        </p>
+      )}
     </fieldset>
   )
 }

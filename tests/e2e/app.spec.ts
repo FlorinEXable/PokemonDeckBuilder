@@ -945,6 +945,21 @@ test('calculates damage, and asks for what depends on card text', async () => {
   await attacker.getByLabel('Ignores Weakness').check()
   await expect(damage).toHaveText('40')
 
+  // The helper starts with the printed amount, and fills in the base damage.
+  await attacker.getByLabel('How many').fill('3')
+  await expect(page.getByTestId('worked-out')).toHaveText('30 × 3 = 90')
+  await expect(attacker.getByLabel('Base damage')).toHaveValue('90')
+  // 90 + 30 − 30 − 20.
+  await expect(damage).toHaveText('70')
+  await attacker.getByLabel('How many').fill('')
+  await expect(attacker.getByLabel('Base damage')).toHaveValue('')
+  await expect(damage).toBeHidden()
+  await attacker.getByLabel('How many').fill('2')
+  // A typed total replaces the sum.
+  await attacker.getByLabel('Base damage').fill('30')
+  await expect(attacker.getByLabel('How many')).toHaveValue('')
+  await expect(page.getByTestId('energy-reminder')).toBeHidden()
+
   // Damage counters skip every step.
   await attacker.getByRole('radio', { name: /Curse/ }).check()
   await expect(page.getByTestId('enter-damage')).toContainText('prints no damage')

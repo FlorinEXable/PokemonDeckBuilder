@@ -471,6 +471,12 @@ Decided in session A:
 - One attack at a time, with the damage after every step of the damage order.
 - The base damage is filled in only when the card prints a plain number, and can be changed. For `30×`,
   `50+`, `100-` or no number, the user enters the total, and there is no result until then.
+- For those attacks, an optional helper does the arithmetic: the user enters the damage for each thing
+  counted and how many there are. Only the amount of a `30×` attack is filled in, because the card prints it.
+  Effects of other cards are not coded, because one that is missed would give a wrong number unnoticed.
+- When the text counts attached Energy, the helper reminds the user to count the Energy provided, not the
+  cards. Wild Growth of Meganium (MEG 010) counts double there, by a TPCi ruling of 2025-10-23 quoted by the
+  [Compendium](https://compendium.pokegym.net/category/3-attacks/myriad-leaf-shower/) (search summary only).
 - Effects are two sums, one on the attacker before Weakness and one on the target after Resistance.
   Amounts must be multiples of 10. Anything else is refused, not rounded.
 - The user ticks what an attack ignores: Weakness, Resistance or effects on the target. The app never

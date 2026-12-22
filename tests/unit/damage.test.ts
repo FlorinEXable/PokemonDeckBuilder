@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculateDamage,
+  countingStart,
+  countsEnergy,
   formatChange,
   formatDamage,
   hitsToKnockOut,
   mentionsIgnoring,
   parseAmount,
   printedDamage,
+  workOutDamage,
   type DamageInput,
 } from '../../src/core/damage'
 import type { Attack } from '../../src/shared/cards'
@@ -153,6 +156,39 @@ describe('printed damage', () => {
 
   it('is shown as on the card', () => {
     expect([attack(30, '×'), attack(90), attack(null)].map(formatDamage)).toEqual(['30×', '90', ''])
+  })
+
+  it('is worked out from an amount for each thing counted', () => {
+    // Myriad Leaf Shower, with 3 Basic Grass Energy that Wild Growth doubles and 2 on the target.
+    expect(workOutDamage(attack(30, '+'), '30', '8')).toBe(270)
+    expect(countingStart(attack(30, '×'))).toEqual({ start: 0, less: false, each: 30 })
+    expect(workOutDamage(attack(30, '×'), '30', '4')).toBe(120)
+    expect(workOutDamage(attack(null), '60', '2')).toBe(120)
+    expect(workOutDamage(attack(240, '-'), '60', '3')).toBe(60)
+    expect(workOutDamage(attack(240, '-'), '60', '5')).toBe(0)
+    expect(workOutDamage(attack(50, '+'), '30', '0')).toBe(50)
+  })
+
+  it('is not worked out while something is missing or wrong', () => {
+    for (const [each, count] of [
+      ['', '3'],
+      ['30', ''],
+      ['25', '3'],
+      ['30', '-1'],
+      ['30', '1.5'],
+    ] as const) {
+      expect(workOutDamage(attack(30, '+'), each, count)).toBeNull()
+    }
+  })
+
+  it('tells attacks that count Energy from those that count cards', () => {
+    const counts = (effect: string) => countsEnergy({ ...attack(30, '+'), effect })
+    expect(counts('30 more damage for each Energy attached to both Active Pokémon.')).toBe(true)
+    expect(counts('20 damage for each {W} Energy attached to this Pokémon.')).toBe(true)
+    expect(counts('for each {R} Energy and each {L} Energy attached to it.')).toBe(true)
+    expect(counts('70 damage for each Special Energy card attached to it.')).toBe(false)
+    expect(counts('for each Energy card in your discard pile.')).toBe(false)
+    expect(counts('for each of your Benched Pokémon that has any {R} Energy attached.')).toBe(false)
   })
 
   it('comes with a reminder when the text says that something is ignored', () => {
