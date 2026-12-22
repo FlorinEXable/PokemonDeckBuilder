@@ -1,5 +1,6 @@
 import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
+import type { Deck, DeckSummary } from './decks'
 
 /** The complete list of actions the interface can ask the main process to do. */
 export interface AppApi {
@@ -18,6 +19,18 @@ export interface AppApi {
   /** Null when the card is not stored. */
   getCard(id: string): Promise<CardDetails | null>
   getCatalog(): Promise<Catalog>
+  /** Last changed first. */
+  listDecks(): Promise<DeckSummary[]>
+  /** Null when the deck does not exist. */
+  getDeck(id: number): Promise<Deck | null>
+  /** Returns the id of the new deck. */
+  createDeck(name: string): Promise<number>
+  /** Returns the id of the copy. */
+  copyDeck(id: number): Promise<number>
+  renameDeck(id: number, name: string): Promise<void>
+  deleteDeck(id: number): Promise<void>
+  /** Adds copies of a printing, or removes them when `change` is negative. */
+  changeDeckCard(id: number, cardId: string, change: number): Promise<Deck>
   getPictureStatus(): Promise<PictureStatus>
   /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
   chooseImageFolder(): Promise<ImageFolderResult>
@@ -123,6 +136,13 @@ export const CHANNELS = {
   getFilterOptions: 'cards:get-filter-options',
   getCard: 'cards:get',
   getCatalog: 'cards:get-catalog',
+  listDecks: 'decks:list',
+  getDeck: 'decks:get',
+  createDeck: 'decks:create',
+  copyDeck: 'decks:copy',
+  renameDeck: 'decks:rename',
+  deleteDeck: 'decks:delete',
+  changeDeckCard: 'decks:change-card',
   getPictureStatus: 'images:get-status',
   chooseImageFolder: 'images:choose-folder',
   downloadPictures: 'images:download-all',

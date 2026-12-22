@@ -35,6 +35,17 @@ export interface CardQuery extends CardFilters {
   sort: CardSort
 }
 
+/** In the order they are listed. Stored cards can have others. */
+export const CARD_KINDS: readonly string[] = [
+  'Pokemon',
+  'Item',
+  'Supporter',
+  'Stadium',
+  'Tool',
+  'Basic Energy',
+  'Special Energy',
+]
+
 /** Stands for a missing regulation mark or rarity. */
 export const NO_VALUE = ''
 
@@ -65,7 +76,7 @@ export const EMPTY_QUERY: CardQuery = {
 export interface FilterOptions {
   /** Newest first. */
   sets: { id: string; name: string }[]
-  /** Pokemon, Item, Supporter, Stadium, Tool, Basic Energy and Special Energy. */
+  /** See CARD_KINDS. */
   kinds: string[]
   types: string[]
   stages: string[]
@@ -81,6 +92,8 @@ export interface FilterOptions {
 export interface CardListItem {
   id: string
   name: string
+  /** See CARD_KINDS. */
+  kind: string
   setName: string
   /** Code used by Pokémon TCG Live. */
   setCode: string | null

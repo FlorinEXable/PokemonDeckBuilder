@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import type { CardDetails, CardListItem, EvolutionStep } from '../../shared/browse'
 import type { Card, TypeModifier } from '../../shared/cards'
+import { AddToDeck } from './AddToDeck'
 import { CardPicture } from './CardPicture'
 import { CardText, EnergyIcon } from './CardText'
 import { CardTile } from './CardTile'
@@ -77,6 +78,7 @@ function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: strin
               <EnergyIcon key={type} type={type} />
             ))}
           </div>
+          <AddToDeck card={{ ...card, setName: set.name }} label="Add to deck" />
           <p>{describeKind(card)}</p>
           {card.tags.length > 0 && (
             <ul className="row tags" aria-label="Tags">

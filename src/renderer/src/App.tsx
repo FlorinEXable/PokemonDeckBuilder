@@ -5,9 +5,12 @@ import { CardBrowser } from './CardBrowser'
 import { CardPage } from './CardPage'
 import { CardUpdate } from './CardUpdate'
 import { Catalog } from './Catalog'
+import { DeckContext, useDeck } from './deckContext'
+import { DeckList } from './DeckList'
+import { DeckPanel } from './DeckPanel'
 import { PictureFolder } from './PictureFolder'
 
-type Screen = 'browse' | 'pokemon' | 'sets' | 'data'
+type Screen = 'browse' | 'pokemon' | 'sets' | 'decks' | 'data'
 
 export function App() {
   const [status, setStatus] = useState<AppStatus>()
@@ -18,6 +21,8 @@ export function App() {
   const [openCards, setOpenCards] = useState<string[]>([])
   /** What opened the first card, to return the keyboard focus there. */
   const opener = useRef<Element>(null)
+  const dataVersion = cardStatus?.lastUpdate?.finishedAt ?? ''
+  const deck = useDeck(dataVersion)
 
   useEffect(() => {
     window.api.getStatus().then(setStatus, console.error)
@@ -33,7 +38,8 @@ export function App() {
     opener.current = document.activeElement
     setOpenCards([id])
   }, [])
-  const openNext = (id: string) => setOpenCards((last) => [...last, id])
+  const openNext = (id: string) =>
+    setOpenCards((last) => (last.at(-1) === id ? last : [...last, id]))
   const goBack = () => setOpenCards((last) => last.slice(0, -1))
 
   const card = openCards.at(-1)
@@ -49,9 +55,13 @@ export function App() {
     setChosen('browse')
   }
 
+  function openDeck(id: number) {
+    deck.open(id)
+    setChosen('browse')
+  }
+
   const screen = chosen ?? 'data'
   const hasCards = !!cardStatus?.cards
-  const dataVersion = cardStatus?.lastUpdate?.finishedAt ?? ''
   const tab = (name: Screen, label: string, disabled = false) => (
     <button
       type="button"
@@ -75,36 +85,58 @@ export function App() {
           {tab('browse', 'Browse cards', !hasCards)}
           {tab('pokemon', 'Pokémon', !hasCards)}
           {tab('sets', 'Sets', !hasCards)}
+          {tab('decks', 'Decks', !hasCards)}
           {tab('data', 'Card data')}
         </nav>
       </header>
       {hasCards && (
         <>
-          <main className="browse-screen" hidden={screen !== 'browse' || card !== undefined}>
-            <CardBrowser
-              dataVersion={dataVersion}
-              query={query}
-              onQuery={setQuery}
-              onOpen={openFirst}
-            />
-          </main>
-          {card !== undefined && (
-            <main className="card-screen" hidden={screen !== 'browse'}>
-              <CardPage
-                key={`${openCards.length} ${card}`}
-                id={card}
-                dataVersion={dataVersion}
-                active={screen === 'browse'}
-                onOpen={openNext}
-                onBack={goBack}
-              />
-            </main>
-          )}
+          <DeckContext value={deck.editor}>
+            <div className="workspace" hidden={screen !== 'browse'}>
+              <main className="browse-screen" hidden={card !== undefined}>
+                <CardBrowser
+                  dataVersion={dataVersion}
+                  query={query}
+                  onQuery={setQuery}
+                  onOpen={openFirst}
+                />
+              </main>
+              {card !== undefined && (
+                <main className="card-screen">
+                  <CardPage
+                    key={`${openCards.length} ${card}`}
+                    id={card}
+                    dataVersion={dataVersion}
+                    active={screen === 'browse'}
+                    onOpen={openNext}
+                    onBack={goBack}
+                  />
+                </main>
+              )}
+              {!deck.deck && deck.error && (
+                <p className="deck-panel" role="alert">
+                  The deck could not be opened. {deck.error}
+                </p>
+              )}
+              {deck.deck && (
+                <DeckPanel
+                  key={deck.deck.id}
+                  deck={deck.deck}
+                  error={deck.error}
+                  onOpen={card === undefined ? openFirst : openNext}
+                  onClose={() => deck.open(undefined)}
+                />
+              )}
+            </div>
+          </DeckContext>
           {(['pokemon', 'sets'] as const).map((show) => (
             <main key={show} className="catalog-screen" hidden={screen !== show}>
               <Catalog show={show} dataVersion={dataVersion} onChoose={browse} />
             </main>
           ))}
+          <main className="catalog-screen" hidden={screen !== 'decks'}>
+            <DeckList openDeck={deck.deck} onOpen={openDeck} onChange={deck.reload} />
+          </main>
         </>
       )}
       <main className="data-screen" hidden={screen !== 'data'}>

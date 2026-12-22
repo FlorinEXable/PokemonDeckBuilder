@@ -131,6 +131,7 @@ describe('searching cards', () => {
       {
         id: 'mid-2',
         name: 'Flabébé',
+        kind: 'Pokemon',
         setName: 'Set mid',
         setCode: 'MID',
         number: '2',
