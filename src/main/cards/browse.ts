@@ -76,6 +76,9 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     return found
   }
 
+  /** Newest first. Ids that are not stored are left out. */
+  const list = (ids: string[]) => addLegality(listCardsById(db, ids))
+
   /** Null when the card is not stored, for example after an update removed it. */
   function getDetails(id: string): CardDetails | null {
     const stored = getCard(db, id)
@@ -88,12 +91,7 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     const printings = new Set(
       sameName.filter((other) => sameCardKey(other) === key).map((other) => other.id),
     )
-    const others = addLegality(
-      listCardsById(
-        db,
-        sameName.map((other) => other.id),
-      ),
-    ).filter((other) => other.id !== id)
+    const others = list(sameName.map((other) => other.id)).filter((other) => other.id !== id)
 
     return {
       card,
@@ -132,5 +130,5 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     }
   }
 
-  return { search, getDetails, getCatalog }
+  return { search, list, getDetails, getCatalog }
 }

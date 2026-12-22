@@ -10,7 +10,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
-| 3. Deck builder | Build, save and validate decks; manage rotation | Not started |
+| 3. Deck builder | Build, save and validate decks; manage rotation | Session A done, 2026-12-22. B and C not started |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
@@ -126,9 +126,10 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 
 **`user.db`**
 
-- `decks`: name, format, notes, cover card, created and changed dates
-- `deck_cards`: deck, card id, count, plus a copy of name, set code and number, so a deck stays
-  readable even if a card id changes
+- `decks`: name, format, created and changed dates. Notes and a cover card are added when a screen
+  uses them
+- `deck_cards`: deck, card id, count, plus a copy of name, set name, set code and number, so a deck
+  stays readable even if a card id changes
 - `deck_versions`: saved snapshots of a deck
 - `matchups`, `collection`, `settings`, `format_overrides`
 
@@ -279,6 +280,19 @@ Decided in session B:
 passing and failing tests, unfinished decks can be saved, and changing the legal marks updates
 every deck without a code change.
 
+Decided in session A:
+
+- The open deck is a panel beside the card browser and the card page, so searching and building happen
+  on one screen. Every card shown there gets a + button and can be dragged to the panel.
+- Every change is saved at once; there is no Save button.
+- Any card can be added, up to 60 copies of a printing. The panel marks cards that are not legal, but
+  the other construction rules wait for session B.
+- The interface sends "one more" or "one less", not a new count, so quick clicks are never lost.
+- A deck is grouped by kind of card, then sorted by name, so changing a count never moves a card.
+- A card that left the card data stays in the deck under "Not in the card data", and can only be
+  removed.
+- Deleting a deck asks first and cannot be undone. Two decks may have the same name.
+
 ### Phase 4: Import and export (1 session)
 
 - Paste or copy Pokémon TCG Live text, with a preview before saving.
@@ -349,7 +363,7 @@ friends, review the data sources' terms and Pokémon's rules for fan projects.
 | TCGdex changes or closes | Only one module talks to it; existing data keeps working offline |
 | New cards arrive late or with errors | Corrections file and update checks |
 | New card types or marks appear | Unknown values are reported, not guessed |
-| Rule changes | Recheck GAME_RULES.md against the current official rulebook before phase 3 |
+| Rule changes | GAME_RULES.md was checked against the February 2026 rulebook on 2026-12-22. Check again when a new edition appears |
 
 ## 9. Working across sessions
 

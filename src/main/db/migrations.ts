@@ -110,4 +110,23 @@ export const userMigrations: Migrations = [
      key   TEXT PRIMARY KEY,
      value TEXT NOT NULL
    ) STRICT;`,
+  // Card ids point to the other database. The copied columns keep a deck readable without it.
+  `CREATE TABLE decks (
+     id         INTEGER PRIMARY KEY,
+     name       TEXT NOT NULL,
+     format     TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL
+   ) STRICT;
+
+   CREATE TABLE deck_cards (
+     deck_id  INTEGER NOT NULL REFERENCES decks (id) ON DELETE CASCADE,
+     card_id  TEXT NOT NULL,
+     count    INTEGER NOT NULL CHECK (count > 0),
+     name     TEXT NOT NULL,
+     set_name TEXT NOT NULL,
+     set_code TEXT,
+     number   TEXT NOT NULL,
+     PRIMARY KEY (deck_id, card_id)
+   ) STRICT, WITHOUT ROWID;`,
 ]

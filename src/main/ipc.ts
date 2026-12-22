@@ -8,6 +8,7 @@ import {
   type PictureStatus,
 } from '../shared/api'
 import { SORTS, type CardQuery } from '../shared/browse'
+import { MAX_COPIES, MAX_DECK_NAME } from '../shared/decks'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
 import { createPictureDownloader } from './cards/pictureDownload'
@@ -15,7 +16,9 @@ import { createCardUpdater } from './cards/update'
 import { getFilterOptions } from './db/browseQueries'
 import { getCardCounts, getCardIds } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
+import { createDeck, deleteDeck, listDecks, renameDeck } from './db/decks'
 import { getSetting, setSetting } from './db/settings'
+import { createDeckStore } from './decks'
 import { getFormat } from './formats'
 import { chooseImageFolder } from './imageFolder'
 
@@ -42,6 +45,9 @@ const cardQuery: z.ZodType<CardQuery> = z.strictObject({
   pokemon: z.string().max(100).nullable(),
 })
 const cardId = z.string().max(100)
+const deckId = z.number().int().positive()
+const deckName = z.string().trim().min(1).max(MAX_DECK_NAME)
+const copies = z.number().int().min(-MAX_COPIES).max(MAX_COPIES)
 
 /** Returns a function that stops the running downloads. */
 export function registerIpc(databases: Databases, images: ImageStore): () => void {
@@ -77,6 +83,22 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   ipcMain.handle(CHANNELS.getCard, (_event, id: unknown) => browser.getDetails(cardId.parse(id)))
   ipcMain.handle(CHANNELS.getCatalog, () => browser.getCatalog())
   ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))
+  const decks = createDeckStore(databases.user, browser.list)
+  ipcMain.handle(CHANNELS.listDecks, () => listDecks(databases.user))
+  ipcMain.handle(CHANNELS.getDeck, (_event, id: unknown) => decks.get(deckId.parse(id)))
+  ipcMain.handle(CHANNELS.createDeck, (_event, name: unknown) =>
+    createDeck(databases.user, deckName.parse(name)),
+  )
+  ipcMain.handle(CHANNELS.copyDeck, (_event, id: unknown) => decks.copy(deckId.parse(id)))
+  ipcMain.handle(CHANNELS.renameDeck, (_event, id: unknown, name: unknown) =>
+    renameDeck(databases.user, deckId.parse(id), deckName.parse(name)),
+  )
+  ipcMain.handle(CHANNELS.deleteDeck, (_event, id: unknown) =>
+    deleteDeck(databases.user, deckId.parse(id)),
+  )
+  ipcMain.handle(CHANNELS.changeDeckCard, (_event, id: unknown, card: unknown, change: unknown) =>
+    decks.changeCard(deckId.parse(id), cardId.parse(card), copies.parse(change)),
+  )
   ipcMain.handle(CHANNELS.getPictureStatus, (): PictureStatus => ({
     folder: images.getFolder(),
     downloading: pictures.isRunning(),

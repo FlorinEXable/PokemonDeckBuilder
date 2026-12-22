@@ -28,6 +28,8 @@ export function CardPicture({ card, attempt = 0 }: Props) {
       src={cardImageUrl(card.id)}
       alt={`${card.name}, ${card.setName} ${card.number}`}
       decoding="async"
+      // Dragging takes the card around it, not the picture file.
+      draggable={false}
       onError={() => setFailedAttempt(attempt)}
     />
   )

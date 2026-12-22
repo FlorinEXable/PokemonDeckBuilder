@@ -7,7 +7,8 @@ It covers what the app must enforce or display; it is not a full rulebook.
 
 | Part | Source |
 |---|---|
-| Gameplay and deck construction | Official rulebook, Surging Sparks edition (Nov 2024), the newest one that could be read. Only the tiebreaker game is newer. **Recheck against the current rulebook**, linked from pokemon.com. |
+| Gameplay and deck construction | Official rulebook, Ascended Heroes edition, updated February 2026. Read in full on 2026-12-22 |
+| 60 cards, and 4 copies by English name except Basic Energy | Also in the official TCG Tournament Handbook, September 1, 2026, section 4 |
 | ex, Mega Evolution ex, ACE SPEC wording | Rule text printed on current cards, from card data |
 | Banned cards | Official pokemon.com list |
 | Reprint rule, legal dates, tournament play | Official TCG Tournament Handbook, September 1, 2026, sections 3, 4.1 and 7 |
@@ -15,10 +16,12 @@ It covers what the app must enforce or display; it is not a full rulebook.
 
 ## 1. Deck construction
 
-These are the validator's rules.
+These are the validator's rules. The rulebook states rules 1 to 6 ("Deck Building" and appendices 3, 8
+and 17).
 
 1. Exactly 60 cards.
-2. At least one Basic Pokémon.
+2. At least one Basic Pokémon. Fossil Items do not count: they are Basic Pokémon only in play. Neither
+   do V-UNION or Restored Pokémon, which are stages of their own.
 3. At most 4 cards with the same **English name**, across all printings. Basic Energy is unlimited.
 4. At most 1 ACE SPEC card in the whole deck, whatever its name.
 5. At most 1 Radiant Pokémon in the whole deck (Expanded only today).
@@ -31,6 +34,9 @@ These are the validator's rules.
 - `ex` is part of the name: 4 Miraidon and 4 Miraidon ex are allowed together.
 - `ex` and the older `-EX` are different names.
 - Owner and form are part of the name: Meowth, Alolan Meowth and Rocket's Meowth are three names.
+- Regional names and "Radiant" are part of the name too: 4 Greninja and 1 Radiant Greninja are allowed.
+- Symbols at the end of a name are part of it, such as those of older ★ and Prism Star cards. *The app
+  ignores symbols when it compares names, so change that before adding older series.*
 - Old level markers (LV. 43, LV.X) and the δ Delta Species symbol are not part of the name.
 - V-UNION: 4 cards total per V-UNION name. It has further rules of its own (Expanded only).
 
@@ -135,7 +141,7 @@ this way may go on the Bench, but the Active Pokémon stays.
 | Bench Basic Pokémon | Any number, Bench holds 5 |
 | Evolve | Any number; not on a player's first turn, nor a Pokémon that came into play or evolved this turn |
 | Attach Energy from hand | 1 |
-| Items and Tools | Any number |
+| Items and Tools | Any number, but each Pokémon holds 1 Tool |
 | Supporter | 1 |
 | Stadium | 1; not if one with the same name is in play |
 | Retreat | 1, discarding Energy equal to the Retreat Cost |
@@ -199,7 +205,8 @@ anything.
 - [TCG Tournament Handbook, September 1, 2026](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tcg-tournament-handbook-en.pdf)
 - [Tournament Rules Handbook, September 1, 2026](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/play-pokemon/rules/play-pokemon-tournament-rules-handbook-en.pdf) (match times)
 - [February 2026 rulebook changes, Professor Program](https://professorprogram.pokemon.com/news/11473085)
-- [Official rulebook, Surging Sparks edition (mirror)](https://media.pocketmonsters.net/pdf/TCG/ssp_rulebook_en.pdf)
+- [Official rulebook, Ascended Heroes edition, February 2026](https://www.pokemon.com/static-assets/content-assets/cms2/pdf/trading-card-game/rulebook/asc_rulebook_en.pdf). Too large for automatic
+  download, so save it from a browser
 - [Official rules page](https://www.pokemon.com/us/pokemon-tcg/rules)
 - [Official banned list](https://www.pokemon.com/us/play-pokemon/about/pokemon-tcg-banned-card-list)
 - [Rotation and regulation marks guide, DinosTCG](https://dinostcg.com/guides/pokemon-tcg-rotation-and-regulation-marks)

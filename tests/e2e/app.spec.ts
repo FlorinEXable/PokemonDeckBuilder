@@ -257,6 +257,79 @@ test('opens cards, Pokémon and sets', async () => {
   await expect(page.getByTestId('me01-001')).toBeVisible()
 })
 
+test('builds, copies, renames and deletes decks', async () => {
+  let page = await launch()
+  await expect(page.getByRole('button', { name: 'Decks', exact: true })).toBeDisabled()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+
+  const panel = page.getByRole('region', { name: 'Deck', exact: true })
+  const tile = page.getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true }).first()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await expect(tile).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Add / })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Create deck' })).toBeDisabled()
+  await page.getByLabel('New deck name').fill('  Zappy  ')
+  await page.keyboard.press('Enter')
+  await expect(panel.getByRole('heading', { name: 'Zappy' })).toBeVisible()
+  await expect(page.getByTestId('deck-count')).toHaveText('0 of 60 cards')
+
+  // By click, quickly, and by dragging.
+  await page
+    .getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' })
+    .click({ clickCount: 3 })
+  await expect(page.getByTestId('deck-count')).toHaveText('3 of 60 cards')
+  await tile.dragTo(panel)
+  await expect(page.getByTestId('deck-count')).toHaveText('4 of 60 cards')
+  await page.getByRole('button', { name: 'Mega, Set me01 001', exact: true }).dragTo(panel)
+  await expect(panel.getByRole('region', { name: 'Other Trainer' })).toBeVisible()
+  await expect(page.getByTestId('sv05-190').getByTitle('Copies in the deck')).toHaveText('4')
+
+  const inDeck = page.getByTestId('deck-sv05-190')
+  await inDeck.getByRole('button', { name: /^Remove one/ }).click()
+  await expect(inDeck.getByTestId('copies')).toHaveText('3')
+  await panel.getByRole('button', { name: 'Images' }).click()
+  await expect(inDeck.locator('img')).toBeVisible()
+
+  // The card page can add too, and shows why a card is not legal in the panel.
+  await inDeck.getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true }).click()
+  const article = page.getByRole('article', { name: 'Card' })
+  await article.getByRole('button', { name: 'Pikachu, Set sv05 101', exact: true }).click()
+  await expect(article).toContainText('70 HP')
+  await article.getByText('Add to deck').click()
+  await expect(page.getByTestId('deck-sv05-101')).toContainText('Not legal')
+  await expect(page.getByTestId('deck-count')).toHaveText('5 of 60 cards')
+  await app?.close()
+
+  page = await launch()
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  const deck = (name: string) => page.getByRole('listitem', { name, exact: true })
+  await expect(deck('Zappy')).toContainText('5 of 60 cards')
+  await deck('Zappy').getByRole('button', { name: 'Copy' }).click()
+  await deck('Zappy (copy)').getByRole('button', { name: 'Rename' }).click()
+  await page.getByLabel('Deck name', { exact: true }).fill('Second')
+  await page.getByRole('button', { name: 'Save name' }).click()
+  await expect(deck('Second')).toContainText('5 of 60 cards')
+
+  // Deleting asks first, and closes the deck when it is open.
+  await deck('Second').getByRole('button', { name: 'Open' }).click()
+  const reopened = page.getByRole('region', { name: 'Deck', exact: true })
+  await expect(reopened.getByRole('heading', { name: 'Second' })).toBeVisible()
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await deck('Second').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Keep' }).click()
+  await deck('Second').getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(deck('Second')).toHaveCount(0)
+  await expect(deck('Zappy')).toBeVisible()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await expect(page.getByTestId('result-count')).toBeVisible()
+  await expect(reopened).toHaveCount(0)
+})
+
 test('downloads all pictures', async () => {
   const page = await launch()
   await expect(page.getByTestId('card-count')).toBeVisible()
@@ -369,5 +442,7 @@ test('keeps the interface away from the system', async () => {
   await expect(
     page.evaluate(() => window.api.searchCards({ text: 'x' } as never)),
   ).rejects.toThrow()
+  await expect(page.evaluate(() => window.api.createDeck('  '))).rejects.toThrow()
+  await expect(page.evaluate(() => window.api.getDeck('1' as never))).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })

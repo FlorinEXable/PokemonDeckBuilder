@@ -55,6 +55,7 @@ button {
 }
 
 input[type='search'],
+input[type='text'],
 select,
 button {
   padding: 0.35rem 0.7rem;
@@ -66,11 +67,17 @@ nav [aria-current] {
   text-underline-offset: 0.3em;
 }
 
-/* Browse cards */
+/* Cards, with the open deck beside them */
+
+.workspace {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
 
 .browse-screen {
   flex: 1;
-  min-height: 0;
+  min-width: 0;
 }
 
 .browser {
@@ -134,6 +141,12 @@ fieldset select {
 .toolbar {
   gap: 1rem;
   padding: 0.75rem 1.5rem;
+}
+
+/* The open deck leaves little room in a small window. */
+.results .toolbar {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
 }
 
 .toolbar input[type='search'] {
@@ -235,6 +248,32 @@ fieldset select {
   color: light-dark(#b3261e, #ff9b94);
 }
 
+/* Beside the text below the picture, so it covers nothing on the card. */
+.add-to-deck {
+  position: absolute;
+  right: 0;
+  bottom: 0.25rem;
+  gap: 0.25rem;
+}
+
+.add-to-deck button {
+  font-weight: 700;
+}
+
+.add-to-deck ~ span {
+  padding-right: 4.2rem;
+}
+
+.copies {
+  min-width: 1.4rem;
+  padding: 0.1rem 0.2rem;
+  border-radius: 1rem;
+  background: light-dark(#17692f, #7fd996);
+  color: light-dark(#fff, #111);
+  font-weight: 700;
+  text-align: center;
+}
+
 /* One card */
 
 .card-screen,
@@ -244,6 +283,10 @@ fieldset select {
   min-height: 0;
   padding: 0.75rem 1.5rem 2.5rem;
   overflow-y: auto;
+}
+
+.card-screen {
+  container-type: inline-size;
 }
 
 .card-details {
@@ -364,7 +407,24 @@ fieldset select {
   list-style: none;
 }
 
+@container (max-width: 38rem) {
+  .card-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .card-picture {
+    max-width: 16rem;
+  }
+}
+
+/* On the card page it is part of the text. */
+.card-details .add-to-deck {
+  position: static;
+  margin: 0.5rem 0;
+}
+
 .tiles li {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -436,6 +496,154 @@ fieldset select {
 
 .catalog span {
   font-size: 0.85rem;
+}
+
+/* Decks */
+
+.decks {
+  max-width: 60rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.decks li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.decks .row {
+  flex: none;
+}
+
+.catalog-screen input[type='text'] {
+  width: 20rem;
+}
+
+.deck-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.deck-name span {
+  font-size: 0.85rem;
+}
+
+.deck-panel {
+  box-sizing: border-box;
+  flex: none;
+  width: 21rem;
+  padding: 0.75rem 1rem 1.5rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+
+.deck-panel.dropping {
+  outline: 3px dashed Highlight;
+  outline-offset: -5px;
+}
+
+.deck-title {
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.deck-title h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-title button {
+  flex: none;
+}
+
+.deck-title [aria-pressed='true'] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+.deck-panel h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.deck-list,
+.deck-images {
+  margin: 0;
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.deck-list li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.2rem 0;
+}
+
+.deck-list .open-card {
+  flex: 1;
+}
+
+.deck-panel .open-card {
+  min-width: 0;
+}
+
+.deck-panel .open-card > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-images {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.deck-images .open-card {
+  width: 100%;
+  font-size: 0.8rem;
+}
+
+.deck-panel .open-card > .missing {
+  white-space: normal;
+}
+
+.deck-copies {
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+.deck-copies button {
+  padding: 0.1rem 0.5rem;
+}
+
+.deck-copies span {
+  min-width: 1.4rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.deck-images .not-legal,
+.deck-images .not-yet-legal {
+  display: block;
+}
+
+.deck-images .dot {
+  display: none;
 }
 
 /* Card data */

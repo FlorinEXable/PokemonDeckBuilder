@@ -1,12 +1,13 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { ENERGY_CODES } from '../../core/cards/normalize'
 import type { EvolutionLink } from '../../core/cards/evolution'
-import type {
-  CardListItem,
-  CardQuery,
-  CardSort,
-  FilterOptions,
-  SetSummary,
+import {
+  CARD_KINDS,
+  type CardListItem,
+  type CardQuery,
+  type CardSort,
+  type FilterOptions,
+  type SetSummary,
 } from '../../shared/browse'
 
 /** Legality is not stored, so the caller must add it. */
@@ -53,7 +54,7 @@ const ORDER: Readonly<Record<CardSort, string>> = {
 }
 
 const LIST_ITEMS = `
-  SELECT cards.id, cards.name, sets.name AS setName, sets.live_code AS setCode, number, mark
+  SELECT cards.id, cards.name, ${KIND} AS kind, sets.name AS setName, sets.live_code AS setCode, number, mark
   FROM cards JOIN sets ON sets.id = cards.set_id`
 
 /** Every matching printing in order. The caller must filter by legality and by Pokémon. */
@@ -136,7 +137,6 @@ function searchExpression(text: string, everywhere: boolean): string | null {
   return everywhere ? all : `name : (${all})`
 }
 
-const KINDS = ['Pokemon', 'Item', 'Supporter', 'Stadium', 'Tool', 'Basic Energy', 'Special Energy']
 const STAGES = ['Basic', 'Stage 1', 'Stage 2']
 const TYPES = Object.keys(ENERGY_CODES)
 
@@ -153,7 +153,7 @@ export function getFilterOptions(db: DatabaseSync): FilterOptions {
     sets: db
       .prepare('SELECT id, name FROM sets ORDER BY release_date DESC NULLS LAST, id')
       .all() as unknown as FilterOptions['sets'],
-    kinds: knownFirst(list(KIND), KINDS),
+    kinds: knownFirst(list(KIND), CARD_KINDS),
     types: knownFirst(list('type', 'card_types'), TYPES),
     stages: knownFirst(list('stage'), STAGES),
     marks: list(`COALESCE(mark, '')`),
