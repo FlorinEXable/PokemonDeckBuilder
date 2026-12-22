@@ -11,31 +11,7 @@ import {
   prizeChances,
 } from '../../src/core/odds'
 import type { DeckCard } from '../../src/shared/decks'
-
-let next = 1
-const card = (name: string, count: number, changes: Partial<DeckCard> = {}): DeckCard => ({
-  id: `tst-${next}`,
-  name,
-  kind: 'Item',
-  setName: 'Test set',
-  setCode: 'TST',
-  number: String(next++),
-  mark: 'H',
-  legality: { status: 'legal', reason: 'Regulation mark H is legal' },
-  stage: null,
-  tags: [],
-  evolvesFrom: [],
-  attackTypes: [],
-  canStart: false,
-  hasOtherPrintings: false,
-  count,
-  missing: false,
-  ...changes,
-})
-const pokemon = (name: string, count: number, stage: string | null = 'Basic') =>
-  card(name, count, { kind: 'Pokemon', stage })
-const energy = (count: number) => card('Basic Fire Energy', count, { kind: 'Basic Energy' })
-const missing = (name: string, count: number) => card(name, count, { kind: '', missing: true })
+import { card, createRandom, energy, missing, pokemon } from '../samples/practiceDecks'
 
 function oddsOf(...cards: DeckCard[]) {
   const odds = getDeckOdds(cards)
@@ -186,17 +162,6 @@ describe('odds of a deck', () => {
 describe('simulation', () => {
   const GAMES = 100_000
   const TURNS = 10
-
-  /** Always gives the same numbers for a seed (mulberry32), so this test cannot fail at random. */
-  function createRandom(seed: number): () => number {
-    let state = seed
-    return () => {
-      state = (state + 0x6d2b79f5) | 0
-      let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
-      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed
-      return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32
-    }
-  }
 
   /** Plays the setup of GAME_RULES.md section 5 with real shuffles. */
   function simulate(card: { copies: number; starters: number }, deckStarters: number) {

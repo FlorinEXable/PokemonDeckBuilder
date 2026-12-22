@@ -710,6 +710,148 @@ test('charts Energy and evolution lines, and counts Pokémon that can start', as
   await expect(cells('Evolution lines', /Cinderace/)).toHaveText('4')
 })
 
+test('draws practice hands with the open deck', async () => {
+  const setup =
+    'If this Pokémon is in your hand when you are setting up to play, you may put it face down in the Active Spot.'
+  const page = await openNewDeck([
+    {
+      localId: '101',
+      name: 'Cinderace',
+      hp: 160,
+      regulationMark: 'H',
+      stage: 'Stage2',
+      evolveFrom: 'Raboot',
+      abilities: [{ type: 'Ability', name: 'Explosiveness', effect: setup }],
+    },
+    { localId: '102', name: 'Snorlax', hp: 150, regulationMark: 'H' },
+  ])
+  await page.evaluate(async () => {
+    const id = await window.api.createDeck('Practice deck')
+    await window.api.changeDeckCard(id, 'me01-001', 49)
+    await window.api.changeDeckCard(id, 'sv05-101', 4)
+    await window.api.changeDeckCard(id, 'sv05-102', 6)
+  })
+  const tab = (name: string) =>
+    page.getByRole('navigation').getByRole('button', { name, exact: true })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const openDeck = async (name: string) => {
+    await tab('Decks').click()
+    const row = page.getByRole('listitem').filter({ hasText: name })
+    await row.getByRole('button', { name: 'Open', exact: true }).click()
+  }
+  /**
+   * Makes every shuffle put the card at this place in the deck on top, and the others after it in
+   * order. The deck has 50 Mega, then 4 Cinderace, then 6 Snorlax.
+   */
+  const stack = (top: number) =>
+    page.evaluate((top) => {
+      const cards = Array.from({ length: 60 }, (_, index) => index)
+      const numbers: number[] = []
+      for (let last = 59; last > 0; last--) {
+        const other = cards.indexOf((top + last) % 60)
+        ;[cards[last], cards[other]] = [cards[other]!, cards[last]!]
+        numbers.push((other + 0.5) / (last + 1))
+      }
+      let next = 0
+      Math.random = () => numbers[next++ % numbers.length]!
+    }, top)
+  const hand = page.getByRole('region', { name: 'Opening hand' }).getByRole('listitem')
+  const prizes = page.getByRole('region', { name: 'Prizes', exact: true })
+  const drawn = page.getByRole('region', { name: 'Drawn cards' }).getByRole('listitem')
+  const expectFacts = async (turn: string, left: number, mulligans: number) => {
+    await expect(page.getByTestId('turn')).toHaveText(turn)
+    await expect(page.getByTestId('cards-left')).toHaveText(String(left))
+    await expect(page.getByTestId('mulligans')).toHaveText(String(mulligans))
+  }
+
+  // Refused for the same reasons as the odds.
+  await openDeck('Practice deck')
+  await tab('Practice').click()
+  await expect(page.getByText('The deck has 59 of 60 cards.').last()).toBeVisible()
+  await expect(button('New hand')).toHaveAttribute('aria-disabled', 'true')
+  await expect(page.getByText('You cannot play cards or use search effects here')).toBeVisible()
+  await tab('Browse cards').click()
+  const mega = page.getByTestId('deck-me01-001')
+  await mega.getByRole('button', { name: /^Add one/ }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('60 of 60 cards')
+  await tab('Practice').click()
+
+  // Only Mega, so there is nothing to keep.
+  await stack(43)
+  await button('New hand').click()
+  await expect(page.getByText('Mulligan: none of these 7 cards can start')).toBeVisible()
+  await expect(hand).toHaveCount(7)
+  await expectFacts('Setup', 53, 1)
+  await expect(prizes).toHaveCount(0)
+  await expect(button('Keep hand')).toHaveAttribute('aria-disabled', 'true')
+  await expect(button('Draw for turn 1')).toHaveAttribute('aria-disabled', 'true')
+
+  // One Cinderace, so the player chooses.
+  await stack(44)
+  await button('Draw again').click()
+  await expect(page.getByText('no Basic Pokémon, but Cinderace can start')).toBeVisible()
+  await expectFacts('Setup', 53, 1)
+  await stack(43)
+  await button('Take a mulligan').click()
+  await expectFacts('Setup', 53, 3)
+  await stack(44)
+  await button('Draw again').click()
+  await button('Keep hand').click()
+  await expectFacts('Before turn 1', 47, 3)
+
+  await expect(prizes.getByRole('img', { name: /face down$/ })).toHaveCount(6)
+  await expect(prizes).not.toContainText('Cinderace')
+  await button('Look at Prizes').click()
+  await expect(prizes.getByRole('listitem').filter({ hasText: 'Cinderace' })).toHaveCount(3)
+  await expect(prizes.getByRole('listitem').filter({ hasText: 'Snorlax' })).toHaveCount(3)
+
+  await button('Draw for turn 1').click()
+  await expect(drawn).toHaveText(['SnorlaxTurn 1'])
+  await expectFacts('1', 46, 3)
+
+  // The game goes on with its own cards when the deck changes.
+  const changed = page.getByTestId('deck-changed')
+  await expect(changed).toHaveCount(0)
+  await tab('Browse cards').click()
+  await mega.getByRole('button', { name: /^Remove one/ }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('59 of 60 cards')
+  await tab('Practice').click()
+  await expect(changed).toBeVisible()
+  await expect(button('New hand')).toHaveAttribute('aria-disabled', 'true')
+  await button('Draw for turn 2').click()
+  await expect(drawn).toHaveText(['SnorlaxTurn 2', 'SnorlaxTurn 1'])
+  await expectFacts('2', 45, 3)
+  await tab('Browse cards').click()
+  await button('Undo').click()
+  // Practice draws changed nothing in the deck.
+  await expect(page.getByTestId('deck-count')).toHaveText('60 of 60 cards')
+  await tab('Practice').click()
+  await expect(changed).toHaveCount(0)
+
+  // Six Snorlax, so the hand is kept at once and the Prizes are face down again.
+  await stack(54)
+  await button('New hand').click()
+  await expectFacts('Before turn 1', 47, 0)
+  await expect(hand.getByRole('img', { name: 'Snorlax, Set sv05 102' })).toHaveCount(6)
+  await expect(prizes.getByRole('img', { name: /face down$/ })).toHaveCount(6)
+  await expect(drawn).toHaveCount(0)
+
+  // The keyboard can draw the whole deck, and stays on the button.
+  await button('Draw for turn 1').focus()
+  for (let turn = 1; turn <= 47; turn++) await page.keyboard.press('Enter')
+  await expectFacts('47', 0, 0)
+  await expect(page.getByText('The deck is empty.')).toBeVisible()
+  await expect(button('Draw for turn 48')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expectFacts('47', 0, 0)
+
+  // Another deck ends the game.
+  await openDeck('Zappy')
+  await tab('Practice').click()
+  await expect(page.getByText('The deck has 0 of 60 cards.').last()).toBeVisible()
+  await expect(hand).toHaveCount(0)
+})
+
 test('swaps printings and restores versions', async () => {
   // The same card twice, so the one with mark G is legal as a reprint.
   const page = await openNewDeck([

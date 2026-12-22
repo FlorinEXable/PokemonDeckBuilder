@@ -11,8 +11,9 @@ import { DeckPanel } from './DeckPanel'
 import { FormatRules } from './FormatRules'
 import { OddsScreen } from './OddsScreen'
 import { PictureFolder } from './PictureFolder'
+import { PracticeScreen } from './PracticeScreen'
 
-type Screen = 'browse' | 'pokemon' | 'sets' | 'decks' | 'odds' | 'format' | 'data'
+type Screen = 'browse' | 'pokemon' | 'sets' | 'decks' | 'odds' | 'practice' | 'format' | 'data'
 
 export function App() {
   const [status, setStatus] = useState<AppStatus>()
@@ -92,6 +93,7 @@ export function App() {
           {tab('sets', 'Sets', !hasCards)}
           {tab('decks', 'Decks', !hasCards)}
           {tab('odds', 'Odds', !hasCards)}
+          {tab('practice', 'Practice', !hasCards)}
           {tab('format', 'Rotation', !hasCards)}
           {tab('data', 'Card data')}
         </nav>
@@ -153,6 +155,13 @@ export function App() {
           </main>
           <main className="catalog-screen" hidden={screen !== 'odds'}>
             <OddsScreen
+              deck={deck.deck}
+              error={deck.error}
+              onChooseDeck={() => setChosen('decks')}
+            />
+          </main>
+          <main className="catalog-screen" hidden={screen !== 'practice'}>
+            <PracticeScreen
               deck={deck.deck}
               error={deck.error}
               onChooseDeck={() => setChosen('decks')}

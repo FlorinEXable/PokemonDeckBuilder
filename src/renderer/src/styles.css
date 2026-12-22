@@ -879,6 +879,69 @@ section.deck-panel {
   background: var(--bar);
 }
 
+/* Practice draws */
+
+.practice > h2 {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.practice section h2 {
+  margin-top: 1.25rem;
+}
+
+.practice .notice {
+  max-width: 60rem;
+}
+
+.practice-actions {
+  flex-wrap: wrap;
+}
+
+.practice [aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.practice-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 2rem;
+  margin-top: 0.75rem;
+}
+
+.practice-facts div {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.practice-facts dd {
+  font-weight: 600;
+}
+
+/* The Prizes are beside the hand, so that drawn cards do not push them away. */
+.practice-table {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 3rem;
+  align-items: start;
+}
+
+.practice-hand {
+  flex: 1 1 30rem;
+  min-width: 0;
+}
+
+.practice-prizes {
+  flex: none;
+  width: 19rem;
+}
+
+.face-down {
+  border: 0.4rem solid light-dark(#fff, #444);
+  outline: 1px solid var(--line);
+  background: repeating-linear-gradient(45deg, #2b5fa8 0 0.5rem, #244f8c 0.5rem 1rem);
+}
+
 /* Card data */
 
 .folder {
