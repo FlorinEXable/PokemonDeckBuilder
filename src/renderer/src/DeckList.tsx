@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { DECK_SIZE } from '../../core/deck'
 import type { Deck, DeckSummary } from '../../shared/decks'
+import { formatDate } from './labels'
 import { NameForm } from './NameForm'
 
 interface Props {
   /** The deck beside the cards. The list is read again when it changes. */
   openDeck: Deck | null
+  /** Changes when the stored cards or their legality do. */
+  dataVersion: string
   onOpen: (id: number) => void
   /** A deck was renamed or deleted. */
   onChange: () => void
 }
 
 /** Every saved deck, with what can be done to a whole deck. */
-export function DeckList({ openDeck, onOpen, onChange }: Props) {
+export function DeckList({ openDeck, dataVersion, onOpen, onChange }: Props) {
   const [decks, setDecks] = useState<DeckSummary[]>()
   const [error, setError] = useState<string>()
   /** The deck whose name is being changed or whose deletion must be confirmed. */
@@ -22,7 +25,7 @@ export function DeckList({ openDeck, onOpen, onChange }: Props) {
     () => window.api.listDecks().then(setDecks, (reason: unknown) => setError(String(reason))),
     [],
   )
-  useEffect(() => void load(), [load, openDeck])
+  useEffect(() => void load(), [load, openDeck, dataVersion])
 
   /** Returns whether it succeeded. */
   async function run(action: () => Promise<unknown>): Promise<boolean> {
@@ -53,7 +56,7 @@ export function DeckList({ openDeck, onOpen, onChange }: Props) {
       {error && <p role="alert">{error}</p>}
       {decks?.length === 0 && <p>You have no decks yet. Name your first one above.</p>}
       <ul className="decks" aria-label="Decks">
-        {decks?.map(({ id, name, cards, updatedAt }) => {
+        {decks?.map(({ id, name, cards, updatedAt, notLegal, rotation }) => {
           const about = asking?.id === id ? asking.about : undefined
           return (
             <li key={id} aria-label={name}>
@@ -72,6 +75,14 @@ export function DeckList({ openDeck, onOpen, onChange }: Props) {
                     <span>
                       {cards} of {DECK_SIZE} cards · changed {new Date(updatedAt).toLocaleString()}
                     </span>
+                    {notLegal.length > 0 && (
+                      <span className="not-legal">Not legal now: {notLegal.join(', ')}</span>
+                    )}
+                    {rotation.map(({ from, cards }) => (
+                      <span key={from} className="not-yet-legal">
+                        Not legal from {formatDate(from)}: {cards.join(', ')}
+                      </span>
+                    ))}
                   </div>
                   {about === 'delete' ? (
                     <div className="row">

@@ -11,11 +11,17 @@ import {
   type PointerEvent,
 } from 'react'
 import { countCards, DECK_SIZE, groupDeck } from '../../core/deck'
-import { MAX_COPIES, type Deck, type DeckCard, type DeckProblem } from '../../shared/decks'
+import {
+  MAX_COPIES,
+  type Deck,
+  type DeckCard,
+  type DeckProblem,
+  type RotationWarning,
+} from '../../shared/decks'
 import { CardPicture } from './CardPicture'
 import { DeckContext, DRAG_TYPE } from './deckContext'
 import { DeckVersions } from './DeckVersions'
-import { kindLabel, LEGALITY_LABELS } from './labels'
+import { formatDate, kindLabel, LEGALITY_LABELS } from './labels'
 import { SwapPrinting } from './SwapPrinting'
 
 interface Props {
@@ -173,7 +179,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
           Versions
         </button>
       </div>
-      <Problems problems={deck.problems} />
+      <Problems problems={deck.problems} rotation={deck.rotation} />
       {error && <p role="alert">{error}</p>}
       <div ref={contents} className="deck-contents" tabIndex={-1}>
         {instead === 'versions' ? (
@@ -236,10 +242,16 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
 }
 
 /**
- * Why the deck cannot be played yet. Its height never changes, because the cards below would
+ * Why the deck cannot be played yet, and what coming rule changes take from it. Its height never changes, because the cards below would
  * otherwise move under the pointer between two clicks.
  */
-function Problems({ problems }: { problems: DeckProblem[] }) {
+function Problems({
+  problems,
+  rotation,
+}: {
+  problems: DeckProblem[]
+  rotation: RotationWarning[]
+}) {
   return (
     // The keyboard can scroll it.
     <section className="deck-problems" aria-label="Deck check" tabIndex={0}>
@@ -255,6 +267,11 @@ function Problems({ problems }: { problems: DeckProblem[] }) {
           </ul>
         </>
       )}
+      {rotation.map(({ from, cards }) => (
+        <div key={from} className="not-yet-legal">
+          Not legal from {formatDate(from)}: {cards.join(', ')}.
+        </div>
+      ))}
     </section>
   )
 }

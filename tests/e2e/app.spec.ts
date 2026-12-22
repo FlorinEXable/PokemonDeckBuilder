@@ -427,6 +427,7 @@ test('shows when a deck cannot be opened, and can try again', async () => {
       name: 'Zappy',
       cards: [],
       problems: [],
+      rotation: [],
       canUndo: false,
     }))
   })
@@ -460,6 +461,10 @@ test('updates the open deck when the card data changes', async () => {
   await page.getByRole('button', { name: 'Card data' }).click()
   await page.getByRole('button', { name: 'Update cards' }).click()
   await expect(page.getByTestId('last-update')).toContainText('0 new, 1 changed and 1 removed')
+  const affected = page.getByTestId('affected-decks')
+  await expect(affected).toContainText('Zappy')
+  await expect(affected).toContainText('Pikachu Set sv05 101 is no longer in the card data')
+  await expect(affected).toContainText('Pikachu Set sv05 102 is no longer legal')
   await page.getByRole('button', { name: 'Browse cards' }).click()
 
   await expect(page.getByTestId('deck-sv05-102')).toContainText('Not legal')
@@ -607,6 +612,56 @@ test('swaps printings and restores versions', async () => {
   await expect(version).toHaveCount(0)
 })
 
+test('previews a rotation, then warns about saved rules', async () => {
+  const page = await openNewDeck(PIKACHU)
+  await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
+  const check = page.getByRole('region', { name: 'Deck check' })
+  const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name })
+  await expect(check).toContainText('Add 59 cards.')
+
+  await tab('Rotation').click()
+  const rules = page.getByRole('list', { name: 'Rules by date' })
+  const preview = page.getByRole('region', { name: 'Rotation preview' })
+  const save = page.getByRole('button', { name: 'Save as a rule' })
+  await expect(rules).toContainText('Now: marks H, I, J')
+  await expect(preview).toContainText('None of your decks lose cards')
+  await page.getByLabel('From', { exact: true }).fill('2090-04-10')
+  await page.getByRole('checkbox', { name: 'H', exact: true }).uncheck()
+  await expect(preview).toContainText('1 of your decks loses cards from Apr 10, 2090')
+  await expect(preview.getByRole('listitem', { name: 'Zappy' })).toContainText('Set sv05 190')
+  // A date that is not complete gives no preview.
+  await page.getByLabel('From', { exact: true }).fill('')
+  await expect(preview).toHaveCount(0)
+  await expect(save).toBeDisabled()
+  await page.getByLabel('From', { exact: true }).fill('2090-04-10')
+
+  await save.click()
+  await expect(rules).toContainText('Coming: marks I, J')
+  await expect(save).toBeDisabled()
+  await preview.getByRole('button', { name: 'Open' }).click()
+  await expect(check).toContainText('Not legal from Apr 10, 2090: Pikachu Set sv05 190.')
+  await tab('Decks').click()
+  const deck = page.getByRole('listitem', { name: 'Zappy' })
+  await expect(deck).toContainText('Not legal from Apr 10, 2090: Pikachu Set sv05 190')
+
+  // Rules that already apply change every screen at once.
+  await tab('Rotation').click()
+  await page.getByLabel('From', { exact: true }).fill('2026-05-01')
+  await expect(page.getByText('This date is not in the future')).toBeVisible()
+  await save.click()
+  await expect(rules).toContainText('Now: marks I, J')
+  await tab('Browse cards').click()
+  await expect(check).toContainText('Regulation mark H is not legal: Pikachu')
+  await expect(page.getByTestId('sv05-190').getByText('Not legal', { exact: true })).toBeVisible()
+
+  await tab('Rotation').click()
+  const added = rules.getByRole('listitem', { name: 'Rules from May 1, 2026' })
+  await added.getByRole('button', { name: 'Remove' }).click()
+  await expect(added).toHaveCount(0)
+  await tab('Decks').click()
+  await expect(deck).not.toContainText('Not legal now')
+})
+
 test('downloads all pictures', async () => {
   const page = await launch()
   await expect(page.getByTestId('card-count')).toBeVisible()
@@ -721,5 +776,8 @@ test('keeps the interface away from the system', async () => {
   ).rejects.toThrow()
   await expect(page.evaluate(() => window.api.createDeck('  '))).rejects.toThrow()
   await expect(page.evaluate(() => window.api.getDeck('1' as never))).rejects.toThrow()
+  await expect(
+    page.evaluate(() => window.api.saveRuleChange({ from: 'soon', marks: ['H'] })),
+  ).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })

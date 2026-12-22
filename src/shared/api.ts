@@ -1,6 +1,7 @@
 import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
-import type { Deck, DeckSummary, DeckVersion } from './decks'
+import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from './decks'
+import type { FormatRules, RuleChange } from './legality'
 
 /** The complete list of actions the interface can ask the main process to do. */
 export interface AppApi {
@@ -19,6 +20,13 @@ export interface AppApi {
   /** Null when the card is not stored. */
   getCard(id: string): Promise<CardDetails | null>
   getCatalog(): Promise<Catalog>
+  getFormatRules(): Promise<FormatRules>
+  /** The decks that would lose cards. Changes nothing. */
+  previewRuleChange(change: RuleChange): Promise<AffectedDeck[]>
+  /** Replaces the rules that start on the same date, if there are any. */
+  saveRuleChange(change: RuleChange): Promise<void>
+  /** Removes a change the user entered. */
+  deleteRuleChange(from: string): Promise<void>
   /** Last changed first. */
   listDecks(): Promise<DeckSummary[]>
   /** Null when the deck does not exist. */
@@ -122,7 +130,7 @@ export interface UpdateSummary {
 export const MAX_LISTED_CHANGES = 500
 
 export type UpdateResult =
-  | { status: 'done'; summary: UpdateSummary }
+  | { status: 'done'; summary: UpdateSummary; decks: DeckUpdate[] }
   | { status: 'cancelled' }
   | { status: 'failed'; message: string }
 
@@ -147,6 +155,10 @@ export const CHANNELS = {
   getFilterOptions: 'cards:get-filter-options',
   getCard: 'cards:get',
   getCatalog: 'cards:get-catalog',
+  getFormatRules: 'formats:get-rules',
+  previewRuleChange: 'formats:preview-change',
+  saveRuleChange: 'formats:save-change',
+  deleteRuleChange: 'formats:delete-change',
   listDecks: 'decks:list',
   getDeck: 'decks:get',
   createDeck: 'decks:create',

@@ -8,9 +8,10 @@ import { Catalog } from './Catalog'
 import { DeckContext, useDeck } from './deckContext'
 import { DeckList } from './DeckList'
 import { DeckPanel } from './DeckPanel'
+import { FormatRules } from './FormatRules'
 import { PictureFolder } from './PictureFolder'
 
-type Screen = 'browse' | 'pokemon' | 'sets' | 'decks' | 'data'
+type Screen = 'browse' | 'pokemon' | 'sets' | 'decks' | 'format' | 'data'
 
 export function App() {
   const [status, setStatus] = useState<AppStatus>()
@@ -21,7 +22,10 @@ export function App() {
   const [openCards, setOpenCards] = useState<string[]>([])
   /** What opened the first card, to return the keyboard focus there. */
   const opener = useRef<Element>(null)
-  const dataVersion = cardStatus?.lastUpdate?.finishedAt ?? ''
+  /** Increases when the user changes the format rules. */
+  const [rulesVersion, setRulesVersion] = useState(0)
+  /** Changes when the stored cards or their legality do. */
+  const dataVersion = `${cardStatus?.lastUpdate?.finishedAt ?? ''} ${rulesVersion}`
   const deck = useDeck(dataVersion)
 
   useEffect(() => {
@@ -86,6 +90,7 @@ export function App() {
           {tab('pokemon', 'Pokémon', !hasCards)}
           {tab('sets', 'Sets', !hasCards)}
           {tab('decks', 'Decks', !hasCards)}
+          {tab('format', 'Rotation', !hasCards)}
           {tab('data', 'Card data')}
         </nav>
       </header>
@@ -136,7 +141,20 @@ export function App() {
             </main>
           ))}
           <main className="catalog-screen" hidden={screen !== 'decks'}>
-            <DeckList openDeck={deck.deck} onOpen={openDeck} onChange={deck.reload} />
+            <DeckList
+              openDeck={deck.deck}
+              dataVersion={dataVersion}
+              onOpen={openDeck}
+              onChange={deck.reload}
+            />
+          </main>
+          <main className="catalog-screen" hidden={screen !== 'format'}>
+            <FormatRules
+              active={screen === 'format'}
+              dataVersion={dataVersion}
+              onOpenDeck={openDeck}
+              onChange={() => setRulesVersion((last) => last + 1)}
+            />
           </main>
         </>
       )}

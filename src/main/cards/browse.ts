@@ -2,6 +2,7 @@ import { evolutionLine } from '../../core/cards/evolution'
 import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
 import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
+import type { CardCheck } from '../../core/rotation'
 import type { CardDetails, CardListItem, CardQuery, Catalog } from '../../shared/browse'
 import type { DeckCardInfo } from '../../shared/decks'
 import type { Format, Legality } from '../../shared/legality'
@@ -19,24 +20,33 @@ import type { Databases } from '../db/databases'
 
 interface Prepared {
   key: string
+  data: ReturnType<typeof getLegalityData>
   legality: Map<string, Legality>
   /** The Pokémon on each Pokémon card. */
   pokemon: Map<string, string[]>
   /** Every printing, by deckNameKey. */
   byName: Map<string, LegalityCard[]>
+  /** Made when they are first needed. */
+  coming?: { from: string; check: CardCheck }[]
 }
 
 /** Finds stored cards and adds the legality of each one on the current date. */
-export function createCardBrowser(db: Databases['cards'], format: Format, today: () => string) {
+export function createCardBrowser(
+  db: Databases['cards'],
+  getFormat: () => Format,
+  today: () => string,
+) {
   let cached: Prepared | undefined
 
   /** Looking at every card is too slow to repeat for each search. */
   function prepare(): Prepared {
     const date = today()
-    const key = `${date} ${getDataVersion(db)}`
+    const format = getFormat()
+    const key = `${date} ${getDataVersion(db)} ${JSON.stringify(format.periods)}`
     if (cached?.key === key) return cached
 
-    const { cards, sets } = getLegalityData(db)
+    const data = getLegalityData(db)
+    const { cards, sets } = data
     const check = createLegalityChecker(format, date, cards, sets)
     // Equal results share one object, which makes sending thousands of cards much faster.
     const shared = new Map<string, Legality>()
@@ -56,11 +66,34 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     }
     cached = {
       key,
+      data,
       legality: new Map(cards.map((card) => [card.id, share(check(card))])),
       pokemon: new Map(pokemonCards.map((card) => [card.id, findPokemon(card.name)])),
       byName,
     }
     return cached
+  }
+
+  /** The legality of the stored cards under other rules, or on another date. */
+  function checkWith(format: Format, date: string): CardCheck {
+    const { cards, sets } = prepare().data
+    const check = createLegalityChecker(format, date, cards, sets)
+    const byId = new Map(cards.map((card) => [card.id, card]))
+    return (id) => {
+      const card = byId.get(id)
+      return card && check(card)
+    }
+  }
+
+  /** The rule changes after today, first one first. */
+  function getComingRules(): { from: string; check: CardCheck }[] {
+    const prepared = prepare()
+    const format = getFormat()
+    prepared.coming ??= format.periods
+      .filter(({ from }) => from > today())
+      .sort((a, b) => a.from.localeCompare(b.from))
+      .map(({ from }) => ({ from, check: checkWith(format, from) }))
+    return prepared.coming
   }
 
   const addLegality = (cards: StoredListItem[]): CardListItem[] => {
@@ -144,5 +177,5 @@ export function createCardBrowser(db: Databases['cards'], format: Format, today:
     }
   }
 
-  return { search, list, listForDeck, getDetails, getCatalog }
+  return { search, list, listForDeck, getDetails, getCatalog, checkWith, getComingRules }
 }

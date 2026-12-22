@@ -1,10 +1,19 @@
-import { checkDeck } from '../core/deckRules'
+import type { CardVersion } from '../core/cards/compare'
+import { checkDeck, describeCard } from '../core/deckRules'
+import {
+  findLostCards,
+  findRotationWarnings,
+  type CardCheck,
+  type DeckSnapshot,
+} from '../core/rotation'
 import {
   MAX_COPIES,
   MAX_DECK_NAME,
+  type AffectedDeck,
   type Deck,
   type DeckCard,
   type DeckCardInfo,
+  type DeckSummary,
 } from '../shared/decks'
 import {
   changeCopies,
@@ -12,6 +21,7 @@ import {
   deleteDeck,
   getSavedDeck,
   getVersionCards,
+  listDecks,
   replaceCards,
   type SavedDeckCard,
 } from './db/decks'
@@ -25,32 +35,69 @@ export const MAX_UNDO = 100
 export function createDeckStore(
   user: Databases['user'],
   listCards: (ids: string[]) => DeckCardInfo[],
+  getComingRules: () => { from: string; check: CardCheck }[],
 ) {
   /** The cards of each deck before its last changes, oldest first. Forgotten when the app closes. */
   const history = new Map<number, SavedDeckCard[][]>()
+
+  /** Adds the current card data to saved cards. */
+  function join(lists: SavedDeckCard[][]): DeckCard[][] {
+    const ids = new Set(lists.flat().map((card) => card.id))
+    const stored = new Map(listCards([...ids]).map((card) => [card.id, card]))
+    return lists.map((cards) =>
+      cards.map((card) => {
+        const current = stored.get(card.id)
+        return current ? { ...current, count: card.count, missing: false } : missingCard(card)
+      }),
+    )
+  }
+
+  /** Every deck with its cards, last changed first. */
+  function getAll() {
+    const summaries = listDecks(user)
+    const cards = join(summaries.map(({ id }) => getSavedDeck(user, id)!.cards))
+    return summaries.map((summary, index) => ({ summary, cards: cards[index]! }))
+  }
+
+  function list(): DeckSummary[] {
+    const coming = getComingRules()
+    return getAll().map(({ summary, cards }) => ({
+      ...summary,
+      notLegal: cards.filter((card) => card.legality.status !== 'legal').map(describeCard),
+      rotation: findRotationWarnings(cards, coming),
+    }))
+  }
+
+  /** The decks that would lose cards under other rules. */
+  function preview(check: CardCheck): AffectedDeck[] {
+    return getAll().flatMap(({ summary: { id, name }, cards }) => {
+      const lost = findLostCards(cards, check)
+      return lost.length ? [{ id, name, cards: lost.map(describeCard) }] : []
+    })
+  }
+
+  /** To find out what a card update changes. `versions` are the stored cards. */
+  function takeSnapshot(versions: readonly CardVersion[]): DeckSnapshot[] {
+    const hashes = new Map(versions.map(({ id, hash }) => [id, hash]))
+    return getAll().map(({ summary: { id, name }, cards }) => ({
+      id,
+      name,
+      cards: cards.map((card) => ({ ...card, hash: hashes.get(card.id) })),
+    }))
+  }
 
   /** Null when the deck does not exist. */
   function get(id: number): Deck | null {
     const saved = getSavedDeck(user, id)
     if (!saved) return null
-    const stored = new Map(
-      listCards(saved.cards.map((card) => card.id)).map((card) => [card.id, card]),
-    )
-    const cards = saved.cards.map((card): DeckCard => {
-      const current = stored.get(card.id)
-      if (current) return { ...current, count: card.count, missing: false }
-      return {
-        ...card,
-        kind: '',
-        mark: null,
-        legality: { status: 'not-legal', reason: 'No longer in the card data' },
-        stage: null,
-        tags: [],
-        hasOtherPrintings: false,
-        missing: true,
-      }
-    })
-    return { ...saved, cards, problems: checkDeck(cards), canUndo: !!history.get(id)?.length }
+    const cards = join([saved.cards])[0]!
+    return {
+      ...saved,
+      cards,
+      problems: checkDeck(cards),
+      rotation: findRotationWarnings(cards, getComingRules()),
+      canUndo: !!history.get(id)?.length,
+    }
   }
 
   function copy(id: number): number {
@@ -117,8 +164,30 @@ export function createDeckStore(
     return deck
   }
 
-  return { get, copy, remove, changeCard, swapCard, restore, undo }
+  return {
+    get,
+    list,
+    preview,
+    takeSnapshot,
+    copy,
+    remove,
+    changeCard,
+    swapCard,
+    restore,
+    undo,
+  }
 }
+
+const missingCard = (card: SavedDeckCard): DeckCard => ({
+  ...card,
+  kind: '',
+  mark: null,
+  legality: { status: 'not-legal', reason: 'No longer in the card data' },
+  stage: null,
+  tags: [],
+  hasOtherPrintings: false,
+  missing: true,
+})
 
 const notStored = () => new Error('This card is not in the card data.')
 

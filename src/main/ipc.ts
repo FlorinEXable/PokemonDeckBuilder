@@ -6,26 +6,23 @@ import {
   type AppStatus,
   type CardStatus,
   type PictureStatus,
+  type UpdateResult,
 } from '../shared/api'
+import { compareDecks } from '../core/rotation'
 import { SORTS, type CardQuery } from '../shared/browse'
 import { MAX_COPIES, MAX_DECK_NAME } from '../shared/decks'
+import type { RuleChange } from '../shared/legality'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
 import { createPictureDownloader } from './cards/pictureDownload'
 import { createCardUpdater } from './cards/update'
 import { getFilterOptions } from './db/browseQueries'
-import { getCardCounts, getCardIds } from './db/cardQueries'
+import { getCardCounts, getCardIds, getCardVersions } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
-import {
-  createDeck,
-  deleteVersion,
-  listDecks,
-  listVersions,
-  renameDeck,
-  saveVersion,
-} from './db/decks'
+import { createDeck, deleteVersion, listVersions, renameDeck, saveVersion } from './db/decks'
 import { getSetting, setSetting } from './db/settings'
 import { createDeckStore } from './decks'
+import { createFormatRules } from './formatRules'
 import { getFormat } from './formats'
 import { chooseImageFolder } from './imageFolder'
 
@@ -56,6 +53,14 @@ const deckId = z.number().int().positive()
 const versionId = z.number().int().positive()
 /** Also for versions. */
 const deckName = z.string().trim().min(1).max(MAX_DECK_NAME)
+const ruleDate = z.iso.date()
+const ruleChange: z.ZodType<RuleChange> = z.strictObject({
+  from: ruleDate,
+  marks: z
+    .array(z.string().regex(/^[A-Z]$/))
+    .min(1)
+    .max(26),
+})
 const copies = z.number().int().min(-MAX_COPIES).max(MAX_COPIES)
 
 /** Returns a function that stops the running downloads. */
@@ -83,17 +88,40 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     ...getCardCounts(databases.cards),
     updating: updater.isRunning(),
   }))
-  ipcMain.handle(CHANNELS.updateCards, () => updater.run())
   ipcMain.handle(CHANNELS.cancelUpdate, () => updater.cancel())
-  const browser = createCardBrowser(databases.cards, getFormat('standard'), today)
+  const rules = createFormatRules(databases.user, getFormat('standard'), today)
+  const browser = createCardBrowser(databases.cards, rules.getFormat, today)
   ipcMain.handle(CHANNELS.searchCards, (_event, query: unknown) =>
     browser.search(cardQuery.parse(query)),
   )
   ipcMain.handle(CHANNELS.getCard, (_event, id: unknown) => browser.getDetails(cardId.parse(id)))
   ipcMain.handle(CHANNELS.getCatalog, () => browser.getCatalog())
   ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))
-  const decks = createDeckStore(databases.user, browser.listForDeck)
-  ipcMain.handle(CHANNELS.listDecks, () => listDecks(databases.user))
+  const decks = createDeckStore(databases.user, browser.listForDeck, browser.getComingRules)
+  ipcMain.handle(CHANNELS.updateCards, async (): Promise<UpdateResult> => {
+    const before = decks.takeSnapshot(getCardVersions(databases.cards))
+    const result = await updater.run()
+    if (result.status !== 'done') return result
+    if (result.summary.first) return { ...result, decks: [] }
+    const after = decks.takeSnapshot(getCardVersions(databases.cards))
+    return { ...result, decks: compareDecks(before, after) }
+  })
+  ipcMain.handle(CHANNELS.getFormatRules, () =>
+    rules.describe(getFilterOptions(databases.cards).marks),
+  )
+  ipcMain.handle(CHANNELS.previewRuleChange, (_event, change: unknown) => {
+    const wanted = ruleChange.parse(change)
+    // A change in the past matters for today.
+    const date = wanted.from > today() ? wanted.from : today()
+    return decks.preview(browser.checkWith(rules.getFormatWith(wanted), date))
+  })
+  ipcMain.handle(CHANNELS.saveRuleChange, (_event, change: unknown) =>
+    rules.save(ruleChange.parse(change)),
+  )
+  ipcMain.handle(CHANNELS.deleteRuleChange, (_event, from: unknown) =>
+    rules.remove(ruleDate.parse(from)),
+  )
+  ipcMain.handle(CHANNELS.listDecks, () => decks.list())
   ipcMain.handle(CHANNELS.getDeck, (_event, id: unknown) => decks.get(deckId.parse(id)))
   ipcMain.handle(CHANNELS.createDeck, (_event, name: unknown) =>
     createDeck(databases.user, deckName.parse(name)),

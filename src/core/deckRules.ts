@@ -69,12 +69,13 @@ function checkLegality(cards: readonly DeckCard[]): DeckProblem[] {
   const refused = cards.filter((card) => card.legality.status !== 'legal')
   return groupBy(refused, (card) => card.legality.reason).map((group) => ({
     rule: 'legality',
-    message: `${group[0]!.legality.reason}: ${group.map(describe).join(', ')}.`,
+    message: `${group[0]!.legality.reason}: ${group.map(describeCard).join(', ')}.`,
     cardIds: group.map((card) => card.id),
   }))
 }
 
-const describe = (card: DeckCard) => `${card.name} ${card.setCode ?? card.setName} ${card.number}`
+export const describeCard = (card: Pick<DeckCard, 'name' | 'setCode' | 'setName' | 'number'>) =>
+  `${card.name} ${card.setCode ?? card.setName} ${card.number}`
 
 function groupBy(
   cards: readonly DeckCard[],

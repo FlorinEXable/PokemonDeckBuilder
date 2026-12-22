@@ -1,22 +1,22 @@
 import { compareCards } from '../../core/cards/compare'
-import {
-  MAX_LISTED_CHANGES,
-  type UpdateProgress,
-  type UpdateResult,
-  type UpdateSummary,
-} from '../../shared/api'
+import { MAX_LISTED_CHANGES, type UpdateProgress, type UpdateSummary } from '../../shared/api'
 import { getCardVersions, getSetDates } from '../db/cardQueries'
 import { contentHash, saveCards } from '../db/cards'
 import type { Databases } from '../db/databases'
 import { createJob, type Job } from '../job'
 import { downloadCards, type DownloadOptions } from './download'
 
+export type CardUpdateResult =
+  | { status: 'done'; summary: UpdateSummary }
+  | { status: 'cancelled' }
+  | { status: 'failed'; message: string }
+
 /** Never rejects. */
 export function createCardUpdater(
   db: Databases['cards'],
   onProgress: (progress: UpdateProgress) => void = () => {},
   download: (options: DownloadOptions) => ReturnType<typeof downloadCards> = downloadCards,
-): Job<UpdateResult> {
+): Job<CardUpdateResult> {
   return createJob(async (signal) => {
     try {
       const data = await download({ signal, onProgress })

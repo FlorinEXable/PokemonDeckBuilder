@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { CardStatus, UpdateProgress, UpdateSummary } from '../../shared/api'
+import type { DeckUpdate } from '../../shared/decks'
 
 /** Shows which cards are stored and downloads new ones. */
 export function CardUpdate({ onStatus }: { onStatus: (status: CardStatus) => void }) {
   const [status, setStatus] = useState<CardStatus>()
   const [updating, setUpdating] = useState(false)
   const [progress, setProgress] = useState<UpdateProgress>()
+  /** Your decks with cards that the last update changed, until the app closes. */
+  const [decks, setDecks] = useState<DeckUpdate[]>([])
   const [notice, setNotice] = useState<string>()
 
   const show = useCallback(
@@ -23,6 +26,7 @@ export function CardUpdate({ onStatus }: { onStatus: (status: CardStatus) => voi
       const result = await window.api.updateCards()
       const next = await window.api.getCardStatus()
       show(next)
+      if (result.status === 'done') setDecks(result.decks)
       const kept = next.cards ? ' Your existing cards are unchanged.' : ''
       if (result.status === 'failed') setNotice(`The update failed. ${result.message}${kept}`)
       if (result.status === 'cancelled') setNotice(`The update was cancelled.${kept}`)
@@ -81,6 +85,18 @@ export function CardUpdate({ onStatus }: { onStatus: (status: CardStatus) => voi
       </div>
       {notice && <p role="alert">{notice}</p>}
       {status?.lastUpdate && <Summary summary={status.lastUpdate} />}
+      {decks.length > 0 && (
+        <div data-testid="affected-decks">
+          <p>This update changed cards in your decks:</p>
+          <ul>
+            {decks.map(({ id, name, changes }) => (
+              <li key={id}>
+                <strong>{name}</strong>: {changes.join('; ')}.
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   )
 }

@@ -20,6 +20,24 @@ export interface FormatPeriod {
   banned: string[]
 }
 
+/** Other legal marks from a date on, as the user enters them. */
+export type RuleChange = Pick<FormatPeriod, 'from' | 'marks'>
+
+/** What the interface shows about a format. */
+export interface FormatRules {
+  name: string
+  /** The date the app uses. */
+  today: string
+  /** Oldest first. */
+  periods: (FormatPeriod & {
+    /** Entered by the user, and not part of the app. */
+    own: boolean
+    state: 'past' | 'current' | 'coming'
+  })[]
+  /** The marks to choose from. */
+  marks: string[]
+}
+
 export interface Legality {
   status: 'legal' | 'not-yet-legal' | 'not-legal'
   reason: string
