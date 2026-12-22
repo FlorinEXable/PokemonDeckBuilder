@@ -1,4 +1,4 @@
-import { evolutionLine } from '../../core/cards/evolution'
+import { earlierStages, evolutionLine, type EvolutionLink } from '../../core/cards/evolution'
 import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
 import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
@@ -33,6 +33,8 @@ interface Prepared {
   pokemon: Map<string, string[]>
   /** Every printing, by deckNameKey. */
   byName: Map<string, LegalityCard[]>
+  /** Every card that evolves. */
+  links: EvolutionLink[]
   /** Made when they are first needed. */
   coming?: { from: string; check: CardCheck }[]
 }
@@ -77,6 +79,7 @@ export function createCardBrowser(
       legality: new Map(cards.map((card) => [card.id, share(check(card))])),
       pokemon: new Map(pokemonCards.map((card) => [card.id, findPokemon(card.name)])),
       byName,
+      links: getEvolutionLinks(db),
     }
     return cached
   }
@@ -137,11 +140,15 @@ export function createCardBrowser(
     const facts = getDeckFacts(db, ids)
     // Once for all cards, because it reads the rules and the data version each time.
     const prepared = prepare()
-    return list(ids).map((card) => ({
-      ...card,
-      ...facts.get(card.id)!,
-      hasOtherPrintings: getNamesakes(card, prepared).printings.size > 1,
-    }))
+    return list(ids).map((card) => {
+      const { evolvesFrom, ...others } = facts.get(card.id)!
+      return {
+        ...card,
+        ...others,
+        evolvesFrom: earlierStages({ name: card.name, evolvesFrom }, prepared.links),
+        hasOtherPrintings: getNamesakes(card, prepared).printings.size > 1,
+      }
+    })
   }
 
   /** Every stored card, newest first. */
@@ -169,7 +176,7 @@ export function createCardBrowser(
   }
 
   function getEvolution(card: CardDetails['card']): CardDetails['evolution'] {
-    const line = evolutionLine(card, getEvolutionLinks(db))
+    const line = evolutionLine(card, prepare().links)
     if (!line.length) return []
     const candidates = addLegality(listExamples(db, line.flat()))
     // A legal printing stands for each name when there is one.

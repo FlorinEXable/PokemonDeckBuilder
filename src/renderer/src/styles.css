@@ -3,6 +3,7 @@
   font-family: 'Segoe UI', system-ui, sans-serif;
   line-height: 1.5;
   --line: light-dark(#d5d5d5, #444);
+  --bar: light-dark(#257de0, #338ced);
 }
 
 html,
@@ -772,6 +773,110 @@ section.deck-panel {
 
 .import-deck details {
   margin: 1rem 0;
+}
+
+/* Odds and charts */
+
+.odds {
+  max-width: 76rem;
+}
+
+.odds > h2 {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.odds-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 0 4rem;
+}
+
+.odds section h2 {
+  margin-top: 1.25rem;
+}
+
+.odds select {
+  flex: 1;
+  min-width: 0;
+  max-width: 24rem;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.hint {
+  margin: 0.5rem 0;
+  font-size: 0.85rem;
+}
+
+.stat {
+  display: block;
+}
+
+.stat dd {
+  font-size: 2.2rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.bars {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.bars caption {
+  padding-bottom: 0.25rem;
+  font-weight: 600;
+  text-align: start;
+}
+
+.bars th {
+  padding: 0.15rem 0.75rem 0.15rem 0;
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.bars thead th {
+  font-size: 0.85rem;
+}
+
+.bars th:first-child {
+  width: 11rem;
+}
+
+.bars tbody tr:hover {
+  background: light-dark(#f2f2f2, #2a2a2a);
+}
+
+.bars td {
+  padding: 0.15rem 0;
+}
+
+/* Every bar leaves the same room for its value, so that lengths can be compared. */
+.bar-cell {
+  --bar-label: 5.5rem;
+  display: flex;
+  align-items: center;
+}
+
+.bar-cell span {
+  flex: none;
+  white-space: nowrap;
+}
+
+.bar {
+  flex: none;
+  height: 0.9rem;
+  margin-right: 0.5rem;
+  border-radius: 0 4px 4px 0;
+  background: var(--bar);
 }
 
 /* Card data */

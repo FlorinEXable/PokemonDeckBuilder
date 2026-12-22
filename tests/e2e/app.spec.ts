@@ -32,14 +32,24 @@ test.afterEach(async () => {
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 })
 
+/** A Basic Pokémon, unless it says otherwise. The names are those of the main source. */
+interface FakeCard {
+  localId: string
+  name: string
+  hp?: number
+  regulationMark: string
+  category?: string
+  stage?: string
+  evolveFrom?: string
+  attacks?: { name: string; cost: string[] }[]
+  abilities?: { type: string; name: string; effect: string }[]
+}
+
 /**
  * Replaces the internet inside the app. Without `cards`, there is no connection. The sets have a
  * code for Pokémon TCG Live only when `withCodes` is true.
  */
-async function fakeInternet(
-  cards?: { localId: string; name: string; hp: number; regulationMark: string }[],
-  withCodes = false,
-) {
+async function fakeInternet(cards?: FakeCard[], withCodes = false) {
   await app!.evaluate(
     (_electron, { cards, withCodes }) => {
       const picture = 'UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/v3AgAA='
@@ -66,10 +76,10 @@ async function fakeInternet(
             data: {
               cards: [
                 ...cards.map((card) => ({
-                  ...card,
-                  id: `sv05-${card.localId}`,
                   category: 'Pokemon',
                   stage: 'Basic',
+                  ...card,
+                  id: `sv05-${card.localId}`,
                   image: 'https://example.test/' + card.localId,
                   set: { id: 'sv05' },
                 })),
@@ -566,6 +576,138 @@ test('says when a deck is ready', async () => {
   await last.getByRole('button', { name: /^Add one/ }).click()
   await expect(check).toHaveText('Ready to play in Standard')
   expect(await last.boundingBox()).toEqual(place)
+})
+
+test('shows the odds and charts of the open deck', async () => {
+  // Two printings of Pikachu and one Basic Pokémon each of 13 other names.
+  const cards = Array.from({ length: 15 }, (_, index) => ({
+    localId: String(index + 101),
+    name: index < 2 ? 'Pikachu' : `Mon${String.fromCharCode(65 + index)}`,
+    hp: 50,
+    regulationMark: 'H',
+  }))
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(cards)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name })
+  await tab('Odds').click()
+  await expect(page.getByText('Open a deck to see its odds and charts.')).toBeVisible()
+
+  // 10 Basic Pokémon, of which 4 are Pikachu from two printings, and 49 other cards.
+  await page.evaluate(async () => {
+    const id = await window.api.createDeck('Zappy')
+    await window.api.changeDeckCard(id, 'sv05-101', 3)
+    await window.api.changeDeckCard(id, 'sv05-102', 1)
+    await window.api.changeDeckCard(id, 'sv05-103', 6)
+    await window.api.changeDeckCard(id, 'me01-001', 49)
+  })
+  await page.getByRole('button', { name: 'Choose a deck' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await tab('Odds').click()
+
+  // No numbers for a deck of 59 cards, but the charts are there.
+  const odds = page.getByRole('region', { name: 'Odds' })
+  const mix = page.getByRole('region', { name: 'Card mix' })
+  await expect(odds).toContainText('The deck has 59 of 60 cards.')
+  await expect(odds).not.toContainText('%')
+  await expect(mix.getByRole('row', { name: /^Pokémon/ })).toContainText('10 (17%)')
+  await expect(page.getByRole('region', { name: 'Evolution lines' })).toContainText(
+    'No evolved Pokémon in this deck.',
+  )
+
+  await tab('Browse cards').click()
+  await page
+    .getByTestId('deck-me01-001')
+    .getByRole('button', { name: /^Add one/ })
+    .click()
+  await tab('Odds').click()
+  await expect(page.getByTestId('mulligan')).toHaveText('25.9%')
+  await expect(odds).toContainText('These odds cover plain draws only')
+
+  // The copies of both printings count together.
+  await page.getByLabel('Card', { exact: true }).selectOption({ label: 'Pikachu (4)' })
+  await expect(page.getByTestId('any-hand')).toHaveText('39.9%')
+  const byTurn = page.getByRole('table', { name: 'At least one copy drawn by your turn' })
+  await expect(byTurn.getByRole('row')).toHaveCount(12)
+  // 39.95% of hands have a Pikachu, and 74.14% have a Basic Pokémon and are kept.
+  await expect(byTurn.getByRole('row', { name: /^Opening hand/ })).toContainText('53.9%')
+  const prizes = page.getByRole('table', { name: 'Copies in your Prizes' })
+  await expect(prizes.getByRole('row', { name: /^Exactly/ })).toHaveCount(4)
+
+  // Another card keeps the mulligan chance but has its own odds. A hand of 7 Pokémon is possible, so
+  // even 50 copies are not certain.
+  await page.getByLabel('Card', { exact: true }).selectOption({ label: 'Mega (50)' })
+  await expect(byTurn.getByRole('row', { name: /^Opening hand/ })).toContainText('> 99.9%')
+  await expect(page.getByTestId('mulligan')).toHaveText('25.9%')
+})
+
+test('charts Energy and evolution lines, and counts Pokémon that can start', async () => {
+  const mark = { regulationMark: 'H' }
+  const page = await openNewDeck([
+    { ...mark, localId: '101', name: 'Scorbunny', hp: 70 },
+    {
+      ...mark,
+      localId: '102',
+      name: 'Raboot',
+      hp: 90,
+      stage: 'Stage1',
+      evolveFrom: 'Scorbunny',
+    },
+    {
+      ...mark,
+      localId: '103',
+      name: 'Cinderace',
+      hp: 160,
+      stage: 'Stage2',
+      evolveFrom: 'Raboot',
+      attacks: [{ name: 'Kick', cost: ['Fire', 'Colorless'] }],
+      abilities: [
+        {
+          type: 'Ability',
+          name: 'Explosiveness',
+          effect:
+            'If this Pokémon is in your hand when you are setting up to play, you may put it face down in the Active Spot.',
+        },
+      ],
+    },
+    { ...mark, localId: '104', name: 'Fire Energy', category: 'Energy', stage: undefined },
+  ])
+  await page.evaluate(async () => {
+    const id = await window.api.createDeck('Starters')
+    await window.api.changeDeckCard(id, 'sv05-101', 4)
+    await window.api.changeDeckCard(id, 'sv05-103', 4)
+    await window.api.changeDeckCard(id, 'sv05-104', 52)
+  })
+  const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name })
+  await tab('Decks').click()
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: 'Starters' })
+    .getByRole('button', { name: 'Open', exact: true })
+    .click()
+  await tab('Odds').click()
+
+  await expect(page.getByTestId('mulligan')).toHaveText('34.6%')
+  const odds = page.getByRole('region', { name: 'Odds' })
+  await expect(odds).toContainText(
+    'none of the 4 Basic Pokémon in the deck, nor any of the 4 Pokémon with an Ability to start in the Active Spot. Fossil',
+  )
+  await expect(page.getByTestId('other-starters')).toBeVisible()
+
+  const cells = (region: string, row: RegExp) =>
+    page.getByRole('region', { name: region }).getByRole('row', { name: row }).getByRole('cell')
+  const energy = page.getByRole('region', { name: 'Energy' })
+  await expect(energy.getByRole('columnheader')).toHaveText([
+    'Type',
+    'Basic Energy',
+    'Pokémon that need it',
+  ])
+  await expect(cells('Energy', /^Fire/)).toHaveText(['52', '4'])
+  await expect(cells('Evolution lines', /Scorbunny/)).toHaveText('4')
+  await expect(cells('Evolution lines', /Raboot/)).toHaveText('Not in the deck')
+  await expect(cells('Evolution lines', /Cinderace/)).toHaveText('4')
 })
 
 test('swaps printings and restores versions', async () => {

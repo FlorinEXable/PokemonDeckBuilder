@@ -76,6 +76,15 @@ export interface DeckCardInfo extends CardListItem {
   /** See Card. */
   stage: string | null
   tags: string[]
+  /**
+   * The names it evolves from, from first to last. A step has several names when cards with the same
+   * name evolve from different ones. Empty when it does not evolve from anything.
+   */
+  evolvesFrom: string[][]
+  /** The types in its attack costs, without Colorless, which any Energy can pay. */
+  attackTypes: string[]
+  /** Whether an Ability lets it start the game in the Active Spot, although it is not Basic. */
+  canStart: boolean
   /** Whether the same card exists in another printing. */
   hasOtherPrintings: boolean
 }

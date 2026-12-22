@@ -295,6 +295,54 @@ describe('card details', () => {
     ])
   })
 
+  it('tells a deck what its cards evolve from and which Energy types their attacks need', () => {
+    const attack = (...cost: string[]) => ({
+      name: cost.join(),
+      cost,
+      damage: 10,
+      damageSymbol: null,
+      effect: null,
+    })
+    save([
+      card('mid-1', { name: 'Charmander' }),
+      card('mid-2', { name: 'Charmeleon', stage: 'Stage 1', evolvesFrom: 'Charmander' }),
+      card('mid-3', {
+        name: 'Charizard ex',
+        stage: 'Stage 2',
+        evolvesFrom: 'Charmeleon',
+        attacks: [attack('Fire', 'Fire', 'Colorless'), attack('Fire'), attack('Darkness')],
+      }),
+      card('mid-4', { name: 'Snorlax', attacks: [attack('Colorless'), attack()] }),
+    ])
+    const facts = browser
+      .listForDeck(['mid-1', 'mid-3', 'mid-4'])
+      .map(({ id, evolvesFrom, attackTypes }) => [id, evolvesFrom, attackTypes.sort()])
+    expect(facts).toEqual([
+      ['mid-1', [], []],
+      ['mid-3', [['Charmander'], ['Charmeleon']], ['Darkness', 'Fire']],
+      ['mid-4', [], []],
+    ])
+  })
+
+  it('tells a deck which Pokémon have an Ability to start', () => {
+    const ability = (effect: string) => ({
+      abilities: [{ name: 'Ability', type: 'Ability', effect }],
+    })
+    const start =
+      'If this Pokémon is in your hand when you are setting up to play, you may put it face down in the Active Spot.'
+    save([
+      card('mid-1', { name: 'Cinderace', stage: 'Stage 2', ...ability(start) }),
+      card('mid-2', { name: 'Raboot', stage: 'Stage 1', ...ability('Draw a card.') }),
+      card('mid-3', { name: 'Scorbunny' }),
+    ])
+    const facts = browser.listForDeck(['mid-1', 'mid-2', 'mid-3'])
+    expect(facts.map(({ id, canStart }) => [id, canStart])).toEqual([
+      ['mid-1', true],
+      ['mid-2', false],
+      ['mid-3', false],
+    ])
+  })
+
   it('does not mix up ex and the older EX, which are different names', () => {
     save([
       card('mid-1', { name: 'Genesect ex' }),

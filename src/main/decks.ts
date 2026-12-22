@@ -205,6 +205,9 @@ const missingCard = (card: SavedDeckCard): DeckCard => ({
   legality: { status: 'not-legal', reason: 'No longer in the card data' },
   stage: null,
   tags: [],
+  evolvesFrom: [],
+  attackTypes: [],
+  canStart: false,
   hasOtherPrintings: false,
   missing: true,
 })
