@@ -12,7 +12,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
-| 5. Odds and test hands | Draw odds, deck statistics, practice draws | Session A done, 2026-12-22. Session B not started |
+| 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
@@ -430,6 +430,28 @@ Decided in session A:
   steps that the deck lacks. Cards that left the card data can make the Energy and evolution charts
   incomplete, and the screen then says so.
 - The simulation in the tests uses a fixed seed, so it gives the same result every time.
+
+Decided in session B:
+
+- Practice is a screen of its own, for the open deck. The shuffling and drawing are in
+  `src/core/practice.ts`, with the random source passed in.
+- The rules for which hands can be kept, and which decks are refused and why, are in `src/core/odds.ts`
+  and shared by both screens.
+- A hand that cannot start stays on screen as a mulligan until the player draws again. A hand with a
+  Basic Pokémon is kept at once, because there is nothing to choose, and the Prizes are set aside.
+- A hand that can only start with a card such as Cinderace or Snorlax Doll waits for the player to keep
+  it or take a mulligan. A chosen mulligan counts too. The odds assume that such hands are kept, so
+  practice agrees with them only when the player does so.
+- When the deck changes, the game continues with the cards it started with, and the screen says so. A new
+  hand uses the changed deck, and is refused while that deck has no odds. Opening another deck, or
+  closing the deck, ends the game.
+- A game is only kept in memory. It never reaches the saved deck or `user.db`.
+- Drawn cards are shown newest first, each with its turn. When the deck is empty, the screen says that a
+  player who cannot draw loses.
+- Not included: playing cards, search effects, and the cards drawn for either player's mulligans. The
+  screen says so.
+- The action buttons keep their places and are dimmed when they do not apply, so that a double click
+  never reaches another action.
 
 ### Phase 6: Matchups and notes (2 sessions)
 

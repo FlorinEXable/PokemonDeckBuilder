@@ -43,16 +43,22 @@ export type DeckOdds =
 /** The only source of odds for a real deck, because it refuses decks that would give wrong ones. */
 export function getDeckOdds(cards: readonly DeckCard[]): DeckOdds {
   const names = countNames(cards)
-  const basics = countCards(cards.filter(isBasicPokemon))
-  const problems = findProblems(cards, basics)
+  const problems = findDeckProblems(cards)
   if (problems.length) return { known: false, problems }
+  const basics = countBasics(cards)
   const starters = names.reduce((total, name) => total + name.starters, 0)
   return { known: true, basics, starters, mulligan: mulliganChance(starters), names }
 }
 
-const isBasicPokemon = (card: DeckCard) => card.kind === 'Pokemon' && card.stage === 'Basic'
+export const isBasicPokemon = (card: DeckCard) => card.kind === 'Pokemon' && card.stage === 'Basic'
 
-function findProblems(cards: readonly DeckCard[], basics: number): string[] {
+/** Whether a hand with this card can be kept, because it can start in the Active Spot. */
+export const canStartGame = (card: DeckCard) => isBasicPokemon(card) || card.canStart
+
+const countBasics = (cards: readonly DeckCard[]) => countCards(cards.filter(isBasicPokemon))
+
+/** Why a deck can have no odds and no practice draws. Empty when it can. */
+export function findDeckProblems(cards: readonly DeckCard[]): string[] {
   const problems: string[] = []
   const size = countCards(cards)
   if (size !== DECK_SIZE) {
@@ -70,7 +76,7 @@ function findProblems(cards: readonly DeckCard[], basics: number): string[] {
     problems.push(`The card data does not give the stage of these Pokémon: ${list(noStage)}.`)
   }
   // Without a Basic Pokémon among the known cards, one of the others could still be it.
-  if (basics === 0 && !missing.length && !noStage.length) {
+  if (countBasics(cards) === 0 && !missing.length && !noStage.length) {
     problems.push('The deck has no Basic Pokémon, and every deck needs one.')
   }
   return problems
@@ -84,7 +90,7 @@ function countNames(cards: readonly DeckCard[]): NameCount[] {
     const kind = basicEnergyType(card.name) ? 'Basic Energy' : card.kind
     const entry = names.get(key) ?? { key, name: card.name, kind, copies: 0, starters: 0 }
     entry.copies += card.count
-    if (isBasicPokemon(card) || card.canStart) entry.starters += card.count
+    if (canStartGame(card)) entry.starters += card.count
     names.set(key, entry)
   }
   return [...names.values()]
