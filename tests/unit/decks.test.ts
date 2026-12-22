@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { countCards, groupDeck } from '../../src/core/deck'
+import type { CardCheck } from '../../src/core/rotation'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
 import {
   createDeck,
@@ -35,13 +36,19 @@ const card = (id: string, changes: Partial<DeckCardInfo> = {}): DeckCardInfo => 
 let folder: string
 let databases: Databases
 let stored: DeckCardInfo[]
+let coming: { from: string; check: CardCheck }[]
 let decks: ReturnType<typeof createDeckStore>
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'deck-builder-decks-'))
   databases = openDatabases(folder)
   stored = [card('mid-1'), card('mid-2', { name: 'Poké Ball', kind: 'Item' })]
-  decks = createDeckStore(databases.user, (ids) => stored.filter(({ id }) => ids.includes(id)))
+  coming = []
+  decks = createDeckStore(
+    databases.user,
+    (ids) => stored.filter(({ id }) => ids.includes(id)),
+    () => coming,
+  )
 })
 
 afterEach(() => {

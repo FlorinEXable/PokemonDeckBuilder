@@ -1,5 +1,5 @@
 import type { Card, CardSet } from '../shared/cards'
-import type { Format, Legality } from '../shared/legality'
+import type { Format, FormatPeriod, Legality } from '../shared/legality'
 import { nameKey } from './cards/normalize'
 
 export type LegalityCard = Pick<
@@ -21,12 +21,7 @@ export function createLegalityChecker(
   cards: readonly LegalityCard[],
   sets: readonly LegalitySet[],
 ): (card: LegalityCard) => Legality {
-  const period = format.periods
-    .filter(({ from }) => from <= date)
-    .reduce<Format['periods'][number] | undefined>(
-      (latest, next) => (latest && latest.from > next.from ? latest : next),
-      undefined,
-    )
+  const period = periodOn(format, date)
   if (!period) {
     return () => notLegal(`The app has no ${format.name} rules for ${date}`)
   }
@@ -91,6 +86,16 @@ export function createLegalityChecker(
       card.mark ? `Regulation mark ${card.mark} is not legal` : 'It has no regulation mark',
     )
   }
+}
+
+/** The rules in force on a date. */
+export function periodOn(format: Pick<Format, 'periods'>, date: string): FormatPeriod | undefined {
+  return format.periods
+    .filter(({ from }) => from <= date)
+    .reduce<FormatPeriod | undefined>(
+      (latest, next) => (latest && latest.from > next.from ? latest : next),
+      undefined,
+    )
 }
 
 const isPokemon = (card: LegalityCard) => card.category === 'Pokemon'

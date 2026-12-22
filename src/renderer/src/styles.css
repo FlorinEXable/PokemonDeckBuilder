@@ -769,3 +769,27 @@ details ul {
   max-height: 16rem;
   overflow: auto;
 }
+
+/* Rotation */
+
+.format-rules {
+  max-width: 60rem;
+}
+
+.format-rules h2:first-child {
+  margin-top: 0.5rem;
+}
+
+.rule-change {
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  align-items: end;
+}
+
+.rule-change fieldset {
+  margin: 0;
+}
+
+.rule-change fieldset .row {
+  gap: 1rem;
+}

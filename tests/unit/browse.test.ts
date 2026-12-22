@@ -112,7 +112,11 @@ beforeEach(() => {
   databases = openDatabases(folder)
   save(CARDS)
   date = '2026-12-22'
-  browser = createCardBrowser(databases.cards, getFormat('standard'), () => date)
+  browser = createCardBrowser(
+    databases.cards,
+    () => getFormat('standard'),
+    () => date,
+  )
 })
 
 afterEach(() => {

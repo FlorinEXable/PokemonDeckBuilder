@@ -11,6 +11,34 @@ export interface DeckSummary {
   cards: number
   /** ISO date and time. */
   updatedAt: string
+  /** Descriptions of the cards that are not legal now. */
+  notLegal: string[]
+  /** See Deck. */
+  rotation: RotationWarning[]
+}
+
+/** Cards of a deck that a coming rule change makes illegal. */
+export interface RotationWarning {
+  /** The date of the change, as YYYY-MM-DD. */
+  from: string
+  /** Descriptions of the cards. */
+  cards: string[]
+}
+
+/** A deck that would lose cards under other rules. */
+export interface AffectedDeck {
+  id: number
+  name: string
+  /** Descriptions of the cards it would lose. */
+  cards: string[]
+}
+
+/** What a card update changed in a deck. */
+export interface DeckUpdate {
+  id: number
+  name: string
+  /** One sentence per card. */
+  changes: string[]
 }
 
 export interface Deck {
@@ -20,6 +48,8 @@ export interface Deck {
   cards: DeckCard[]
   /** Why it cannot be played yet. Empty when it follows every rule. */
   problems: DeckProblem[]
+  /** What coming rule changes take from it, first change first. */
+  rotation: RotationWarning[]
   /** Whether there is a change of its cards to undo. */
   canUndo: boolean
 }

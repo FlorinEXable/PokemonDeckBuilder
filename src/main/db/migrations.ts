@@ -147,4 +147,10 @@ export const userMigrations: Migrations = [
      number     TEXT NOT NULL,
      PRIMARY KEY (version_id, card_id)
    ) STRICT, WITHOUT ROWID;`,
+  `CREATE TABLE format_overrides (
+     format    TEXT NOT NULL,
+     from_date TEXT NOT NULL,
+     marks     TEXT NOT NULL, -- JSON list
+     PRIMARY KEY (format, from_date)
+   ) STRICT, WITHOUT ROWID;`,
 ]

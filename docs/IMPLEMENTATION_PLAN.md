@@ -10,7 +10,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 0. Foundation | An empty app that starts, with tests and a working database | Done, 2026-12-22 |
 | 1. Card database | All current cards on your PC, with an Update button | Done, 2026-12-22 |
 | 2. Card browser | Search, filter and view cards | Done, 2026-12-22 |
-| 3. Deck builder | Build, save and validate decks; manage rotation | Sessions A and B done, 2026-12-22. C not started |
+| 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Not started |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Not started |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Not started |
@@ -131,7 +131,8 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 - `deck_cards`: deck, card id, count, plus a copy of name, set name, set code and number, so a deck
   stays readable even if a card id changes
 - `deck_versions`, `deck_version_cards`: saved snapshots of a deck, with the same card columns
-- `matchups`, `collection`, `settings`, `format_overrides`
+- `format_overrides`: the user's own rule changes: format, date and legal marks
+- `settings`; `matchups` and `collection` come with their phases
 
 ### Updating
 
@@ -142,7 +143,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 4. Replace the contents of `cards.db` in one transaction. If anything fails, the old data stays. This
    gives the same safety as swapping a temporary database file, without closing the database.
 5. Show a summary: new sets, sets with a new date, new, changed and removed cards, and things to
-   look at. Saved decks affected are added in phase 3, when decks exist.
+   look at. Below it, until the app closes, the saved decks with cards that the update changed.
 
 A malformed answer, an empty known set or a large gap in the card count stops the update. New sets,
 unknown marks and single odd cards are reported instead, so they never block a new release.
@@ -201,6 +202,8 @@ For a printing on a given date, stop at the first rule that applies:
 Every result includes its reason. A new set is legal on the second Friday after its release;
 a set's own date can replace that.
 Checking by date allows a **rotation preview**: "which of my decks break if H leaves in April?"
+The user can add rule changes on the Rotation screen. They are kept in `user.db` and win over a period of
+`data/formats.json` with the same date.
 A mark the app does not recognise raises a notice and is never assumed legal.
 
 For rule 5, Trainers and Energy are matched by name. Pokémon must be the same in everything that
@@ -310,6 +313,20 @@ Decided in session B:
   undone. Copying a deck does not copy its versions, and deleting a deck deletes them.
 - Swapping replaces all copies of a printing. It offers only printings of the same card, by the
   comparison in section 5. Mixed printings are made with + and −.
+
+Decided in session C:
+
+- The Rotation screen lists the rules by date and tries out others: a date and the marks legal from then
+  on. It shows at once which decks lose which cards, and changes nothing until the change is saved.
+- A preview compares with today. For a date that has passed, it uses the new marks on today's date.
+- Only marks and dates can be entered. Bans and the other rules stay in `data/formats.json`, and a rule
+  change by the user keeps the bans in force on its date.
+- The app suggests the current marks and the next anniversary of the current rules. That date is a guess,
+  and the screen says so.
+- The deck list and the check of the open deck warn about coming changes. A card is listed only at the
+  first change that takes it. These warnings do not make a deck "not ready", because it can still be played.
+- A user's change stays after an app update brings official rules for the same date or an earlier one,
+  until it is removed. The Rotation screen then says that it overrides them, and shows their marks.
 
 ### Phase 4: Import and export (1 session)
 

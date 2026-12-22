@@ -6,15 +6,18 @@ import { MAX_COPIES, type DeckSummary, type DeckVersion } from '../../shared/dec
 export type SavedCard = Pick<CardListItem, 'id' | 'name' | 'setName' | 'setCode' | 'number'>
 export type SavedDeckCard = SavedCard & { count: number }
 
+/** Legality is not stored, so the caller must add it. */
+export type SavedDeckSummary = Omit<DeckSummary, 'notLegal' | 'rotation'>
+
 /** Last changed first. */
-export function listDecks(db: DatabaseSync): DeckSummary[] {
+export function listDecks(db: DatabaseSync): SavedDeckSummary[] {
   return db
     .prepare(
       `SELECT id, name, updated_at AS updatedAt,
               (SELECT COALESCE(SUM(count), 0) FROM deck_cards WHERE deck_id = decks.id) AS cards
        FROM decks ORDER BY updated_at DESC, id DESC`,
     )
-    .all() as unknown as DeckSummary[]
+    .all() as unknown as SavedDeckSummary[]
 }
 
 export function getSavedDeck(
