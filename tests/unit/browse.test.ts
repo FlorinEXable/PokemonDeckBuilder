@@ -324,7 +324,7 @@ describe('card details', () => {
     ])
   })
 
-  it('tells a deck which Pokémon have an Ability to start', () => {
+  it('tells a deck which other cards can start in the Active Spot', () => {
     const ability = (effect: string) => ({
       abilities: [{ name: 'Ability', type: 'Ability', effect }],
     })
@@ -334,12 +334,25 @@ describe('card details', () => {
       card('mid-1', { name: 'Cinderace', stage: 'Stage 2', ...ability(start) }),
       card('mid-2', { name: 'Raboot', stage: 'Stage 1', ...ability('Draw a card.') }),
       card('mid-3', { name: 'Scorbunny' }),
+      trainer('mid-4', {
+        name: 'Snorlax Doll',
+        trainerType: 'Item',
+        effect:
+          'If this card is in your hand when you are setting up to play, you may put it face down in the Active Spot or on your Bench as if it were a 120-HP Basic {C} Pokémon.',
+      }),
+      trainer('mid-5', {
+        name: 'Salvatore',
+        trainerType: 'Supporter',
+        effect: 'You can use this card on a Pokémon you put down when you were setting up to play.',
+      }),
     ])
-    const facts = browser.listForDeck(['mid-1', 'mid-2', 'mid-3'])
+    const facts = browser.listForDeck(['mid-1', 'mid-2', 'mid-3', 'mid-4', 'mid-5'])
     expect(facts.map(({ id, canStart }) => [id, canStart])).toEqual([
       ['mid-1', true],
       ['mid-2', false],
       ['mid-3', false],
+      ['mid-4', true],
+      ['mid-5', false],
     ])
   })
 

@@ -4,7 +4,7 @@ import { countCards, DECK_SIZE, groupDeck, isUnknown } from './deck'
 
 /**
  * Odds of plain draws, after the setup in GAME_RULES.md section 5: draw 7 cards, again until there is
- * a Pokémon among them that can start, then set aside 6 Prizes. Cards that search or draw are not
+ * a card among them that can start, then set aside 6 Prizes. Cards that search or draw are not
  * considered, nor are the extra cards for the opponent's mulligans.
  */
 
@@ -33,7 +33,7 @@ export type DeckOdds =
       known: true
       /** Basic Pokémon in the deck. */
       basics: number
-      /** Those, and the Pokémon with an Ability to start. A hand with only the latter counts as kept. */
+      /** Those, and the cards whose text lets them start. A hand with only the latter counts as kept. */
       starters: number
       mulligan: number
       /** Sorted by kind, then by name. */
@@ -90,7 +90,7 @@ function countNames(cards: readonly DeckCard[]): NameCount[] {
   return [...names.values()]
 }
 
-/** The chance that a hand has no Pokémon that can start. The same for every new hand. */
+/** The chance that a hand has no card that can start. The same for every new hand. */
 export function mulliganChance(starters: number): number {
   return 1 - chanceInCards(starters, HAND_SIZE)
 }
@@ -104,11 +104,10 @@ type Copies = Pick<NameCount, 'copies' | 'starters'>
 
 /**
  * The chance of each number of copies in the opening hand that is kept, starting with 0 copies.
- * `deckStarters` counts every Pokémon in the deck that can start, including the copies.
+ * `deckStarters` counts every card in the deck that can start, including the copies.
  */
 export function handChances({ copies, starters }: Copies, deckStarters: number): number[] {
-  if (deckStarters < 1)
-    throw new RangeError('Without a Pokémon that can start no hand can be kept.')
+  if (deckStarters < 1) throw new RangeError('Without a card that can start no hand can be kept.')
   const kept = choose(DECK_SIZE, HAND_SIZE) - choose(DECK_SIZE - deckStarters, HAND_SIZE)
   const others = DECK_SIZE - copies
   return upTo(Math.min(copies, HAND_SIZE), (inHand) => {

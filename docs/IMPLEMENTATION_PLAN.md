@@ -412,8 +412,8 @@ Decided in session A:
 - The odds follow the real setup: a hand without a Basic Pokémon is drawn again. So 4 copies of a Basic
   Pokémon, in a deck with 10, are in the opening hand in 53.9% of games, not 39.9%. The screen also
   shows the chance in any 7 random cards, which is the 39.9%.
-- A hand whose only Pokémon to start with has an Ability for it, such as Cinderace, counts as kept. The
-  screen says so. Such cards are found by the text of the Ability.
+- A hand that can only start with a card such as Cinderace or Snorlax Doll counts as kept. The screen
+  says so. Such cards are found by their text.
 - Turn N is the player's own turn N, up to 10. Going first or second gives the same chance, because both
   players draw at the start of each of their turns, also the first. The screen says so instead of
   offering a choice that changes nothing.

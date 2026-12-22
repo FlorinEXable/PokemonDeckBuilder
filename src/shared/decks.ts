@@ -83,7 +83,7 @@ export interface DeckCardInfo extends CardListItem {
   evolvesFrom: string[][]
   /** The types in its attack costs, without Colorless, which any Energy can pay. */
   attackTypes: string[]
-  /** Whether an Ability lets it start the game in the Active Spot, although it is not Basic. */
+  /** Whether its text lets it start in the Active Spot, although it is not a Basic Pokémon. */
   canStart: boolean
   /** Whether the same card exists in another printing. */
   hasOtherPrintings: boolean

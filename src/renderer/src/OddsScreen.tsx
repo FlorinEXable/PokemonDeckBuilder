@@ -90,13 +90,13 @@ function Odds({ cards }: { cards: DeckCard[] }) {
       <p className="hint">
         The chance that a hand of {HAND_SIZE} has none of the {basics} Basic Pokémon in the deck
         {starters > basics &&
-          `, nor any of the ${starters - basics} Pokémon with an Ability to start in the Active Spot`}
+          `, nor any of the ${starters - basics} other cards that can start in the Active Spot`}
         . Fossil Items do not count.
       </p>
       {starters > basics && (
         <p className="hint" data-testid="other-starters">
-          All odds here assume that you keep a hand that can only start with such an Ability,
-          although you may take a mulligan.
+          All odds here assume that you keep a hand that can only start with such a card, although
+          you may take a mulligan.
         </p>
       )}
       <p className="row">
@@ -144,7 +144,7 @@ function CardOdds({ card, starters }: { card: NameCount; starters: number }) {
       <p className="hint">
         In any {HAND_SIZE} random cards the chance is{' '}
         <span data-testid="any-hand">{formatChance(chanceInCards(card.copies, HAND_SIZE))}</span>.
-        The opening hand can differ, because a hand without a Pokémon that can start is drawn again.
+        The opening hand can differ, because a hand without a card that can start is drawn again.
       </p>
       <BarTable
         caption="Copies in your Prizes"

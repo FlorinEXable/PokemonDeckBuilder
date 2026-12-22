@@ -692,7 +692,7 @@ test('charts Energy and evolution lines, and counts Pokémon that can start', as
   await expect(page.getByTestId('mulligan')).toHaveText('34.6%')
   const odds = page.getByRole('region', { name: 'Odds' })
   await expect(odds).toContainText(
-    'none of the 4 Basic Pokémon in the deck, nor any of the 4 Pokémon with an Ability to start in the Active Spot. Fossil',
+    'none of the 4 Basic Pokémon in the deck, nor any of the 4 other cards that can start in the Active Spot. Fossil',
   )
   await expect(page.getByTestId('other-starters')).toBeVisible()
 

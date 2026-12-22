@@ -127,6 +127,15 @@ describe('odds of a deck', () => {
     })
   })
 
+  it('keeps a hand with Snorlax Doll, which is not the Basic Pokémon a deck needs', () => {
+    const doll = card('Snorlax Doll', 4, { canStart: true })
+    expect(oddsOf(pokemon('Snorlax', 4), doll, energy(52))).toMatchObject({
+      basics: 4,
+      starters: 8,
+    })
+    expect(getDeckOdds([doll, energy(56)]).known).toBe(false)
+  })
+
   it('knows a Basic Energy that left the card data by its name', () => {
     const { names } = oddsOf(pokemon('Pikachu', 4), missing('Basic Fire Energy', 56))
     expect(names[1]).toMatchObject({ kind: 'Basic Energy', copies: 56, starters: 0 })

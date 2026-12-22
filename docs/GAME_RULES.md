@@ -131,11 +131,17 @@ opponent may draw 1 card for each extra mulligan taken. They draw only after the
 mulligans has placed an Active Pokémon, and say first how many they will draw. Basic Pokémon drawn
 this way may go on the Bench, but the Active Pokémon stays.
 
-**Abilities to start:** Cinderace (ME01 028) may be put face down in the Active Spot when it is in the
+**Other cards that can start:** Cinderace (ME01 028) may be put face down in the Active Spot when it is in the
 hand during setup. With it and no Basic Pokémon, the player may keep the hand or take a mulligan. The
 deck still needs a Basic Pokémon
 ([Bulbapedia](https://bulbapedia.bulbagarden.net/wiki/Cinderace_(Mega_Evolution_28)); no official text
 found).
+
+Snorlax Doll (PAR 175, an Item with mark G) may be put there too, or on the Bench, "as if it were" a Basic
+Pokémon. Drawn for the opponent's mulligans it can only go on the Bench, because the Active Pokémon is
+already placed ([TPCi Rules Team, 2023-11-09](https://compendium.pokegym.net/category/5-trainers/snorlax-doll)).
+*Assumed, not confirmed: a hand with only the Doll can be kept, and the Doll is not the Basic Pokémon
+that a deck needs.*
 
 ## 6. Turn
 

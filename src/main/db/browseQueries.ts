@@ -108,6 +108,9 @@ export interface DeckFacts {
   canStart: boolean
 }
 
+/** On cards that can start the game although they are not Basic Pokémon: Cinderace, Snorlax Doll. */
+const SETUP_TEXT = '%in your hand when you are setting up to play%'
+
 /** By card id. */
 export function getDeckFacts(db: DatabaseSync, ids: string[]): Map<string, DeckFacts> {
   const rows = db
@@ -116,12 +119,15 @@ export function getDeckFacts(db: DatabaseSync, ids: string[]): Map<string, DeckF
               (SELECT json_group_array(tag) FROM card_tags WHERE card_id = cards.id) AS tags,
               (SELECT json_group_array(DISTINCT value) FROM attacks, json_each(attacks.cost)
                WHERE card_id = cards.id AND value <> 'Colorless') AS attackTypes,
-              EXISTS (SELECT 1 FROM abilities WHERE card_id = cards.id
-                      AND effect LIKE '%in your hand when you are setting up to play%') AS canStart
-       FROM cards WHERE id IN (SELECT value FROM json_each(?))`,
+              (cards.effect LIKE $setup OR EXISTS
+                (SELECT 1 FROM abilities WHERE card_id = cards.id AND effect LIKE $setup)) AS canStart
+       FROM cards WHERE id IN (SELECT value FROM json_each($ids))`,
     )
-    .all(JSON.stringify(ids)) as unknown as (Pick<DeckFacts, 'stage' | 'evolvesFrom'> &
-    Record<'id' | 'tags' | 'attackTypes', string> & { canStart: number })[]
+    .all({ $ids: JSON.stringify(ids), $setup: SETUP_TEXT }) as unknown as (Pick<
+    DeckFacts,
+    'stage' | 'evolvesFrom'
+  > &
+    Record<'id' | 'tags' | 'attackTypes', string> & { canStart: number | null })[]
   return new Map(
     rows.map(({ id, tags, attackTypes, canStart, ...facts }) => [
       id,
