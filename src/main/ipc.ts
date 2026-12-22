@@ -1,24 +1,40 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
-import { createLegalityChecker } from '../core/legality'
-import {
-  CHANNELS,
-  SETTING_KEYS,
-  type AppStatus,
-  type CardMatch,
-  type CardStatus,
-} from '../shared/api'
+import { CHANNELS, SETTING_KEYS, type AppStatus, type CardStatus } from '../shared/api'
+import { SORTS, type CardQuery } from '../shared/browse'
+import { createCardBrowser } from './cards/browse'
+import type { ImageStore } from './cards/images'
 import { createCardUpdater, type CardUpdater } from './cards/update'
-import { findCardsByName, getCardCounts, getLegalityData } from './db/cardQueries'
+import { getFilterOptions } from './db/browseQueries'
+import { getCardCounts } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
 import { getSetting, setSetting } from './db/settings'
 import { getFormat } from './formats'
+import { chooseImageFolder } from './imageFolder'
 
 const settingKey = z.enum(SETTING_KEYS)
 const settingValue = z.string().max(10_000)
-const cardName = z.string().max(200)
+const choices = z.array(z.string().max(100)).max(200)
+const hp = z.number().int().nullable()
+const cardQuery: z.ZodType<CardQuery> = z.strictObject({
+  text: z.string().max(200),
+  searchCardText: z.boolean(),
+  sort: z.enum(SORTS),
+  legality: z.array(z.enum(['legal', 'not-yet-legal', 'not-legal'])).max(3),
+  sets: choices,
+  kinds: choices,
+  types: choices,
+  stages: choices,
+  marks: choices,
+  rarities: choices,
+  weaknesses: choices,
+  tags: choices,
+  retreats: z.array(z.number().int()).max(20),
+  hpMin: hp,
+  hpMax: hp,
+})
 
-export function registerIpc(databases: Databases): { updater: CardUpdater } {
+export function registerIpc(databases: Databases, images: ImageStore): { updater: CardUpdater } {
   const updater = createCardUpdater(databases.cards, (progress) => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send(CHANNELS.updateProgress, progress)
@@ -43,19 +59,15 @@ export function registerIpc(databases: Databases): { updater: CardUpdater } {
   }))
   ipcMain.handle(CHANNELS.updateCards, () => updater.run())
   ipcMain.handle(CHANNELS.cancelUpdate, () => updater.cancel())
-  ipcMain.handle(CHANNELS.findCards, (_event, name: unknown): CardMatch[] => {
-    const found = findCardsByName(databases.cards, cardName.parse(name))
-    const { cards, sets } = getLegalityData(databases.cards)
-    const check = createLegalityChecker(getFormat('standard'), today(), cards, sets)
-    return found.map((card) => ({
-      id: card.id,
-      name: card.name,
-      setName: card.setName,
-      number: card.number,
-      mark: card.mark,
-      legality: check(card),
-    }))
-  })
+  const searchCards = createCardBrowser(databases.cards, getFormat('standard'), today)
+  ipcMain.handle(CHANNELS.searchCards, (_event, query: unknown) =>
+    searchCards(cardQuery.parse(query)),
+  )
+  ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))
+  ipcMain.handle(CHANNELS.getImageFolder, () => images.getFolder())
+  ipcMain.handle(CHANNELS.chooseImageFolder, (event) =>
+    chooseImageFolder(BrowserWindow.fromWebContents(event.sender)!, images, databases.user),
+  )
   return { updater }
 }
 

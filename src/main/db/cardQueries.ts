@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { CardVersion } from '../../core/cards/compare'
 import type { LegalityCard, LegalitySet } from '../../core/legality'
-import { MAX_MATCHES, type CardMatch, type CardStatus, type UpdateSummary } from '../../shared/api'
+import type { CardStatus, UpdateSummary } from '../../shared/api'
 import type { ImageCard } from '../cards/images'
 
 /** Everything that must be equal for two Pokémon to be the same card. See LegalityCard. */
@@ -62,25 +62,9 @@ export function getLegalityData(db: DatabaseSync): {
   }
 }
 
-export type FoundCard = LegalityCard & Omit<CardMatch, 'legality'>
-
-export function findCardsByName(db: DatabaseSync, name: string): FoundCard[] {
-  // Only letters and numbers reach the query, so nothing in it can act as search syntax.
-  const words = name.normalize('NFC').match(/[\p{L}\p{N}]+/gu)
-  if (!words) return []
-  const query = `name : (${words.map((word) => `"${word}" *`).join(' AND ')})`
-  return db
-    .prepare(
-      `SELECT cards.id, set_id AS setId, cards.name, category, mark, energy_type AS energyType,
-              number, sets.name AS setName, ${GAME_TEXT}
-       FROM card_search
-       JOIN cards ON cards.id = card_search.card_id
-       JOIN sets ON sets.id = cards.set_id
-       WHERE card_search MATCH ?
-       ORDER BY sets.release_date DESC, sets.id, cards.number
-       LIMIT ${MAX_MATCHES}`,
-    )
-    .all(query) as unknown as FoundCard[]
+/** Changes with every successful update. */
+export function getDataVersion(db: DatabaseSync): number {
+  return Number(db.prepare('SELECT MAX(id) AS id FROM update_log').get()?.['id'] ?? 0)
 }
 
 export function getImageCard(db: DatabaseSync, id: string): ImageCard | undefined {

@@ -13,7 +13,10 @@ const api: AppApi = {
     ipcRenderer.on(CHANNELS.updateProgress, handler)
     return () => ipcRenderer.off(CHANNELS.updateProgress, handler)
   },
-  findCards: (name) => ipcRenderer.invoke(CHANNELS.findCards, name),
+  searchCards: (query) => ipcRenderer.invoke(CHANNELS.searchCards, query),
+  getFilterOptions: () => ipcRenderer.invoke(CHANNELS.getFilterOptions),
+  getImageFolder: () => ipcRenderer.invoke(CHANNELS.getImageFolder),
+  chooseImageFolder: () => ipcRenderer.invoke(CHANNELS.chooseImageFolder),
 }
 
 contextBridge.exposeInMainWorld('api', api)

@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardSources } from '../../src/main/cards/config'
 import { NO_SUCH_CARD_URL } from '../../src/main/cards/fallbackImages'
 import { createImageStore, type ImageCard } from '../../src/main/cards/images'
@@ -118,6 +118,49 @@ describe('card pictures', () => {
     answers[`${MAIN}/high.webp`] = image('<html>')
     await expect(store().get('sv05-001')).rejects.toThrow(/not a WebP or PNG/)
     expect(existsSync(folder)).toBe(false)
+  })
+
+  it('moves its pictures to a new folder and leaves other files alone', async () => {
+    const images = store()
+    await images.get('sv05-001')
+    await images.get('svp-085')
+    writeFileSync(join(folder, 'holiday.png'), 'mine')
+    const target = join(folder, '..', 'other drive', 'pictures')
+    await images.setFolder(target)
+    await images.moveFrom(folder)
+    expect(readdirSync(target).sort()).toEqual(['sv05-001.webp', 'svp-085.png'])
+    expect(readdirSync(folder)).toEqual(['holiday.png'])
+
+    const asked = requests.length
+    expect((await images.get('sv05-001'))?.type).toBe('image/webp')
+    expect(requests).toHaveLength(asked)
+  })
+
+  it('removes the old folder when it is empty, and accepts one that never existed', async () => {
+    const images = store()
+    await images.get('sv05-001')
+    const target = join(folder, '..', 'new')
+    await images.setFolder(target)
+    await images.moveFrom(folder)
+    expect(existsSync(folder)).toBe(false)
+    await images.moveFrom(folder)
+    expect(readdirSync(target)).toEqual(['sv05-001.webp'])
+  })
+
+  it('keeps the current folder when the new one cannot be used', async () => {
+    const images = store()
+    mkdirSync(folder)
+    writeFileSync(join(folder, 'file'), '')
+    await expect(images.setFolder(join(folder, 'file', 'pictures'))).rejects.toThrow()
+    expect(images.getFolder()).toBe(folder)
+  })
+
+  it('still shows a picture that cannot be saved', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    writeFileSync(folder, 'a file in the way')
+    expect((await store().get('sv05-001'))?.type).toBe('image/webp')
+    expect(log).toHaveBeenCalledOnce()
+    log.mockRestore()
   })
 
   it('refuses ids that point outside the folder, and unknown cards', async () => {

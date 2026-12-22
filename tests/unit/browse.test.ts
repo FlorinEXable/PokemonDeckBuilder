@@ -1,0 +1,254 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createCardBrowser } from '../../src/main/cards/browse'
+import { getFilterOptions } from '../../src/main/db/browseQueries'
+import { saveCards } from '../../src/main/db/cards'
+import { openDatabases, type Databases } from '../../src/main/db/databases'
+import { getFormat } from '../../src/main/formats'
+import type { UpdateSummary } from '../../src/shared/api'
+import { EMPTY_QUERY, NO_VALUE, type CardQuery } from '../../src/shared/browse'
+import type { Card, CardSet } from '../../src/shared/cards'
+
+const set = (id: string, releaseDate: string | null): CardSet => ({
+  id,
+  name: `Set ${id}`,
+  seriesId: 'sv',
+  seriesName: 'S&V',
+  liveCode: id.toUpperCase(),
+  releaseDate,
+  legalFrom: null,
+  logo: null,
+  symbol: null,
+})
+
+const card = (id: string, changes: Partial<Card> = {}): Card => ({
+  id,
+  setId: id.split('-')[0]!,
+  number: id.split('-')[1]!,
+  name: 'Pikachu',
+  category: 'Pokemon',
+  hp: 60,
+  stage: 'Basic',
+  evolvesFrom: null,
+  retreat: 1,
+  mark: 'H',
+  rarity: 'Common',
+  artist: null,
+  trainerType: null,
+  energyType: null,
+  effect: null,
+  image: null,
+  types: ['Lightning'],
+  attacks: [],
+  abilities: [],
+  weaknesses: [{ type: 'Fighting', value: '×2' }],
+  resistances: [],
+  tags: [],
+  variants: [],
+  ...changes,
+})
+
+const other = { hp: null, stage: null, retreat: null, types: [], weaknesses: [] }
+const trainer = (id: string, changes: Partial<Card>) =>
+  card(id, { category: 'Trainer', ...other, ...changes })
+const energy = (id: string, changes: Partial<Card>) =>
+  card(id, { category: 'Energy', ...other, ...changes })
+
+const SETS = [
+  set('old', '2023-03-31'),
+  set('mid', '2024-03-22'),
+  set('new', '2026-12-18'),
+  set('tba', null),
+]
+const CARDS = [
+  card('mid-10'),
+  card('mid-2', {
+    name: 'Flabébé',
+    hp: 30,
+    types: ['Psychic'],
+    weaknesses: [{ type: 'Metal', value: '×2' }],
+    retreat: 0,
+  }),
+  card('mid-B', {
+    name: 'Raichu ex',
+    hp: 260,
+    stage: 'Stage 1',
+    retreat: 2,
+    rarity: 'Double rare',
+    tags: ['ex', 'Rule Box', 'Tera'],
+    abilities: [{ name: 'Static Field', type: 'Ability', effect: 'Prevent all damage.' }],
+    attacks: [
+      { name: 'Thunder', cost: [], damage: 200, damageSymbol: null, effect: 'Discard 2 {R}.' },
+    ],
+  }),
+  card('old-1', { mark: 'G', hp: 70 }),
+  card('new-1', { mark: 'J', hp: 80, types: ['Fire'] }),
+  card('tba-1', { mark: 'J', hp: 90 }),
+  trainer('mid-3', { name: "Boss's Orders", trainerType: 'Supporter', effect: 'Find Pikachu.' }),
+  trainer('mid-4', { name: 'Poké Ball', trainerType: 'Item' }),
+  trainer('old-2', { name: 'Mystery', mark: null }),
+  energy('old-3', {
+    name: 'Basic Fire Energy',
+    energyType: 'Basic',
+    types: ['Fire'],
+    mark: null,
+    rarity: null,
+  }),
+  energy('mid-5', { name: 'Jet Energy', energyType: 'Special' }),
+]
+
+let folder: string
+let databases: Databases
+let date: string
+let browse: ReturnType<typeof createCardBrowser>
+
+const save = (cards: Card[]) =>
+  saveCards(databases.cards, { sets: SETS, cards }, {} as UpdateSummary)
+
+beforeEach(() => {
+  folder = mkdtempSync(join(tmpdir(), 'deck-builder-browse-'))
+  databases = openDatabases(folder)
+  save(CARDS)
+  date = '2026-12-22'
+  browse = createCardBrowser(databases.cards, getFormat('standard'), () => date)
+})
+
+afterEach(() => {
+  databases.close()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+const ids = (query: Partial<CardQuery>) =>
+  browse({ ...EMPTY_QUERY, ...query }).map((found) => found.id)
+const sorted = (query: Partial<CardQuery>) => ids(query).sort()
+
+describe('searching cards', () => {
+  it('returns every card when nothing is asked', () => {
+    expect(ids({})).toHaveLength(CARDS.length)
+    expect(browse({ ...EMPTY_QUERY, text: 'flab' })).toEqual([
+      {
+        id: 'mid-2',
+        name: 'Flabébé',
+        setName: 'Set mid',
+        setCode: 'MID',
+        number: '2',
+        mark: 'H',
+        legality: { status: 'legal', reason: 'Regulation mark H is legal' },
+      },
+    ])
+  })
+
+  it('matches the start of words in names, without accents', () => {
+    expect(ids({ text: 'flabe' })).toEqual(['mid-2'])
+    expect(ids({ text: 'orders boss' })).toEqual(['mid-3'])
+    expect(ids({ text: "boss's ord" })).toEqual(['mid-3'])
+    expect(ids({ text: 'labe' })).toEqual([])
+    expect(ids({ text: 'thunder' })).toEqual([])
+  })
+
+  it('searches attacks, Abilities and effects when asked', () => {
+    for (const text of ['thunder', 'static fi', 'prevent', 'discard fire', 'raichu prevent']) {
+      expect(ids({ text, searchCardText: true })).toEqual(['mid-B'])
+    }
+    expect(ids({ text: 'pikachu', searchCardText: true })).toContain('mid-3')
+    expect(ids({ text: 'pikachu' })).not.toContain('mid-3')
+  })
+
+  it('treats search syntax as plain text', () => {
+    for (const searchCardText of [true, false]) {
+      for (const text of ['flabebe" OR "x', 'effects : x', 'NOT flabebe', 'NEAR(a b)']) {
+        expect(ids({ text, searchCardText })).toEqual([])
+      }
+      // Nothing to search for yet.
+      for (const text of ['', ' ', '"', '*', '(']) {
+        expect(ids({ text, searchCardText })).toHaveLength(CARDS.length)
+      }
+    }
+  })
+})
+
+describe('filtering cards', () => {
+  it.each<[Partial<CardQuery>, string[]]>([
+    [{ sets: ['old'] }, ['old-1', 'old-2', 'old-3']],
+    [{ kinds: ['Supporter', 'Special Energy'] }, ['mid-3', 'mid-5']],
+    [{ kinds: ['Basic Energy', 'Trainer'] }, ['old-2', 'old-3']],
+    [{ types: ['Fire'] }, ['new-1', 'old-3']],
+    [{ stages: ['Stage 1'] }, ['mid-B']],
+    [{ marks: ['G', NO_VALUE] }, ['old-1', 'old-2', 'old-3']],
+    [{ rarities: ['Double rare', NO_VALUE] }, ['mid-B', 'old-3']],
+    [{ weaknesses: ['Metal'] }, ['mid-2']],
+    [{ tags: ['ex', 'Tera'] }, ['mid-B']],
+    [{ retreats: [0, 2] }, ['mid-2', 'mid-B']],
+    [{ hpMin: 80 }, ['mid-B', 'new-1', 'tba-1']],
+    [{ hpMax: 60 }, ['mid-10', 'mid-2']],
+    [{ hpMin: 70, hpMax: 80 }, ['new-1', 'old-1']],
+    [{ sets: ["x' OR 1=1 --"] }, []],
+  ])('%j', (query, expected) => {
+    expect(sorted(query)).toEqual(expected)
+  })
+
+  it('needs every filter to match', () => {
+    expect(sorted({ types: ['Fire'], kinds: ['Pokemon'] })).toEqual(['new-1'])
+    expect(sorted({ text: 'pika', marks: ['H', 'G'], hpMin: 70 })).toEqual(['old-1'])
+    expect(sorted({ text: 'pika', marks: ['H'], hpMin: 70 })).toEqual([])
+  })
+
+  it('filters by legality on the current date', () => {
+    expect(sorted({ legality: ['not-yet-legal'] })).toEqual(['new-1'])
+    expect(sorted({ legality: ['not-legal'] })).toEqual(['old-1', 'old-2', 'tba-1'])
+    expect(sorted({ legality: ['legal'], text: 'pika' })).toEqual(['mid-10'])
+    date = '2027-01-01'
+    expect(sorted({ legality: ['legal'], text: 'pika' })).toEqual(['mid-10', 'new-1'])
+  })
+
+  it('uses new legality after an update', () => {
+    expect(sorted({ legality: ['not-legal'], sets: ['old'] })).toEqual(['old-1', 'old-2'])
+    save(CARDS.map((item) => (item.id === 'old-1' ? { ...item, mark: 'I' } : item)))
+    expect(sorted({ legality: ['not-legal'], sets: ['old'] })).toEqual(['old-2'])
+  })
+})
+
+describe('sorting cards', () => {
+  it('puts numbers in order and unknown dates last', () => {
+    const mid = ['mid-2', 'mid-3', 'mid-4', 'mid-5', 'mid-10', 'mid-B']
+    const old = ['old-1', 'old-2', 'old-3']
+    expect(ids({})).toEqual(['new-1', ...mid, ...old, 'tba-1'])
+    expect(ids({ sort: 'oldest' })).toEqual([...old, ...mid, 'new-1', 'tba-1'])
+  })
+
+  it('sorts by name, then newest', () => {
+    const kinds = ['Pokemon']
+    expect(ids({ sort: 'name', kinds })).toEqual([
+      'mid-2',
+      'new-1',
+      'mid-10',
+      'old-1',
+      'tba-1',
+      'mid-B',
+    ])
+  })
+
+  it('sorts by HP, with cards without HP last', () => {
+    expect(ids({ sort: 'hp-high' }).slice(0, 3)).toEqual(['mid-B', 'tba-1', 'new-1'])
+    expect(ids({ sort: 'hp-low' }).slice(0, 3)).toEqual(['mid-2', 'mid-10', 'old-1'])
+  })
+})
+
+describe('filter options', () => {
+  it('lists the values of the stored cards in a useful order', () => {
+    expect(getFilterOptions(databases.cards)).toEqual({
+      sets: ['new', 'mid', 'old', 'tba'].map((id) => ({ id, name: `Set ${id}` })),
+      kinds: ['Pokemon', 'Item', 'Supporter', 'Basic Energy', 'Special Energy', 'Trainer'],
+      types: ['Fire', 'Lightning', 'Psychic'],
+      stages: ['Basic', 'Stage 1'],
+      marks: [NO_VALUE, 'G', 'H', 'J'],
+      rarities: [NO_VALUE, 'Common', 'Double rare'],
+      weaknesses: ['Fighting', 'Metal'],
+      tags: ['Rule Box', 'Tera', 'ex'],
+      retreats: [0, 1, 2],
+      hp: [30, 60, 70, 80, 90, 260],
+    })
+  })
+})

@@ -1,5 +1,5 @@
+import type { CardListItem, CardQuery, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
-import type { Legality } from './legality'
 
 /** The complete list of actions the interface can ask the main process to do. */
 export interface AppApi {
@@ -12,8 +12,12 @@ export interface AppApi {
   cancelUpdate(): Promise<void>
   /** Returns a function that stops listening. */
   onUpdateProgress(listener: (progress: UpdateProgress) => void): () => void
-  /** Finds printings by the start of the words in their name, newest first. At most MAX_MATCHES. */
-  findCards(name: string): Promise<CardMatch[]>
+  /** Every printing that matches, in order. */
+  searchCards(query: CardQuery): Promise<CardListItem[]>
+  getFilterOptions(): Promise<FilterOptions>
+  getImageFolder(): Promise<string>
+  /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
+  chooseImageFolder(): Promise<ImageFolderResult>
 }
 
 export interface AppStatus {
@@ -30,6 +34,13 @@ export interface CardStatus {
   sets: number
   lastUpdate: UpdateSummary | null
   updating: boolean
+}
+
+export interface ImageFolderResult {
+  /** The folder in use now, also when the user cancelled. */
+  folder: string
+  /** Something to tell the user. */
+  problem: string | null
 }
 
 export interface UpdateProgress {
@@ -54,21 +65,11 @@ export interface UpdateSummary {
 }
 
 export const MAX_LISTED_CHANGES = 500
-export const MAX_MATCHES = 100
 
 export type UpdateResult =
   | { status: 'done'; summary: UpdateSummary }
   | { status: 'cancelled' }
   | { status: 'failed'; message: string }
-
-export interface CardMatch {
-  id: string
-  name: string
-  setName: string
-  number: string
-  mark: string | null
-  legality: Legality
-}
 
 /** Address of a card's picture. The main process answers it from disk or downloads it. */
 export const IMAGE_SCHEME = 'card-image'
@@ -87,5 +88,8 @@ export const CHANNELS = {
   updateCards: 'cards:update',
   cancelUpdate: 'cards:cancel-update',
   updateProgress: 'cards:update-progress',
-  findCards: 'cards:find',
+  searchCards: 'cards:search',
+  getFilterOptions: 'cards:get-filter-options',
+  getImageFolder: 'images:get-folder',
+  chooseImageFolder: 'images:choose-folder',
 } as const

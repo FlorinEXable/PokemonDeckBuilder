@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { compareCards } from '../../src/core/cards/compare'
 import type { CardDownload, DownloadOptions } from '../../src/main/cards/download'
 import { createCardUpdater } from '../../src/main/cards/update'
-import { findCardsByName, getCardCounts, getLegalityData } from '../../src/main/db/cardQueries'
+import { getCardCounts, getLegalityData } from '../../src/main/db/cardQueries'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
-import { MAX_LISTED_CHANGES, MAX_MATCHES } from '../../src/shared/api'
+import { MAX_LISTED_CHANGES } from '../../src/shared/api'
 import type { Card, CardSet } from '../../src/shared/cards'
 
 const set = (id: string): CardSet => ({
@@ -262,34 +262,10 @@ describe('comparing printings', () => {
       data(Array.from({ length: 10 }, (_, index) => card(index + 1, { rarity: `${index}` }))),
     )
     expect(new Set(texts()).size).toBe(1)
-    expect(findCardsByName(databases.cards, 'flabebe')[0]?.gameText).toBe(texts()[0])
   })
 
   it('gives other cards no text', async () => {
     await run(data([card(1, { category: 'Trainer' })]))
     expect(texts()).toEqual([null])
-  })
-})
-
-describe('finding cards', () => {
-  const names = (text: string) => findCardsByName(databases.cards, text).map((found) => found.name)
-
-  it('matches the start of words, without accents', async () => {
-    await run(data([card(1), card(2, { name: "Boss's Orders" })]))
-    expect(names('flabe')).toEqual(['Flabébé 1'])
-    expect(names("boss's ord")).toEqual(["Boss's Orders"])
-    expect(names('labe')).toEqual([])
-  })
-
-  it('returns a limited number of cards', async () => {
-    await run(data(Array.from({ length: MAX_MATCHES + 1 }, (_, index) => card(index + 1))))
-    expect(names('flabebe')).toHaveLength(MAX_MATCHES)
-  })
-
-  it('treats search syntax as plain text', async () => {
-    await run(data([card(1)]))
-    for (const text of ['"', '*', 'flabebe" OR "x', 'effects : x', '(', '']) {
-      expect(names(text)).toEqual([])
-    }
   })
 })

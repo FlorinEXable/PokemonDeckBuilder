@@ -1,5 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { SettingKey } from '../../shared/api'
+import type { SettingKey as SharedKey } from '../../shared/api'
+
+/** The interface cannot read or write `imageFolder` as a setting. */
+type SettingKey = SharedKey | 'imageFolder'
 
 export function getSetting(db: DatabaseSync, key: SettingKey): string | null {
   const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key)

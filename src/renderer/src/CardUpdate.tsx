@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CardStatus, UpdateProgress, UpdateSummary } from '../../shared/api'
 
 /** Shows which cards are stored and downloads new ones. */
-export function CardUpdate({ onCardsChange }: { onCardsChange: (hasCards: boolean) => void }) {
+export function CardUpdate({ onStatus }: { onStatus: (status: CardStatus) => void }) {
   const [status, setStatus] = useState<CardStatus>()
   const [updating, setUpdating] = useState(false)
   const [progress, setProgress] = useState<UpdateProgress>()
@@ -11,9 +11,9 @@ export function CardUpdate({ onCardsChange }: { onCardsChange: (hasCards: boolea
   const show = useCallback(
     (next: CardStatus) => {
       setStatus(next)
-      onCardsChange(next.cards > 0)
+      onStatus(next)
     },
-    [onCardsChange],
+    [onStatus],
   )
 
   const update = useCallback(async () => {

@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Card } from '../../shared/cards'
 import { cardSources, type CardSources } from './config'
 import { fallbackImageUrl, NO_SUCH_CARD_URL } from './fallbackImages'
-import { getBytes, type HttpOptions } from './http'
+import { getBytes, mapLimited, type HttpOptions } from './http'
 import { imageUrl } from './tcgdex'
 
 export type ImageCard = Pick<Card, 'id' | 'setId' | 'number' | 'image'>
@@ -18,6 +18,8 @@ const FORMATS = [
   { extension: 'webp', type: 'image/webp', matches: (text: string) => /^RIFF.{4}WEBP/s.test(text) },
   { extension: 'png', type: 'image/png', matches: (text: string) => text.startsWith('\x89PNG') },
 ]
+
+export type ImageStore = ReturnType<typeof createImageStore>
 
 /** Keeps card pictures in `folder`, downloading each one the first time it is needed. */
 export function createImageStore(
@@ -55,7 +57,10 @@ export function createImageStore(
     }
     const format = formatOf(data)
     if (!format) throw new Error(`The picture of card ${id} is not a WebP or PNG image.`)
-    await save(`${id}.${format.extension}`, data)
+    // A full disk or an unplugged drive should not hide a picture that was just downloaded.
+    await save(`${id}.${format.extension}`, data).catch((error: unknown) =>
+      console.error(`The picture of card ${id} was not saved:`, error),
+    )
     return { data, type: format.type }
   }
 
@@ -70,13 +75,21 @@ export function createImageStore(
     return null
   }
 
+  function save(name: string, data: Uint8Array): Promise<void> {
+    return put(folder, name, (partial) => writeFile(partial, data))
+  }
+
   /** Written under another name first, so closing the app never leaves half a picture. */
-  async function save(name: string, data: Uint8Array): Promise<void> {
-    await mkdir(folder, { recursive: true })
-    const partial = join(folder, `${name}.partial`)
+  async function put(
+    target: string,
+    name: string,
+    write: (path: string) => Promise<void>,
+  ): Promise<void> {
+    await mkdir(target, { recursive: true })
+    const partial = join(target, `${name}.partial`)
     try {
-      await writeFile(partial, data)
-      await rename(partial, join(folder, name))
+      await write(partial)
+      await rename(partial, join(target, name))
     } catch (error) {
       await rm(partial, { force: true })
       throw error
@@ -107,7 +120,34 @@ export function createImageStore(
     return cardBack
   }
 
-  return { get }
+  /** Rejects, and keeps the current folder, when pictures cannot be saved in the new one. */
+  async function setFolder(target: string): Promise<void> {
+    await put(target, 'write-test', (path) => writeFile(path, ''))
+    await rm(join(target, 'write-test'), { force: true })
+    folder = target
+  }
+
+  /** Brings the pictures from an earlier folder. Any other file there is left alone. */
+  async function moveFrom(source: string): Promise<void> {
+    const target = folder
+    const names = await readdir(source).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
+    const pictures = names.filter((name) => {
+      const id = /^(.+)\.(?:webp|png)$/.exec(name)?.[1]
+      return id !== undefined && findCard(id) !== undefined
+    })
+    // Copied, not renamed, because the new folder is often on another drive.
+    await mapLimited(pictures, 8, async (name) => {
+      await put(target, name, (partial) => copyFile(join(source, name), partial))
+      await rm(join(source, name))
+    })
+    // Fails when other files are left, which is fine.
+    await rmdir(source).catch(() => {})
+  }
+
+  return { get, getFolder: () => folder, setFolder, moveFrom }
 }
 
 const hash = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
