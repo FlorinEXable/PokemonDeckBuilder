@@ -1447,6 +1447,14 @@ test('shows each card once, with its printings on the card page', async () => {
   await expect(printings).toHaveCount(0)
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(current).toContainText('200')
+  // Choosing the printing that Back returns to goes back, so that Back is never without effect.
+  await page
+    .getByTestId('deck-sv05-190')
+    .getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true })
+    .click()
+  await expect(current).toContainText('190')
+  await printings.getByRole('button', { name: 'Pikachu, Set sv05 200', exact: true }).click()
+  await expect(current).toContainText('200')
   await page.keyboard.press('Escape')
   await expect(article).toHaveCount(0)
   await expect(open).toBeFocused()

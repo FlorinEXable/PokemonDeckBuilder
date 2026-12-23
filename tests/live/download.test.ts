@@ -146,6 +146,9 @@ describe('the real card download', () => {
     const twilight = { ...EMPTY_QUERY, sets: ['sv06'], kinds: ['Pokemon'], tags: ['ex'] }
     const { cards, matching } = browser.searchGroups(twilight)
     expect([cards.length, matching]).toEqual([14, 37])
+    // Its newest printing is an Ultra Rare.
+    const energySwitch = browser.searchGroups({ ...EMPTY_QUERY, text: 'Energy Switch' })
+    expect(energySwitch.cards.map(({ rarity }) => rarity)).toEqual(['Common'])
 
     // The first search prepares every card. The others take the median, to ignore a busy moment.
     const times = Array.from({ length: 9 }, () => {

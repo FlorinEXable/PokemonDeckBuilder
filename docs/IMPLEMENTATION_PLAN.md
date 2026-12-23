@@ -614,11 +614,12 @@ printings of 14 cards.
   still finds a card, and shows its Ultra Rare printing.
 - "Owned" and "Not owned" are the exception: with grouping they look at the whole card. Otherwise a card would be
   "Not owned" because one of its rarities is. A refused printing counts only for itself, as in phase 7.
-- A group is shown by its first legal printing in the sorted results, or its first printing when none is legal,
-  and takes the place of that printing. Within a set that is the ordinary version: checked for all 1,005 cards
-  that a set prints more than once. No list of rarities is needed.
-- The owner decided (2026-12-23): with "Newest first", a reprint of an old card appears among the newest cards,
-  under its new set.
+- A group takes the place of its first legal printing in the sorted results, or of its first printing when none is
+  legal. It is shown as the most ordinary of those matching printings: see `rarityRank` in
+  `src/core/cards/rarity.ts`. Otherwise 36 cards, such as Energy Switch, would be shown and added to the deck as
+  an Ultra Rare or the like, because the newest set has no ordinary version of them.
+- The owner decided (2026-12-23): with "Newest first", a reprint of an old card appears among the newest cards.
+  The tile names the set of the printing shown, which can be an older one.
 - Grouping must be a separate step, not part of every search: `listPrintings` uses `search` for deck import and
   must keep getting every printing.
 
@@ -649,7 +650,7 @@ printings of 14 cards.
 
 Decided while building:
 
-- Grouping is an action of its own, `searchGroups`, beside `searchCards`. Grouping all 5,144 printings into 3,251
+- Grouping is an action of its own, `searchGroups`, beside `searchCards`. Grouping all 5,144 printings into 3,247
   cards takes about 20 ms in the main process. `npm run test:live` checks this, and the 14 cards above.
 - "Printings" is left out for a card with only one. The rarity is then with the other facts of the card.
 - Turning "Count my cards" on or off starts at the top of the results when "One per card" is on, because the list

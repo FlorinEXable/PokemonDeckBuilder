@@ -441,6 +441,29 @@ describe('showing each card once', () => {
     expect(groups({ sets: ['old'] })).toEqual([['old-1', both]])
   })
 
+  it('shows an ordinary printing in the place of a newer rare one', () => {
+    date = '2027-01-01'
+    save([
+      card('new-1', { rarity: 'Ultra Rare' }),
+      card('mid-5', { name: 'Eevee' }),
+      card('mid-7', { rarity: 'Promo' }),
+      card('mid-8', { rarity: 'Uncommon' }),
+      card('mid-9'),
+    ])
+    const all = ['mid-7', 'mid-8', 'mid-9', 'new-1']
+    expect(groups()).toEqual([
+      ['mid-8', all],
+      ['mid-5', ['mid-5']],
+    ])
+    // Only among the printings that match.
+    expect(groups({ rarities: ['Ultra Rare'] })).toEqual([['new-1', all]])
+    expect(groups({ rarities: ['Ultra Rare', 'Promo'] })).toEqual([['mid-7', all]])
+
+    // An ordinary one that is not legal does not replace a legal one.
+    save([card('new-1', { rarity: 'Ultra Rare' }), card('tba-1')])
+    expect(groups()).toEqual([['new-1', ['new-1', 'tba-1']]])
+  })
+
   it('keeps different Pokémon with one name apart', () => {
     save([card('mid-1'), card('mid-2', { hp: 70 }), card('mid-3')])
     expect(groups()).toEqual([

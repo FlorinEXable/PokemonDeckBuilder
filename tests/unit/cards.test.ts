@@ -115,6 +115,7 @@ describe('normalizing', () => {
 
   it.each([
     ['provides Grass Energy.', 'provides {G} Energy.'],
+    ['Discard any amount of [R] Energy.', 'Discard any amount of {R} Energy.'],
     ['Attach a Basic Fire Energy card.', 'Attach a Basic {R} Energy card.'],
     ['The Water Pokémon this is attached to', 'The {W} Pokémon this is attached to'],
     ['Retreat Cost is ColorlessColorless less.', 'Retreat Cost is {C}{C} less.'],

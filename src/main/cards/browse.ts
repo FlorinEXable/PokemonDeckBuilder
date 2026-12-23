@@ -1,6 +1,7 @@
 import { earlierStages, evolutionLine, type EvolutionLink } from '../../core/cards/evolution'
 import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
+import { rarityRank } from '../../core/cards/rarity'
 import {
   createLegalityChecker,
   findRefused,
@@ -158,23 +159,31 @@ export function createCardBrowser(
   }
 
   /**
-   * The matching printings with each card once: as its first legal printing in the results, or its
-   * first one when none is legal, in the place of that printing.
+   * The matching printings with each card once, in the place of its first legal printing, or of its
+   * first one when none is legal. It is shown as the most ordinary of those printings, because a new
+   * set can have only a rare version of an old card.
    */
   function searchGroups(query: CardQuery): GroupedResults {
     const { sameCard, printings } = prepare()
     const found = find(query, getOwnedCards)
-    const shown = new Map<string, CardListItem>()
+    const isLegal = (card: CardListItem) => card.legality.status === 'legal'
+    const groups = new Map<string, { place: CardListItem; shown: CardListItem }>()
     for (const card of found) {
       const key = sameCard.get(card.id)!
-      const last = shown.get(key)
-      if (!last || (last.legality.status !== 'legal' && card.legality.status === 'legal')) {
-        shown.set(key, card)
+      const group = groups.get(key)
+      if (!group || (isLegal(card) && !isLegal(group.shown))) {
+        groups.set(key, { place: card, shown: card })
+      } else if (
+        isLegal(card) === isLegal(group.shown) &&
+        rarityRank(card.rarity) < rarityRank(group.shown.rarity)
+      ) {
+        group.shown = card
       }
     }
     const cards = found.flatMap((card) => {
       const key = sameCard.get(card.id)!
-      return shown.get(key) === card ? [{ ...card, printings: printings.get(key)! }] : []
+      const { place, shown } = groups.get(key)!
+      return place === card ? [{ ...shown, printings: printings.get(key)! }] : []
     })
     return { cards, matching: found.length }
   }

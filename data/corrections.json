@@ -245,6 +245,56 @@
     "reason": "Read from the printed card; missing from both sources"
   },
   {
+    "id": "svp-088",
+    "set": {
+      "attacks": [
+        {
+          "name": "Growl",
+          "cost": ["Colorless"],
+          "damage": null,
+          "damageSymbol": null,
+          "effect": "During your opponent's next turn, the Defending Pokémon's attacks do 20 less damage (before applying Weakness and Resistance)."
+        },
+        {
+          "name": "Pika Bolt",
+          "cost": ["Lightning", "Colorless"],
+          "damage": 30,
+          "damageSymbol": null,
+          "effect": null
+        }
+      ]
+    },
+    "reason": "Read from the printed card, which has the same text as PAF 018; TCGdex words Growl differently"
+  },
+  {
+    "id": "mep-008",
+    "set": {
+      "abilities": [
+        {
+          "name": "Damp",
+          "type": "Ability",
+          "effect": "Pokémon in play (both yours and your opponent's) lose any Ability that requires the Pokémon using it to Knock Out itself."
+        }
+      ]
+    },
+    "reason": "Read from the printed card, which has the same text as ASC 040; TCGdex words Damp differently"
+  },
+  {
+    "id": "mep-082",
+    "set": {
+      "attacks": [
+        {
+          "name": "Thunder",
+          "cost": ["Lightning", "Lightning"],
+          "damage": 90,
+          "damageSymbol": null,
+          "effect": "This Pokémon also does 30 damage to itself."
+        }
+      ]
+    },
+    "reason": "Read from the printed card, which has the same text as PBL 028; TCGdex leaves out \"also\""
+  },
+  {
     "id": "30th-c-025",
     "set": {
       "stage": "Stage 1",

@@ -18,6 +18,7 @@ const BASIC_ENERGY =
   /^(?:Basic )?(Grass|Fire|Water|Lightning|Psychic|Fighting|Darkness|Metal|Fairy) Energy$/
 
 const TYPE_NAMES = Object.keys(ENERGY_CODES).join('|')
+const BRACKET_CODE = new RegExp(`\\[([${Object.values(ENERGY_CODES).join('')}])\\]`, 'g')
 const TYPE_NAME = new RegExp(TYPE_NAMES, 'g')
 /**
  * Type names that stand for a printed icon, sometimes glued together: "ColorlessColorless less".
@@ -56,7 +57,7 @@ export function numberKey(number: string): string {
   return number.replace(/^0+(?=\d)/, '').toLowerCase()
 }
 
-/** Removes HTML that some card texts contain. Energy icons, also when written as words, become codes such as {R}. */
+/** Removes HTML that some card texts contain. Energy icons, also when written as words or as [R], become codes such as {R}. */
 export function cleanText(text: string | null | undefined): string | null {
   if (!text) return null
   const clean = text
@@ -70,6 +71,7 @@ export function cleanText(text: string | null | undefined): string | null {
     .replace(/[ \t]+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{2,}/g, '\n')
+    .replace(BRACKET_CODE, '{$1}')
     .replace(TYPE_ICONS, (types) => types.replace(TYPE_NAME, (type) => `{${ENERGY_CODES[type]}}`))
     .trim()
   return clean || null

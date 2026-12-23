@@ -50,6 +50,8 @@ Neither source is always right.
 | Weakness `x2` and `×2` | Stored as `×2` |
 | HTML inside card text | Removed; Energy icons become codes such as `{R}` |
 | Icons written as words, mostly in Delta Reign and 30th Celebration: "Grass Energy", "ColorlessColorless less" | Stored as codes. The search index has the words instead |
+| Icons written as `[R]` instead of `{R}`: Mega Charizard X ex, MEP 023 and 029 | `cleanText` stores them as `{R}` |
+| A promo worded differently from the same card in a set, although both print the same text: Golduck, MEP 008 | Correction. Otherwise the app takes them for two different cards |
 | `Nidoran ♀` and `Nidoran♀`, `Genesect-EX` and `Genesect EX` | `nameKey` ignores spaces and punctuation |
 | "Professor's Research (Professor Sada)" in the second source | The part in brackets is dropped |
 
@@ -105,7 +107,7 @@ Cardmarket price trend in euros. `toPrices` in `src/main/cards/tcgdex.ts` reads 
 
 ## Corrections made
 
-All 22 are in `data/corrections.json`, each with its reason and
+All 25 are in `data/corrections.json`, each with its reason and
 each checked against an image of that exact card.
 
 | Cards | Correction |
@@ -115,6 +117,7 @@ each checked against an image of that exact card.
 | SV02 064, 211 | Evolves from Pikachu |
 | ME06 080, 115 | Free attack instead of an Ability |
 | SVP 178, 179, 180, 185, 186, 187, 188, 190, 197, 198 | Weakness and Resistance added |
+| SVP 088; MEP 008, 082 | Text of an attack or Ability as printed, which is the same as in PAF 018, ASC 040 and PBL 028 |
 | 30th-c 025 (Scizor ex) | Stage 1, evolves from Scyther, Poké-Body added |
 
 Checked on the card and left unchanged: Adventure Lantern (ME06 090) is an Item, although the second
@@ -140,6 +143,8 @@ such tag.
 - An attack listed as an Ability, or the reverse.
 - A different "evolves from" when both sources have one.
 - A different Trainer type.
+- One card worded in two ways, which splits it in two. Look for Pokémon with equal name, HP and attacks that
+  `sameCardKey` keeps apart.
 - A wrong value that both sources share, or that only one source has.
 
 The report currently has 30 accepted entries: 29 Special Energy without a type, and the classic Misty
