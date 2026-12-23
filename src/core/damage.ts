@@ -7,16 +7,24 @@ import type { Attack, Card, TypeModifier } from '../shared/cards'
 
 export const DAMAGE_PER_COUNTER = 10
 
+/** An effect that adds damage, or takes it away when `amount` is negative. */
+export interface NamedChange {
+  /** The card it comes from. Null when that is not known. */
+  source: string | null
+  amount: number
+}
+
 export interface DamageInput {
   attackerTypes: readonly string[]
   weaknesses: readonly TypeModifier[]
   resistances: readonly TypeModifier[]
   /** With everything that the attack's own text adds or multiplies. */
   baseDamage: number
-  /** The sum of the effects on the attacker, such as its Tool. Negative for less damage. */
-  attackerEffects: number
-  /** The sum of the effects on the target. Negative for less damage. */
-  targetEffects: number
+  /** Such as those of its Tool. The amounts are added up. */
+  attackerEffects: readonly NamedChange[]
+  targetEffects: readonly NamedChange[]
+  /** What prevents all damage to the target. Null when nothing does, or when the attack ignores it. */
+  preventedBy: string | null
   onBench: boolean
   ignoresWeakness: boolean
   ignoresResistance: boolean
@@ -25,7 +33,12 @@ export interface DamageInput {
 
 export interface DamageStep {
   name:
-    'Base damage' | 'Effects on the attacker' | 'Weakness' | 'Resistance' | 'Effects on the target'
+    | 'Base damage'
+    | 'Effects on the attacker'
+    | 'Weakness'
+    | 'Resistance'
+    | 'Effects on the target'
+    | 'Prevented'
   /** What the step does, or why it does nothing. */
   change: string
   /** The damage after this step. */
@@ -46,10 +59,13 @@ export function calculateDamage(input: DamageInput): DamageResult {
   const add = (name: DamageStep['name'], change: string) => steps.push({ name, change, damage })
   add('Base damage', String(damage))
 
-  const applyEffects = (name: DamageStep['name'], effects: number) => {
-    if (effects === 0) return add(name, 'None')
-    damage = Math.max(0, damage + effects)
-    add(name, formatChange(effects))
+  const applyEffects = (name: DamageStep['name'], effects: readonly NamedChange[]) => {
+    if (effects.length === 0) return add(name, 'None')
+    damage = effects.reduce((sum, { amount }) => sum + amount, damage)
+    damage = Math.max(0, damage)
+    const describe = ({ source, amount }: NamedChange) =>
+      source === null ? formatChange(amount) : `${formatChange(amount)} ${source}`
+    add(name, effects.map(describe).join(', '))
   }
 
   /** Returns what is wrong with the card data, if anything is. */
@@ -80,6 +96,11 @@ export function calculateDamage(input: DamageInput): DamageResult {
       input.ignoresTargetEffects
         ? add('Effects on the target', 'Ignored by this attack')
         : applyEffects('Effects on the target', input.targetEffects),
+    () => {
+      if (input.preventedBy === null) return
+      damage = 0
+      add('Prevented', input.preventedBy)
+    },
   ]
   for (const stage of stages) {
     // An attack that does no damage gets none from later steps.

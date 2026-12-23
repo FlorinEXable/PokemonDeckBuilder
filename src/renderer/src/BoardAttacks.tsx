@@ -1,0 +1,271 @@
+import { useId } from 'react'
+import type { AttackOutcome, AttackResult, SideAttacks } from '../../core/board/attacks'
+import {
+  setAttackEntry,
+  setTarget,
+  setTextEffect,
+  type AttackEntry,
+  type Board,
+  type SideName,
+  type TextEffect,
+} from '../../core/board/state'
+import { countTexts, isCounted, type BoardText, type TextPlace } from '../../core/board/texts'
+import { formatDamage, printedDamage, WEAKNESS_CHANGES } from '../../core/damage'
+import { AmountField, Check } from './AmountField'
+import { CardText, EnergyIcon } from './CardText'
+import { DamageSteps } from './DamageSteps'
+import { countLabel } from './labels'
+
+/** `field` joins changes in a row into one step for Undo. */
+export type ChangeBoard = (change: (board: Board) => Board, field?: string) => void
+
+interface Props {
+  side: SideName
+  board: Board
+  result: SideAttacks
+  onChange: ChangeBoard
+}
+
+/** What every attack of one Active Pokémon does on this board. */
+export function BoardAttacks({ side, board, result, onChange }: Props) {
+  const field = useId()
+  const owner = side === 'you' ? 'your' : 'the opponent’s'
+  const { attacker, target, onBench, texts, attacks, problem } = result
+  const { active, bench } = board.sides[side === 'you' ? 'opponent' : 'you']
+  const open = countTexts(texts)
+  return (
+    <section className="board-attacks" aria-label={`Attacks of ${owner} Active Pokémon`}>
+      <h2>
+        Attacks of {owner} {attacker?.card.name ?? 'Active Pokémon'}
+      </h2>
+      {(active || bench.length > 0) && (
+        <div className="damage-field">
+          <label htmlFor={field}>Target</label>
+          <select
+            id={field}
+            value={onBench ? target!.key : ''}
+            onChange={({ target: { value } }) =>
+              onChange((last) => setTarget(last, side, value === '' ? null : Number(value)))
+            }
+          >
+            <option value="">
+              {active ? `${active.card.name} (Active)` : 'No Active Pokémon'}
+            </option>
+            {bench.map(({ key, card }, index) => (
+              <option key={key} value={key}>
+                {card.name} (Bench {index + 1})
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {problem && <p>{problem}</p>}
+      {attacks.map((attack) => (
+        <AttackCard key={attack.key} result={attack} onChange={onChange} />
+      ))}
+      {attacks.length > 0 && texts.length > 0 && (
+        <details className="board-texts">
+          <summary>
+            Other texts in play:{' '}
+            <span className={open ? 'not-yet-legal' : 'legal'}>
+              {open ? `${open} of ${texts.length} not counted` : 'all counted'}
+            </span>
+          </summary>
+          <p className="hint">
+            The app does not work out these texts yet. Say what each one does to these attacks
+            against this target. What you enter does not change with the board, so check it again
+            when the text counts something.
+          </p>
+          <ul>
+            {texts.map((text) => (
+              <TextEntry key={text.key} text={text} side={side} onChange={onChange} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+function AttackCard({ result, onChange }: { result: AttackResult; onChange: ChangeBoard }) {
+  const { key, attack, from, entry, outcome, notCounted, warnings } = result
+  const change = (changes: Partial<AttackEntry>, field?: string) =>
+    onChange((board) => setAttackEntry(board, key, changes), field && `${key} ${field}`)
+  const printed = printedDamage(attack)
+  return (
+    <article className="board-attack" aria-label={attack.name}>
+      <div className="board-attack-title">
+        <span className="cost">
+          {attack.cost.length
+            ? attack.cost.map((type, position) => <EnergyIcon key={position} type={type} />)
+            : 'Free'}
+        </span>
+        <strong>{attack.name}</strong>
+        <span>{formatDamage(attack)}</span>
+        <output data-testid="attack-damage" className={notCounted ? 'not-yet-legal' : undefined}>
+          {outcome.known ? outcome.total : ''}
+          {(!outcome.known || notCounted > 0) && '?'}
+        </output>
+      </div>
+      {from && <p className="hint">From {from}.</p>}
+      <p data-testid="attack-outcome">{describe(outcome)}</p>
+      {notCounted > 0 && (
+        <p className="not-yet-legal" data-testid="attack-incomplete">
+          ! Incomplete: {countLabel(notCounted, 'text')} not counted
+        </p>
+      )}
+      {(entry.complete || entry.baseDamage !== null) && (
+        <p className="hint" data-testid="attack-entered">
+          Uses what you entered for this attack. Check it again when the board changes.
+        </p>
+      )}
+      {warnings.map((warning) => (
+        <p key={warning} className="hint">
+          {warning}
+        </p>
+      ))}
+      <details>
+        <summary>{attack.effect ? 'Text and steps' : 'Steps'}</summary>
+        {attack.effect && <CardText text={attack.effect} />}
+        <AmountField
+          label="Base damage"
+          value={entry.baseDamage ?? (printed === null ? '' : String(printed))}
+          onChange={(baseDamage) => change({ baseDamage }, 'base')}
+        />
+        {attack.effect && (
+          <>
+            <AmountField
+              label="Damage counters it also puts on the target"
+              value={entry.counters}
+              step={1}
+              onChange={(counters) => change({ counters }, 'counters')}
+            />
+            <Check
+              label="Ignores Weakness"
+              checked={entry.ignoresWeakness}
+              onChange={(ignoresWeakness) => change({ ignoresWeakness })}
+            />
+            <Check
+              label="Ignores Resistance"
+              checked={entry.ignoresResistance}
+              onChange={(ignoresResistance) => change({ ignoresResistance })}
+            />
+            <Check
+              label="Ignores effects on the target"
+              checked={entry.ignoresTargetEffects}
+              onChange={(ignoresTargetEffects) => change({ ignoresTargetEffects })}
+            />
+            <Check
+              label="This is all that the text does to the damage"
+              checked={entry.complete}
+              onChange={(complete) => change({ complete })}
+            />
+          </>
+        )}
+        {outcome.known && <DamageSteps steps={outcome.steps} />}
+        {outcome.known && outcome.counters > 0 && (
+          <p className="hint">
+            Then {outcome.counters / 10} damage counters, which skip every step: +{outcome.counters}
+            .
+          </p>
+        )}
+      </details>
+    </article>
+  )
+}
+
+function describe(outcome: AttackOutcome): string {
+  if (!outcome.known) return outcome.problem
+  const { remainingHp, hits, total } = outcome
+  if (remainingHp === null) return 'The card data has no HP for the target.'
+  if (hits === 0) return 'The target has no HP left before this attack.'
+  if (hits === null) return `No damage. The target has ${remainingHp} HP left.`
+  if (hits === 1) return `Knocks Out (${remainingHp} HP left before the attack)`
+  return `${remainingHp - total} of ${remainingHp} HP left · ${hits} hits to Knock Out`
+}
+
+const PLACES: Record<TextPlace, Record<SideName, string>> = {
+  attacker: { you: 'Your Active Pokémon', opponent: 'The opponent’s Active Pokémon' },
+  target: { you: 'The target', opponent: 'The target' },
+  'own Pokémon': { you: 'Your Bench', opponent: 'The opponent’s Bench' },
+  'other Pokémon': { you: 'The opponent’s other Pokémon', opponent: 'Your other Pokémon' },
+  stadium: { you: 'Stadium', opponent: 'Stadium' },
+  'own played': { you: 'Played by you this turn', opponent: 'Played by the opponent this turn' },
+  'other played': { you: 'Played by the opponent this turn', opponent: 'Played by you this turn' },
+}
+
+interface TextEntryProps {
+  text: BoardText
+  side: SideName
+  onChange: ChangeBoard
+}
+
+/** One text, and the choice of what it does. */
+function TextEntry({ text, side, onChange }: TextEntryProps) {
+  const field = useId()
+  const { key, place, source, title, copies, harmless, effect } = text
+  const choice = harmless
+    ? 'never'
+    : effect?.kind === 'weakness'
+      ? `weakness ${effect.change}`
+      : (effect?.kind ?? '')
+  const set = (next: Parameters<typeof setTextEffect>[2], joined?: string) =>
+    onChange((board) => setTextEffect(board, text, next), joined)
+  return (
+    <li aria-label={title ? `${source}, ${title}` : source}>
+      <strong>{title ?? source}</strong>
+      <span className="hint">
+        {title && `${source} · `}
+        {PLACES[place][side]}
+        {copies > 1 && ` · ${copies} copies, enter what they do together`}
+      </span>
+      {text.text ? <CardText text={text.text} /> : <p>The card data does not have this text.</p>}
+      <label htmlFor={field}>What it does</label>
+      <select
+        id={field}
+        className={isCounted(text) ? undefined : 'not-yet-legal'}
+        value={choice}
+        onChange={(event) => set(readChoice(event.target.value))}
+      >
+        <option value="">Not counted yet</option>
+        <option value="none">Nothing to these attacks</option>
+        <option value="never">Never changes damage</option>
+        <option value="attacker">Changes the damage, before Weakness</option>
+        <option value="target">Changes the damage, after Resistance</option>
+        <option value="hp">Changes the HP of the target</option>
+        {WEAKNESS_CHANGES.map((change) => (
+          <option key={change} value={`weakness ${change}`}>
+            Weakness of the target: {change}
+          </option>
+        ))}
+        <option value="prevents">Prevents all damage to the target</option>
+      </select>
+      {effect && 'amount' in effect && (
+        <AmountField
+          label="Amount, + or −"
+          value={effect.amount}
+          signed
+          onChange={(amount) => set({ kind: effect.kind, amount }, `${key} amount`)}
+        />
+      )}
+    </li>
+  )
+}
+
+function readChoice(choice: string): TextEffect | 'never' | null {
+  const change = WEAKNESS_CHANGES.find((value) => choice === `weakness ${value}`)
+  if (change) return { kind: 'weakness', change }
+  switch (choice) {
+    case 'never':
+      return 'never'
+    case 'none':
+    case 'prevents':
+      return { kind: choice }
+    case 'attacker':
+    case 'target':
+    case 'hp':
+      return { kind: choice, amount: '' }
+    default:
+      return null
+  }
+}

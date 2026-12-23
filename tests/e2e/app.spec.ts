@@ -2593,3 +2593,257 @@ test('the card page and the toolbar fit in the narrow side', async () => {
   expect(boxes[1]!.x).toBe(boxes[0]!.x)
   expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
 })
+
+const BOARD_CARDS: FakeCard[] = [
+  {
+    localId: '001',
+    name: 'Charmander',
+    hp: 70,
+    regulationMark: 'H',
+    types: ['Fire'],
+    attacks: [
+      { name: 'Ember', cost: ['Fire'], damage: 60 },
+      { name: 'Flare', cost: [], damage: '30×', effect: 'Flip 3 coins.' },
+    ],
+  },
+  {
+    localId: '002',
+    name: 'Charmeleon',
+    hp: 100,
+    regulationMark: 'H',
+    stage: 'Stage1',
+    evolveFrom: 'Charmander',
+    types: ['Fire'],
+    attacks: [{ name: 'Fireball', cost: [], damage: 100 }],
+  },
+  {
+    localId: '003',
+    name: 'Tangela',
+    hp: 210,
+    regulationMark: 'H',
+    types: ['Grass'],
+    weaknesses: [{ type: 'Fire', value: '×2' }],
+    resistances: [{ type: 'Fire', value: '-30' }],
+    abilities: [{ type: 'Ability', name: 'Thick Vines', effect: 'It takes 20 less damage.' }],
+    attacks: [{ name: 'Vine', cost: [], damage: 40 }],
+  },
+  {
+    localId: '004',
+    name: 'Basic Fire Energy',
+    regulationMark: 'H',
+    category: 'Energy',
+    energyType: 'Normal',
+  },
+]
+
+/** The Board, with a deck of Charmander, Charmeleon and Energy for the user. */
+async function openBoard() {
+  const page = await openNewDeck(BOARD_CARDS)
+  for (const card of ['Charmander, Set sv05 001', 'Charmeleon, Set sv05 002']) {
+    await page.getByRole('button', { name: `Add ${card} to the deck` }).click()
+  }
+  await page
+    .getByRole('button', { name: 'Add Basic Fire Energy, Set sv05 004 to the deck' })
+    .click()
+  await expect(page.getByTestId('deck-count')).toHaveText('3 of 60 cards')
+  await page.getByRole('button', { name: 'Board', exact: true }).click()
+  const you = page.getByRole('region', { name: 'You', exact: true })
+  await you.getByLabel('You', { exact: true }).selectOption('Zappy')
+  return { page, you, opponent: page.getByRole('region', { name: 'Opponent', exact: true }) }
+}
+
+/** Puts a Pokémon on the board that is in no deck. */
+async function placeOther(page: Page, slot: string, search: string, name: string) {
+  await page.getByRole('button', { name: slot }).first().click()
+  await page.getByRole('searchbox', { name: 'Find a Pokémon' }).fill(search)
+  await page.getByRole('list', { name: 'Found Pokémon' }).getByRole('button', { name }).click()
+}
+
+test('sets up a board, and shows what every attack does on it', async () => {
+  const { page, you, opponent } = await openBoard()
+  const own = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
+  const theirs = page.getByRole('region', { name: 'Attacks of the opponent’s Active Pokémon' })
+  const ember = own.getByRole('article', { name: 'Ember' })
+  const damage = ember.getByTestId('attack-damage')
+  await expect(own).toContainText('There is no Active Pokémon.')
+
+  // The deck is offered without typing.
+  await you.getByRole('button', { name: 'Choose Your Active Pokémon' }).click()
+  await expect(page.getByRole('searchbox', { name: 'Find a Pokémon' })).toBeFocused()
+  await page.getByRole('button', { name: /^Charmander/ }).click()
+  const active = you.getByRole('article', { name: 'Your Active Pokémon' })
+  await expect(active).toContainText('Charmander')
+  await expect(ember).toContainText('There is no target.')
+  await expect(ember).toContainText('Not enough Energy')
+
+  const details = page.getByRole('region', { name: 'Charmander', exact: true })
+  await details.getByRole('button', { name: 'Attach Energy' }).click()
+  // The second click of a double click attaches another copy, and nothing else.
+  await details.getByRole('button', { name: /^Basic Fire Energy/ }).dblclick()
+  await expect(active.getByRole('img', { name: 'Fire' })).toHaveCount(2)
+  await expect(page.getByTestId('you-extra')).toContainText(
+    'Basic Fire Energy (2 used, 1 in the deck)',
+  )
+  await details.getByRole('button', { name: 'Remove one Basic Fire Energy' }).click()
+  await expect(page.getByTestId('you-extra')).toBeHidden()
+  await expect(ember).not.toContainText('Not enough Energy')
+
+  // (60 × 2) − 30, but the Ability is not counted yet.
+  await placeOther(page, 'Choose Opponent’s Active Pokémon', 'tang', 'Tangela')
+  await expect(damage).toHaveText('90?')
+  await expect(ember.getByTestId('attack-outcome')).toHaveText(
+    '120 of 210 HP left · 3 hits to Knock Out',
+  )
+  await expect(ember.getByTestId('attack-incomplete')).toContainText('1 text not counted')
+  await expect(theirs.getByTestId('attack-damage')).toHaveText('40?')
+  await own.getByText('Other texts in play').click()
+  const vines = own.getByRole('listitem', { name: 'Tangela, Thick Vines' })
+  await vines.getByLabel('What it does').selectOption('Changes the damage, after Resistance')
+  await expect(damage).toHaveText('90?')
+  await vines.getByLabel('Amount, + or −').fill('-20')
+  await expect(damage).toHaveText('70')
+  await expect(ember.getByTestId('attack-incomplete')).toBeHidden()
+  await ember.getByText('Steps').click()
+  await expect(ember.getByRole('table')).toContainText('−20 Tangela')
+
+  // An attack that depends on its text has no number until the user enters it.
+  const flare = own.getByRole('article', { name: 'Flare' })
+  await expect(flare.getByTestId('attack-damage')).toHaveText('?')
+  await flare.getByText('Text and steps').click()
+  await flare.getByLabel('Base damage').fill('90')
+  await expect(flare.getByTestId('attack-damage')).toHaveText('130?')
+  await flare.getByLabel('This is all that the text does').check()
+  await expect(flare.getByTestId('attack-damage')).toHaveText('130')
+  await expect(flare.getByTestId('attack-entered')).toBeVisible()
+  await expect(ember.getByTestId('attack-entered')).toBeHidden()
+
+  // Damage on the board counts at once.
+  const target = opponent.getByRole('article', { name: 'Opponent’s Active Pokémon' })
+  await target.getByRole('button', { name: /^10 more damage/ }).click({ clickCount: 3 })
+  await expect(target.getByTestId('taken')).toHaveText('30')
+  await page.getByLabel('Damage on it').fill('140')
+  await expect(target.getByTestId('taken')).toHaveText('140')
+  await expect(ember.getByTestId('attack-outcome')).toContainText('Knocks Out')
+  // Typing is one step for Undo.
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(target.getByTestId('taken')).toHaveText('30')
+
+  // Conditions replace each other, and end when the Pokémon evolves.
+  await active.getByRole('button', { name: 'Charmander' }).first().click()
+  await details.getByLabel('Asleep').check()
+  await expect(ember).toContainText('Asleep, so it cannot attack.')
+  await details.getByLabel('Confused').check()
+  await expect(details.getByLabel('Asleep')).not.toBeChecked()
+  await expect(active.getByTestId('attached')).toContainText('Confused')
+  await details.getByRole('button', { name: 'Evolve' }).click()
+  await page.getByRole('button', { name: /^Charmeleon/ }).click()
+  await expect(active).toContainText('Charmeleon')
+  await expect(active.getByTestId('attached')).not.toContainText('Confused')
+  await expect(active.getByRole('img', { name: 'Fire' })).toHaveCount(1)
+  // What was entered for another attacker does not count for this one.
+  await expect(own.getByTestId('attack-damage')).toHaveText('170?')
+
+  // Escape closes the details, and the focus returns to the Pokémon.
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: 'Charmeleon', exact: true })).toBeHidden()
+  await expect(active.getByRole('button', { name: 'Charmeleon' }).first()).toBeFocused()
+  await page.keyboard.press('Control+z')
+  await expect(active).toContainText('Charmander')
+})
+
+test('moves Pokémon on the board, and notices a changed deck', async () => {
+  const { page, you, opponent } = await openBoard()
+  await placeOther(page, 'Choose Your Active Pokémon', 'charmel', 'Charmeleon')
+  await placeOther(page, 'Choose Opponent’s Active Pokémon', 'charma', 'Charmander')
+  await placeOther(page, 'Add a Pokémon to Opponent’s Bench', 'tang', 'Tangela')
+  const own = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
+  const damage = own.getByTestId('attack-damage')
+  await expect(damage).toHaveText('100?')
+  // An attack without text cannot hit the Bench.
+  await own.getByLabel('Target').selectOption('Tangela (Bench 1)')
+  await expect(own.getByTestId('attack-outcome')).toHaveText(
+    'This attack can only hit the Active Pokémon.',
+  )
+  await page.getByRole('button', { name: 'Move to the Active Spot' }).click()
+  await expect(opponent.getByRole('article', { name: 'Opponent’s Active' })).toContainText(
+    'Tangela',
+  )
+  await expect(opponent.getByRole('article', { name: 'Opponent’s Bench 1' })).toContainText(
+    'Charmander',
+  )
+  await expect(damage).toHaveText('170?')
+
+  // The rest of the position.
+  await you.getByLabel('Prizes').fill('2')
+  await you.getByLabel('Bench size').selectOption('8')
+  await expect(you.getByRole('list', { name: 'Your Bench' }).getByRole('listitem')).toHaveCount(8)
+  await you.getByRole('button', { name: 'Discard (0)' }).click()
+  await page.getByRole('button', { name: /^Basic Fire Energy/ }).click()
+  await expect(you.getByRole('button', { name: 'Discard (1)' })).toBeVisible()
+  await page.getByRole('group', { name: 'Turn' }).getByRole('button', { name: 'Opponent' }).click()
+
+  // The board keeps its copy of the list until the user takes the new one.
+  const useList = page.getByRole('button', { name: 'Use the changed list' })
+  await expect(useList).toBeHidden()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await page.getByRole('button', { name: 'Add Charmander, Set sv05 001 to the deck' }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('4 of 60 cards')
+  await page.getByRole('button', { name: 'Board', exact: true }).click()
+  await useList.click()
+  await expect(useList).toBeHidden()
+  await expect(you.getByLabel('Prizes')).toHaveValue('2')
+
+  // Everything fits in the smallest window.
+  await setSize(900, 600)
+  for (const name of ['.board', '.board-column']) {
+    const tooWide = () =>
+      page.locator(name).evaluate((element) => element.scrollWidth - element.clientWidth)
+    await expect.poll(tooWide).toBeLessThanOrEqual(0)
+  }
+  const benched = opponent.getByRole('article', { name: 'Opponent’s Bench 1' })
+  await benched.getByRole('button', { name: /^Charmander/ }).click()
+  await page.getByLabel('Damage on it').fill('120')
+  await expect(benched.getByTestId('taken')).toHaveText('120')
+  const outside = await benched.evaluate((tile) => {
+    const { right } = tile.getBoundingClientRect()
+    return [...tile.querySelectorAll('button')].filter(
+      (button) => button.getBoundingClientRect().right > right,
+    ).length
+  })
+  expect(outside).toBe(0)
+
+  await page.getByRole('button', { name: 'New board' }).click()
+  await expect(own).toContainText('There is no Active Pokémon.')
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(damage).toHaveText('170?')
+})
+
+test('shows no damage while the cards of the board cannot be read', async () => {
+  const { page } = await openBoard()
+  await placeOther(page, 'Choose Your Active Pokémon', 'charma', 'Charmander')
+  const attacks = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
+  await expect(attacks).toBeVisible()
+  await breakActions('cards:get-several')
+  await placeOther(page, 'Choose Opponent’s Active Pokémon', 'tang', 'Tangela')
+  await expect(page.getByRole('alert')).toContainText('disk full')
+  await expect(attacks).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
+test('forgets that a deck of the board could not be read when it can be read again', async () => {
+  const { page, you } = await openBoard()
+  const comeBack = async () => {
+    await page.getByRole('button', { name: 'Browse cards' }).click()
+    await page.getByRole('button', { name: 'Board', exact: true }).click()
+  }
+  await breakActions('decks:get')
+  await comeBack()
+  await expect(you.getByRole('alert')).toContainText('disk full')
+  await app!.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('decks:get')
+    ipcMain.handle('decks:get', (_event, id: number) => ({ id, name: 'Zappy', cards: [] }))
+  })
+  await comeBack()
+  await expect(you.getByRole('button', { name: 'Use the changed list' })).toBeVisible()
+  await expect(you.getByRole('alert')).toHaveCount(0)
+})

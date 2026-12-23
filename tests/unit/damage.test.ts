@@ -22,13 +22,16 @@ const INPUT: DamageInput = {
   weaknesses: [{ type: 'Fire', value: '×2' }],
   resistances: [{ type: 'Fighting', value: '-30' }],
   baseDamage: 100,
-  attackerEffects: 0,
-  targetEffects: 0,
+  attackerEffects: [],
+  targetEffects: [],
+  preventedBy: null,
   onBench: false,
   ignoresWeakness: false,
   ignoresResistance: false,
   ignoresTargetEffects: false,
 }
+/** An effect of an unknown card. */
+const by = (amount: number) => [{ source: null, amount }]
 const BOTH: Partial<DamageInput> = { resistances: [{ type: 'Fire', value: '-30' }] }
 
 function calculate(changes: Partial<DamageInput> = {}) {
@@ -40,7 +43,7 @@ const damage = (changes?: Partial<DamageInput>) => calculate(changes).damage
 
 describe('the damage order', () => {
   it('does the steps in the order of the rules', () => {
-    const { steps } = calculate({ ...BOTH, attackerEffects: 20, targetEffects: -10 })
+    const { steps } = calculate({ ...BOTH, attackerEffects: by(20), targetEffects: by(-10) })
     expect(steps).toEqual([
       { name: 'Base damage', change: '100', damage: 100 },
       { name: 'Effects on the attacker', change: '+20', damage: 120 },
@@ -51,8 +54,8 @@ describe('the damage order', () => {
   })
 
   it('doubles effects on the attacker, but not on the target', () => {
-    expect(damage({ attackerEffects: 30 })).toBe(260)
-    expect(damage({ targetEffects: 30 })).toBe(230)
+    expect(damage({ attackerEffects: by(30) })).toBe(260)
+    expect(damage({ targetEffects: by(30) })).toBe(230)
   })
 
   it('applies Weakness before Resistance', () => {
@@ -60,15 +63,19 @@ describe('the damage order', () => {
   })
 
   it('stops when the base damage is 0', () => {
-    const { damage, steps } = calculate({ baseDamage: 0, attackerEffects: 30, targetEffects: 30 })
+    const { damage, steps } = calculate({
+      baseDamage: 0,
+      attackerEffects: by(30),
+      targetEffects: by(30),
+    })
     expect(damage).toBe(0)
     expect(steps.map(({ name }) => name)).toEqual(['Base damage'])
   })
 
   it('never goes below 0, nor up again from there', () => {
-    expect(damage({ baseDamage: 20, attackerEffects: -50, targetEffects: 30 })).toBe(0)
-    expect(damage({ ...BOTH, weaknesses: [], baseDamage: 20, targetEffects: 30 })).toBe(0)
-    expect(damage({ baseDamage: 20, targetEffects: -50 })).toBe(0)
+    expect(damage({ baseDamage: 20, attackerEffects: by(-50), targetEffects: by(30) })).toBe(0)
+    expect(damage({ ...BOTH, weaknesses: [], baseDamage: 20, targetEffects: by(30) })).toBe(0)
+    expect(damage({ baseDamage: 20, targetEffects: by(-50) })).toBe(0)
   })
 })
 
@@ -86,7 +93,7 @@ describe('Weakness and Resistance', () => {
 
   it('do not count on the Bench, where effects still do', () => {
     expect(damage({ ...BOTH, onBench: true })).toBe(100)
-    expect(damage({ onBench: true, attackerEffects: 20, targetEffects: -30 })).toBe(90)
+    expect(damage({ onBench: true, attackerEffects: by(20), targetEffects: by(-30) })).toBe(90)
   })
 
   it('can be ignored by the attack, each on its own', () => {
@@ -125,8 +132,25 @@ describe('Weakness and Resistance', () => {
   })
 })
 
+it('names the cards behind the effects, and adds them up before stopping at 0', () => {
+  const effects = [
+    { source: 'Postwick', amount: 30 },
+    { source: 'Maximum Belt', amount: 50 },
+  ]
+  const { steps } = calculate({ attackerEffects: effects })
+  expect(steps[1]).toMatchObject({ change: '+30 Postwick, +50 Maximum Belt', damage: 180 })
+  const targetEffects = [...by(-250), ...by(60)]
+  expect(damage({ targetEffects })).toBe(10)
+})
+
+it('prevents all damage as the last step', () => {
+  const { damage, steps } = calculate({ preventedBy: 'Neutralization Zone' })
+  expect(damage).toBe(0)
+  expect(steps.at(-1)).toEqual({ name: 'Prevented', change: 'Neutralization Zone', damage: 0 })
+})
+
 it('lets an attack ignore only the effects on the target', () => {
-  const effects = { attackerEffects: 10, targetEffects: -50, ignoresTargetEffects: true }
+  const effects = { attackerEffects: by(10), targetEffects: by(-50), ignoresTargetEffects: true }
   expect(damage(effects)).toBe(220)
 })
 
