@@ -29,36 +29,54 @@ export interface NamedDeck {
 const isBasicEnergy = (card: DeckCard) =>
   card.kind === 'Basic Energy' || (card.missing && basicEnergyType(card.name) !== null)
 
+export interface CardGroups {
+  /** Equal for printings of the same card, by card id. Without cards that are not stored. */
+  sameCard: ReadonlyMap<string, string>
+  /** Printings that the format refuses, so that they cannot stand in for another printing. */
+  refused: ReadonlySet<string>
+}
+
 /**
- * Compares a deck with the collection. `owned` holds copies by card id, and `keyOf` gives equal keys
- * for printings of the same card. Owned copies count for every deck. Basic Energy is left out.
+ * Compares a deck with the collection. `owned` holds copies by card id. Owned copies count for every
+ * deck. Basic Energy is left out.
  */
 export function findNeeds(
   deck: readonly DeckCard[],
   otherDecks: readonly NamedDeck[],
   owned: ReadonlyMap<string, number>,
-  keyOf: (cardId: string) => string,
+  { sameCard, refused }: CardGroups,
 ): CardNeed[] {
+  const keyOf = (id: string) => sameCard.get(id) ?? `id ${id}`
+  /** Copies that can be used as any printing of the card. */
   const ownedByKey = new Map<string, number>()
   for (const [id, count] of owned) {
-    ownedByKey.set(keyOf(id), (ownedByKey.get(keyOf(id)) ?? 0) + count)
+    if (!refused.has(id)) add(ownedByKey, keyOf(id), count)
   }
-  const groups = new Map<string, DeckCard[]>()
-  for (const card of groupDeck(deck).flatMap(({ cards }) => cards)) {
-    if (isBasicEnergy(card)) continue
-    const key = keyOf(card.id)
-    groups.set(key, [...(groups.get(key) ?? []), card])
+  /** Copies that can be used for these cards, which are all the same card. */
+  const countOwned = (key: string, cards: readonly DeckCard[]) => {
+    const wanted = new Map<string, number>()
+    for (const { id, count } of cards) if (refused.has(id)) add(wanted, id, count)
+    return [...wanted].reduce(
+      (sum, [id, count]) => sum + Math.min(count, owned.get(id) ?? 0),
+      ownedByKey.get(key) ?? 0,
+    )
   }
+  const others = otherDecks.map(({ name, cards }) => ({ name, groups: groupBy(cards, keyOf) }))
+  const inOrder = groupDeck(deck).flatMap(({ cards }) => cards)
+  const groups = groupBy(
+    inOrder.filter((card) => !isBasicEnergy(card)),
+    keyOf,
+  )
 
   return [...groups].map(([key, cards]) => {
     const needed = countCards(cards)
-    const have = ownedByKey.get(key) ?? 0
+    const have = countOwned(key, cards)
     const missing = Math.max(0, needed - have)
-    const others = otherDecks.flatMap(({ name, cards }) => {
-      const count = countCards(cards.filter((card) => keyOf(card.id) === key))
-      return count ? [{ name, count }] : []
+    const users = others.flatMap(({ name, groups }) => {
+      const cards = groups.get(key)
+      return cards ? [{ name, cards }] : []
     })
-    const wanted = others.reduce((sum, { count }) => sum + count, needed)
+    const everywhere = [...cards, ...users.flatMap(({ cards }) => cards)]
     return {
       name: cards[0]!.name,
       printings: spreadMissing(cards, owned, missing),
@@ -66,10 +84,28 @@ export function findNeeds(
       owned: have,
       missing,
       notStored: cards.some((card) => card.missing),
-      otherDecks: others,
-      shared: others.length > 0 && wanted > have,
+      otherDecks: users.map(({ name, cards }) => ({ name, count: countCards(cards) })),
+      shared: users.length > 0 && countCards(everywhere) > countOwned(key, everywhere),
     }
   })
+}
+
+function add(counts: Map<string, number>, key: string, count: number): void {
+  counts.set(key, (counts.get(key) ?? 0) + count)
+}
+
+function groupBy(
+  cards: readonly DeckCard[],
+  keyOf: (cardId: string) => string,
+): Map<string, DeckCard[]> {
+  const groups = new Map<string, DeckCard[]>()
+  for (const card of cards) {
+    const key = keyOf(card.id)
+    const group = groups.get(key)
+    if (group) group.push(card)
+    else groups.set(key, [card])
+  }
+  return groups
 }
 
 /** Says which printings are missing: those the user lacks, less what spare copies of others cover. */

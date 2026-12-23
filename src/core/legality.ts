@@ -88,6 +88,22 @@ export function createLegalityChecker(
   }
 }
 
+/**
+ * The ids of printings that a format refuses, whatever their other printings: banned ones, and those
+ * from sets that are not legal in it.
+ */
+export function findRefused(
+  format: Format,
+  date: string,
+  cards: readonly LegalityCard[],
+): Set<string> {
+  const banned = new Set(periodOn(format, date)?.banned)
+  const excluded = new Set(format.excludedSets)
+  return new Set(
+    cards.filter((card) => banned.has(card.id) || excluded.has(card.setId)).map(({ id }) => id),
+  )
+}
+
 /** The rules in force on a date. */
 export function periodOn(format: Pick<Format, 'periods'>, date: string): FormatPeriod | undefined {
   return format.periods

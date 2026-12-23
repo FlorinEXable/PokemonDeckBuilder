@@ -542,6 +542,8 @@ Decided in session A:
 - "Count my cards" in the card browser shows − and + for every variant below each card, so the app never
   guesses a variant. The card page always shows them. A count goes up to 999 and has no undo.
 - "Any printing with the same name and text" is the comparison of section 5, as for swapping printings.
+  The exception is a printing that the format refuses, because it is banned or from an excluded set such as
+  My First Battle. A copy of it counts only for that same printing in a deck.
 - The Missing view is beside the open deck and follows the deck and the collection. When a deck mixes
   printings of a card, the text to copy names those the user lacks. Any other printing would do as well.
 - The filter "Owned" or "Not owned" looks at the printing, not at other printings of the same card. A card

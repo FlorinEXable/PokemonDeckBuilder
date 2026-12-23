@@ -45,13 +45,19 @@ export function MissingCards({ deck }: { deck: Deck }) {
             </strong>
           </p>
           <p className="hint">
-            Copies of every printing and variant of a card count, for each of your decks.
+            Copies of every printing and variant of a card count, for each of your decks. Banned
+            printings, and those from sets that are not legal, count only as themselves.
             {needs.basicEnergy > 0 &&
               ` Basic Energy (${needs.basicEnergy}) always counts as owned.`}
           </p>
           <Needs title="Missing" cards={lacking} />
           {needs.missing > 0 && (
             <CopyText label="Missing cards as text" text={needs.text} rows={8}>
+              {needs.warnings.map((warning) => (
+                <p key={warning} className="not-yet-legal">
+                  {warning}
+                </p>
+              ))}
               {leftOut && (
                 <p className="not-yet-legal">
                   Cards that are no longer in the card data are left out of the text.

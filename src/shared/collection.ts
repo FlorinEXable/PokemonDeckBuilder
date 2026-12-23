@@ -31,6 +31,8 @@ export interface DeckNeeds {
   missing: number
   /** The missing copies, as text for Pokémon TCG Live. Without cards that left the card data. */
   text: string
+  /** What to check in the text. */
+  warnings: string[]
 }
 
 export interface CardNeed {
@@ -38,7 +40,10 @@ export interface CardNeed {
   /** The printings in the deck. */
   printings: NeededPrinting[]
   needed: number
-  /** Copies of every printing and variant of this card. */
+  /**
+   * Copies of every printing and variant of this card. A printing that the format refuses counts only
+   * for the copies of that printing in the deck.
+   */
   owned: number
   missing: number
   /** Whether it left the card data, so that only this exact printing can be counted. */

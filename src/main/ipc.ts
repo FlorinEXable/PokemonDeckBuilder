@@ -211,7 +211,8 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     {
       list: browser.list,
       getVariants: () => getVariants(databases.cards),
-      getSameCard: browser.getSameCard,
+      getCardGroups: browser.getCardGroups,
+      listPrintings: browser.listPrintings,
     },
     decks.listCardLists,
   )

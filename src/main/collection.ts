@@ -1,5 +1,5 @@
-import { countableVariants, findNeeds, type NamedDeck } from '../core/collection'
-import { formatDeckText } from '../core/deckText'
+import { countableVariants, findNeeds, type CardGroups, type NamedDeck } from '../core/collection'
+import { formatDeckText, type Printing } from '../core/deckText'
 import { countCards } from '../core/deck'
 import type { Collection, DeckNeeds, OwnedCopies } from '../shared/collection'
 import type { DeckCard } from '../shared/decks'
@@ -10,8 +10,9 @@ import type { SavedCard } from './db/decks'
 interface CardData {
   list: (ids: string[]) => SavedCard[]
   getVariants: () => Record<string, string[]>
-  /** Equal for printings of the same card. Undefined when the card is not stored. */
-  getSameCard: (id: string) => string | undefined
+  getCardGroups: () => CardGroups
+  /** Every stored card. */
+  listPrintings: () => Printing[]
 }
 
 /** Joins the user's collection with the card data and the decks. */
@@ -52,7 +53,7 @@ export function createCollectionStore(
       deck.cards,
       decks.filter(({ id }) => id !== deckId),
       owned,
-      (id) => cards.getSameCard(id) ?? `id ${id}`,
+      cards.getCardGroups(),
     )
 
     const missing = new Map(
@@ -68,7 +69,7 @@ export function createCollectionStore(
       cards: needs,
       basicEnergy: countCards(deck.cards.filter((card) => !missing.has(card.id))),
       missing: needs.reduce((sum, card) => sum + card.missing, 0),
-      text: formatDeckText(toFind, []).text,
+      ...formatDeckText(toFind, toFind.length ? cards.listPrintings() : []),
     }
   }
 

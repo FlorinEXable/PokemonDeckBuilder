@@ -79,8 +79,8 @@ let browser: ReturnType<typeof createCardBrowser>
 let collection: ReturnType<typeof createCollectionStore>
 
 let updates = 0
-const save = (cards: Card[]) =>
-  saveCards(databases.cards, { sets: [SET], cards }, {
+const save = (cards: Card[], sets = [SET]) =>
+  saveCards(databases.cards, { sets, cards }, {
     updates: ++updates,
   } as never as UpdateSummary)
 
@@ -100,7 +100,8 @@ beforeEach(() => {
     {
       list: browser.list,
       getVariants: () => getVariants(databases.cards),
-      getSameCard: browser.getSameCard,
+      getCardGroups: browser.getCardGroups,
+      listPrintings: browser.listPrintings,
     },
     decks.listCardLists,
   )
@@ -291,6 +292,39 @@ Total Cards: 4`,
       missing: 2,
       text: 'Total Cards: 0',
     })
+  })
+
+  it('counts a printing that the format refuses only as itself', () => {
+    const refused = { ...trainer('9', 'Poké Ball'), id: 'mfb-9', setId: 'mfb' }
+    save([...CARDS, refused], [SET, { ...SET, id: 'mfb', liveCode: 'MFB' }])
+    collection.change('mfb-9', 'normal', 2)
+    const legal = deck('Legal', { 4: 1 })
+    expect(summary(legal)).toEqual([['Poké Ball', 1, 0, 1]])
+
+    const mixed = decks.importCards('Mixed', [
+      { id: 'mfb-9', count: 1 },
+      { id: 'mid-4', count: 1 },
+    ])
+    expect(summary(mixed)).toEqual([['Poké Ball', 2, 1, 1]])
+    expect(collection.getNeeds(mixed)!.text).toContain('1 Poké Ball MID 4')
+    // Any other printing can stand in for the refused one. Marks alone never refuse a printing.
+    own('5', 'normal', 2)
+    expect(summary(legal)).toEqual([['Poké Ball', 1, 2, 0]])
+    expect(summary(mixed)).toEqual([['Poké Ball', 2, 3, 0]])
+    expect(collection.getNeeds(mixed)!.cards[0]).toMatchObject({ shared: false })
+    own('5', 'normal', -1)
+    expect(collection.getNeeds(mixed)!.cards[0]).toMatchObject({ missing: 0, shared: true })
+  })
+
+  it('warns when another card has the set code and number of a missing one', () => {
+    const twin = { ...card('1', 'Raichu'), id: 'twin-1', setId: 'twin' }
+    save([...CARDS, twin], [SET, { ...SET, id: 'twin' }])
+    const id = deck('Deck', { 1: 1, 3: 1 })
+    expect(collection.getNeeds(id)!.warnings).toEqual([
+      expect.stringMatching(/same set code and number.*: Pikachu MID 1\.$/),
+    ])
+    own('1', 'normal', 1)
+    expect(collection.getNeeds(id)!.warnings).toEqual([])
   })
 
   it('has nothing for an empty or deleted deck', () => {
