@@ -2714,6 +2714,8 @@ test('sets up a board, and shows what every attack does on it', async () => {
   await expect(flare.getByTestId('attack-damage')).toHaveText('130?')
   await flare.getByLabel('This is all that the text does').check()
   await expect(flare.getByTestId('attack-damage')).toHaveText('130')
+  await expect(flare.getByTestId('attack-entered')).toBeVisible()
+  await expect(ember.getByTestId('attack-entered')).toBeHidden()
 
   // Damage on the board counts at once.
   const target = opponent.getByRole('article', { name: 'Opponent’s Active Pokémon' })
@@ -2757,9 +2759,11 @@ test('moves Pokémon on the board, and notices a changed deck', async () => {
   const own = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
   const damage = own.getByTestId('attack-damage')
   await expect(damage).toHaveText('100?')
-  // Without Weakness and Resistance on the Bench.
+  // An attack without text cannot hit the Bench.
   await own.getByLabel('Target').selectOption('Tangela (Bench 1)')
-  await expect(own.getByTestId('attack-outcome')).toContainText('110 of 210 HP left')
+  await expect(own.getByTestId('attack-outcome')).toHaveText(
+    'This attack can only hit the Active Pokémon.',
+  )
   await page.getByRole('button', { name: 'Move to the Active Spot' }).click()
   await expect(opponent.getByRole('article', { name: 'Opponent’s Active' })).toContainText(
     'Tangela',
@@ -2824,4 +2828,22 @@ test('shows no damage while the cards of the board cannot be read', async () => 
   await expect(page.getByRole('alert')).toContainText('disk full')
   await expect(attacks).toBeHidden()
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+})
+
+test('forgets that a deck of the board could not be read when it can be read again', async () => {
+  const { page, you } = await openBoard()
+  const comeBack = async () => {
+    await page.getByRole('button', { name: 'Browse cards' }).click()
+    await page.getByRole('button', { name: 'Board', exact: true }).click()
+  }
+  await breakActions('decks:get')
+  await comeBack()
+  await expect(you.getByRole('alert')).toContainText('disk full')
+  await app!.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('decks:get')
+    ipcMain.handle('decks:get', (_event, id: number) => ({ id, name: 'Zappy', cards: [] }))
+  })
+  await comeBack()
+  await expect(you.getByRole('button', { name: 'Use the changed list' })).toBeVisible()
+  await expect(you.getByRole('alert')).toHaveCount(0)
 })

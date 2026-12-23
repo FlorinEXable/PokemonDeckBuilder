@@ -100,7 +100,7 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
       entry,
       outcome: workOut(attack, entry, texts, card, target, onBench, cards),
       notCounted: countTexts(texts) + (attack.effect && !entry.complete ? 1 : 0),
-      warnings: findWarnings(attack, attacker),
+      warnings: findWarnings(attack, entry, attacker, onBench),
     }
   })
   return {
@@ -126,6 +126,7 @@ function workOut(
   if (!target) return unknown('There is no target.')
   const targetCard = cards.get(target.card.id)
   if (!targetCard) return unknown(`${target.card.name} is no longer in the card data.`)
+  if (onBench && !attack.effect) return unknown('This attack can only hit the Active Pokémon.')
 
   const base = readBaseDamage(attack, entry)
   if (base === null) {
@@ -212,8 +213,16 @@ export function pokemonHp(card: Card): number | null {
   return printed ? Number(printed) : null
 }
 
-function findWarnings(attack: Attack, { conditions, energy }: BoardPokemon): string[] {
+function findWarnings(
+  attack: Attack,
+  entry: AttackEntry,
+  { conditions, energy }: BoardPokemon,
+  onBench: boolean,
+): string[] {
   const warnings: string[] = []
+  if (onBench && attack.effect && attack.damage !== null && entry.baseDamage === null) {
+    warnings.push('The printed damage may be only for the Active Pokémon. Check the text.')
+  }
   for (const condition of ['Asleep', 'Paralyzed'] as const) {
     if (conditions.includes(condition)) warnings.push(`${condition}, so it cannot attack.`)
   }

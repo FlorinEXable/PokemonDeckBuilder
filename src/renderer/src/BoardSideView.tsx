@@ -259,7 +259,11 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
     if (source === undefined || id === undefined || version === 0) return
     let current = true
     loadBoardDeck(source, id, opponents).then(
-      (list) => current && setNow(list),
+      (list) => {
+        if (!current) return
+        setNow(list)
+        setError(undefined)
+      },
       (reason: unknown) => current && setError(String(reason)),
     )
     return () => {

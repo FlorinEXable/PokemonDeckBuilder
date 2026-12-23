@@ -80,6 +80,7 @@ const CARDS = [
       attack('Ember', '60', ['Fire', 'Colorless']),
       attack('Flare', '30×', ['Fire'], 'Flip 3 coins. This attack does 30 damage for each heads.'),
       attack('Call', '', [], 'Draw a card.'),
+      attack('Snipe', '60', [], "This attack does 60 damage to 1 of your opponent's Pokémon."),
     ],
   }),
   pokemon('Tangela', 210, 'Grass', {
@@ -229,6 +230,13 @@ it('compares the cards of a side with its deck', () => {
     { card: { name: 'Basic Fire Energy' }, used: 3, inDeck: 2 },
     { card: { name: 'Postwick' }, used: 1, inDeck: 0 },
   ])
+  // Another printing of a Basic Energy is the same card.
+  const reprint = { ...ref('Basic Fire Energy'), id: 'reprint', count: 3, earlierStages: [] }
+  const swapped = setDeck(board, 'you', { ...deck, cards: [reprint] })
+  expect(findExtraCopies(swapped.sides.you).map(({ card }) => card.name)).toEqual([
+    'Charmander',
+    'Postwick',
+  ])
   // The discard pile is not in play.
   expect(cardsInPlay(board).map(({ name }) => name)).toEqual([
     'Tangela',
@@ -268,15 +276,47 @@ describe('the attacks', () => {
   it('hit a Benched target without Weakness and Resistance, until it leaves the Bench', () => {
     let board = place(DUEL, 'opponent', 'bench', 'Tangela')
     board = setTarget(board, 'you', 3)
-    expect(outcome(board, 'Ember').total).toBe(60)
-    expect(outcome(moveToActive(board, 3), 'Ember').total).toBe(90)
-    expect(outcome(removePokemon(board, 3), 'Ember').total).toBe(90)
+    expect(outcome(board, 'Snipe').total).toBe(60)
+    const promoted = moveToActive(board, 3)
+    expect(outcome(promoted, 'Snipe').total).toBe(90)
+    expect(outcome(removePokemon(board, 3), 'Snipe').total).toBe(90)
+    // Back on the Bench, it is not the target again.
+    const returned = attacksOf(moveToActive(promoted, 2))
+    expect(returned).toMatchObject({ onBench: false, target: { key: 2 } })
+    // Another target stays.
+    const both = setTarget(place(board, 'you', 'bench', 'Meganium'), 'opponent', 4)
+    expect(moveToActive(both, 3).sides.opponent.target).toBe(4)
+  })
+
+  it('hit a Benched target only when they have a text', () => {
+    const board = setTarget(place(DUEL, 'opponent', 'bench', 'Tangela'), 'you', 3)
+    expect(find(board, 'Ember').outcome).toEqual({
+      known: false,
+      problem: 'This attack can only hit the Active Pokémon.',
+    })
+    const warnings = (board: Board) => find(board, 'Snipe').warnings.join(' ')
+    expect(warnings(board)).toContain('only for the Active Pokémon')
+    expect(warnings(DUEL)).not.toContain('only for the Active Pokémon')
+    const entered = setAttackEntry(board, find(board, 'Snipe').key, { baseDamage: '60' })
+    expect(warnings(entered)).not.toContain('only for the Active Pokémon')
+  })
+
+  it('keep what was entered for one target apart from another', () => {
+    const entry = { baseDamage: '60', complete: true }
+    const board = setAttackEntry(DUEL, find(DUEL, 'Flare').key, entry)
+    expect(find(board, 'Flare')).toMatchObject({ notCounted: 0, entry })
+    const empty = { notCounted: 1, entry: { baseDamage: null, complete: false } }
+    const evolved = evolvePokemon(board, 2, ref('Dragapult ex'))
+    expect(find(evolved, 'Flare')).toMatchObject(empty)
+    // The same card on the Bench is another target too.
+    const benched = setTarget(place(board, 'opponent', 'bench', 'Tangela'), 'you', 3)
+    expect(find(benched, 'Flare')).toMatchObject(empty)
   })
 
   it('do no damage to a Benched Tera Pokémon', () => {
     let board = setTarget(place(DUEL, 'opponent', 'bench', 'Dragapult ex'), 'you', 3)
-    board = setAttackEntry(board, find(board, 'Ember').key, { ignoresTargetEffects: true })
-    expect(outcome(board, 'Ember')).toMatchObject({ total: 0, hits: null })
+    board = setAttackEntry(board, find(board, 'Snipe').key, { ignoresTargetEffects: true })
+    expect(outcome(board, 'Snipe')).toMatchObject({ total: 0, hits: null })
   })
 
   it('ask for damage that depends on the text, and mark it until the text is counted', () => {

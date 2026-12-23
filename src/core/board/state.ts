@@ -1,3 +1,4 @@
+import { basicEnergyType } from '../cards/normalize'
 import type { WeaknessChange } from '../damage'
 
 /**
@@ -181,6 +182,9 @@ export function cardsInPlay(board: Board): BoardCard[] {
   return [...new Map(cards.map((card) => [card.id, card])).values()]
 }
 
+/** Every printing of a Basic Energy is the same card. */
+const copyKey = ({ id, name }: BoardCard) => basicEnergyType(name) ?? id
+
 /** The cards of a side that are used more often than its deck has them. Empty without a deck. */
 export function findExtraCopies(
   side: BoardSide,
@@ -193,11 +197,16 @@ export function findExtraCopies(
     ...side.played,
   ]
   for (const card of all) {
-    used.set(card.id, { card, used: (used.get(card.id)?.used ?? 0) + 1 })
+    const key = copyKey(card)
+    used.set(key, { card, used: (used.get(key)?.used ?? 0) + 1 })
   }
-  const counts = new Map(side.deck.cards.map(({ id, count }) => [id, count]))
+  const counts = new Map<string, number>()
+  for (const card of side.deck.cards) {
+    const key = copyKey(card)
+    counts.set(key, (counts.get(key) ?? 0) + card.count)
+  }
   return [...used.values()]
-    .map((entry) => ({ ...entry, inDeck: counts.get(entry.card.id) ?? 0 }))
+    .map((entry) => ({ ...entry, inDeck: counts.get(copyKey(entry.card)) ?? 0 }))
     .filter(({ used, inDeck }) => used > inDeck)
 }
 
@@ -274,10 +283,13 @@ export function moveToActive(board: Board, key: number): Board {
   if (!found || found.isActive) return board
   const { active, bench } = board.sides[found.side]
   const rested = active && { ...active, conditions: [] }
-  return changeSide(board, found.side, {
+  const moved = changeSide(board, found.side, {
     active: found.pokemon,
     bench: bench.flatMap((other) => (other !== found.pokemon ? [other] : rested ? [rested] : [])),
   })
+  // Otherwise it would be the target again when it returns to the Bench.
+  const other = otherSide(found.side)
+  return moved.sides[other].target === key ? setTarget(moved, other, null) : moved
 }
 
 /** Leaves the Active Spot empty. Does nothing when the Bench is full. */

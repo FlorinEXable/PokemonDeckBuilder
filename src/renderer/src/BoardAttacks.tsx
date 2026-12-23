@@ -114,6 +114,11 @@ function AttackCard({ result, onChange }: { result: AttackResult; onChange: Chan
           ! Incomplete: {countLabel(notCounted, 'text')} not counted
         </p>
       )}
+      {(entry.complete || entry.baseDamage !== null) && (
+        <p className="hint" data-testid="attack-entered">
+          Uses what you entered for this attack. Check it again when the board changes.
+        </p>
+      )}
       {warnings.map((warning) => (
         <p key={warning} className="hint">
           {warning}

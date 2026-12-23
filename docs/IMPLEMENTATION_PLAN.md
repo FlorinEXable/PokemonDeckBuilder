@@ -889,7 +889,10 @@ Decided in session A:
   counted again, so that an old amount is never used unnoticed. An amount does not follow other changes of the board,
   such as another Energy, and the screen says so.
 - For the text of an attack, the user enters the base damage, damage counters on the target and what the attack ignores,
-  and then ticks that this is all. Until then the number has a question mark.
+  and then ticks that this is all. Until then the number has a question mark. These entries do not follow the board
+  either, so a note stays beside the number.
+- An attack without text only hits the Active Pokémon, so it shows no damage for a Benched target. With text, a warning
+  says that the printed damage may be only for the Active Pokémon.
 - Already counted without an entry: no damage to a Tera Pokémon on the Bench, and the text of an Antique Fossil, which
   only makes it a Pokémon. Snorlax Doll and Fossils can be placed as Pokémon.
 - An attack that a Tool gives, such as Core Memory, is listed with those of the Pokémon.
