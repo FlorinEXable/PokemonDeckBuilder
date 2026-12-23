@@ -1816,6 +1816,7 @@ section.deck-panel {
   display: flex;
   flex-wrap: wrap;
   gap: 0.15rem;
+  align-items: center;
   justify-content: center;
   min-height: 1.4rem;
   margin-bottom: auto;

@@ -1249,6 +1249,7 @@ test('plans matchups, records games and offers opposing Pokémon', async () => {
   await expect(item('Zappy')).toContainText(
     'Delete this deck for good, with 1 recorded game and its plans and notes for 1 matchup?',
   )
+  await expect(item('Zappy').getByRole('button', { name: 'Keep' })).toBeFocused()
   await item('Zappy').getByRole('button', { name: 'Keep' }).click()
   await tab('Matchups').click()
   await tab('← All matchups').click()
@@ -1256,6 +1257,7 @@ test('plans matchups, records games and offers opposing Pokémon', async () => {
   await expect(item('Dragapult')).toContainText(
     'Delete it for all your decks, with 1 recorded game and the plans and notes of 2 decks?',
   )
+  await expect(item('Dragapult').getByRole('button', { name: 'Keep' })).toBeFocused()
   await item('Dragapult').getByRole('button', { name: 'Yes, delete' }).click()
   await expect(page.getByText('There are no opposing decks yet.')).toBeVisible()
 })
@@ -2972,6 +2974,9 @@ test('drags on the board, applies damage and swaps the sides', async () => {
   const fire = (tile: typeof active) => tile.getByRole('img', { name: 'Fire' })
   await energy.dragTo(benched)
   await expect(fire(benched)).toHaveCount(1)
+  // The symbol is round.
+  const symbol = (await fire(benched).boundingBox())!
+  expect(Math.abs(symbol.width - symbol.height)).toBeLessThan(1)
   await energy.dragTo(theirs)
   await energy.dragTo(active)
   await expect(fire(active)).toHaveCount(1)

@@ -139,7 +139,8 @@ function MatchupList({ active, deck, onOpen }: ListProps) {
                     </span>
                   </div>
                   {about === 'delete' ? (
-                    <div className="row">
+                    // The key makes these new buttons. Otherwise, "Keep" would not get the focus.
+                    <div key="question" className="row">
                       <span>{describeDeletion(matchup)}</span>
                       <button
                         type="button"
