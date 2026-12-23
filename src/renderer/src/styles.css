@@ -164,6 +164,10 @@ fieldset select {
   white-space: nowrap;
 }
 
+.toolbar label:has(:disabled) {
+  opacity: 0.5;
+}
+
 .results > p {
   margin: 1rem 1.5rem;
 }
@@ -567,6 +571,12 @@ fieldset select {
   min-width: 0;
   font-size: 0.85rem;
   line-height: 1.4;
+}
+
+/* The printing on this page, among the others. */
+.tiles > [aria-current] .picture {
+  outline: 3px solid var(--bar);
+  outline-offset: 2px;
 }
 
 .evolution {

@@ -197,6 +197,38 @@ describe('owned copies', () => {
     expect(ids([])).toHaveLength(3)
   })
 
+  it('filters by the whole card when each card is shown once', () => {
+    const ids = (query: Partial<CardQuery>) =>
+      browser.searchGroups({ ...EMPTY_QUERY, text: 'pikachu', ...query }).cards.map(({ id }) => id)
+    own('2', 'holo', 1)
+    expect(ids({ owned: ['owned'] })).toEqual(['mid-1'])
+    expect(ids({ owned: ['not-owned'] })).toEqual(['mid-3'])
+    expect(ids({ owned: ['owned', 'not-owned'] })).toEqual(['mid-1', 'mid-3'])
+    // The user owns another printing than the one that matches.
+    const common = { rarities: ['Common'] }
+    expect(ids({ owned: ['owned'], ...common })).toEqual(['mid-1'])
+    expect(ids({ owned: ['not-owned'], ...common })).toEqual(['mid-3'])
+  })
+
+  it('counts a refused printing only for itself when each card is shown once', () => {
+    // My First Battle is not legal.
+    const refused = card('9', 'Pikachu', { id: 'mfb-9', setId: 'mfb' })
+    save([...CARDS, refused], [SET, { ...SET, id: 'mfb', name: 'My First Battle' }])
+    const ids = (owned: CardQuery['owned']) =>
+      browser.searchGroups({ ...EMPTY_QUERY, text: 'pikachu', owned }).cards.map(({ id }) => id)
+    collection.change('mfb-9', 'normal', 1)
+    expect(ids(['owned'])).toEqual(['mfb-9'])
+    expect(ids(['not-owned'])).toEqual(['mid-1', 'mid-3'])
+    collection.change('mfb-9', 'normal', -1)
+    own('1', 'normal', 1)
+    expect(ids(['owned'])).toEqual(['mid-1'])
+    expect(ids(['not-owned']).sort()).toEqual(['mfb-9', 'mid-3'])
+
+    // Copies of a card that left the card data belong to no group.
+    save(CARDS.slice(1))
+    expect(ids(['owned'])).toEqual([])
+  })
+
   it('is added to the data of the previous app version, which keeps its decks', () => {
     const old = join(folder, 'old')
     const user = userMigrations.slice(0, 5)

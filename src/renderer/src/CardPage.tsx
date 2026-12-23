@@ -19,11 +19,13 @@ interface Props {
   /** Whether this page is on screen. */
   active: boolean
   onOpen: (id: string) => void
+  /** Shows another printing in place of this one, so that Back skips this one. */
+  onReplace: (id: string) => void
   onBack: () => void
 }
 
 /** Everything about one card, with links to related cards. */
-export function CardPage({ id, dataVersion, active, onOpen, onBack }: Props) {
+export function CardPage({ id, dataVersion, active, onOpen, onReplace, onBack }: Props) {
   /** Null when the card is not stored. */
   const [details, setDetails] = useState<CardDetails | null>()
   const [error, setError] = useState<string>()
@@ -62,12 +64,16 @@ export function CardPage({ id, dataVersion, active, onOpen, onBack }: Props) {
       </button>
       {error && <p role="alert">{error}</p>}
       {details === null && <p>This card is no longer in the card data.</p>}
-      {details && <Details details={details} onOpen={onOpen} />}
+      {details && <Details details={details} onOpen={onOpen} onReplace={onReplace} />}
     </article>
   )
 }
 
-function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: string) => void }) {
+interface DetailsProps extends Pick<Props, 'onOpen' | 'onReplace'> {
+  details: CardDetails
+}
+
+function Details({ details, onOpen, onReplace }: DetailsProps) {
   const { card, set, legality, printings, sameName, evolution } = details
   return (
     <>
@@ -126,10 +132,12 @@ function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: strin
           </dl>
         </div>
       </div>
+      {printings.length > 1 && (
+        <Cards title="Printings" cards={printings} shown={card.id} onOpen={onReplace} />
+      )}
       {evolution.length > 0 && (
         <EvolutionLine card={card} details={details} steps={evolution} onOpen={onOpen} />
       )}
-      <Cards title="Other printings" cards={printings} onOpen={onOpen} />
       <Cards title={`Other cards named ${card.name}`} cards={sameName} onOpen={onOpen} />
     </>
   )
@@ -219,10 +227,12 @@ function EvolutionLine({ card, details, steps, onOpen }: EvolutionLineProps) {
 interface CardsProps {
   title: string
   cards: CardListItem[]
+  /** For printings of one card: the one on this page. Shows the rarity of each. */
+  shown?: string
   onOpen: (id: string) => void
 }
 
-function Cards({ title, cards, onOpen }: CardsProps) {
+function Cards({ title, cards, shown, onOpen }: CardsProps) {
   if (!cards.length) return null
   return (
     <section aria-label={title}>
@@ -231,8 +241,8 @@ function Cards({ title, cards, onOpen }: CardsProps) {
       </h2>
       <ul className="tiles">
         {cards.map((card) => (
-          <li key={card.id}>
-            <CardTile card={card} onOpen={onOpen} />
+          <li key={card.id} aria-current={card.id === shown ? 'true' : undefined}>
+            <CardTile card={card} showRarity={shown !== undefined} onOpen={onOpen} />
           </li>
         ))}
       </ul>

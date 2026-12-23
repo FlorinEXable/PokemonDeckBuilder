@@ -1,4 +1,11 @@
-import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
+import type {
+  CardDetails,
+  CardListItem,
+  CardQuery,
+  Catalog,
+  FilterOptions,
+  GroupedResults,
+} from './browse'
 import type { CardIssue } from './cards'
 import type { Collection, DeckNeeds, OwnedCopies } from './collection'
 import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from './decks'
@@ -26,6 +33,8 @@ export interface AppApi {
   onUpdateProgress(listener: (progress: UpdateProgress) => void): () => void
   /** Every printing that matches, in order. */
   searchCards(query: CardQuery): Promise<CardListItem[]>
+  /** Every card that has a matching printing, once, in order. */
+  searchGroups(query: CardQuery): Promise<GroupedResults>
   getFilterOptions(): Promise<FilterOptions>
   /** Null when the card is not stored. */
   getCard(id: string): Promise<CardDetails | null>
@@ -188,7 +197,7 @@ export function cardImageUrl(cardId: string): string {
   return `${IMAGE_SCHEME}://card/${encodeURIComponent(cardId)}`
 }
 
-export const SETTING_KEYS = ['testValue'] as const
+export const SETTING_KEYS = ['testValue', 'onePerCard'] as const
 export type SettingKey = (typeof SETTING_KEYS)[number]
 
 export const CHANNELS = {
@@ -200,6 +209,7 @@ export const CHANNELS = {
   cancelUpdate: 'cards:cancel-update',
   updateProgress: 'cards:update-progress',
   searchCards: 'cards:search',
+  searchGroups: 'cards:search-groups',
   getFilterOptions: 'cards:get-filter-options',
   getCard: 'cards:get',
   getCatalog: 'cards:get-catalog',

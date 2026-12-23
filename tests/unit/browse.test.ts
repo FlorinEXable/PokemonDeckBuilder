@@ -140,6 +140,7 @@ describe('searching cards', () => {
         setCode: 'MID',
         number: '2',
         mark: 'H',
+        rarity: 'Common',
         legality: { status: 'legal', reason: 'Regulation mark H is legal' },
       },
     ])
@@ -251,7 +252,7 @@ describe('card details', () => {
     expect(browser.getDetails('mid-99')).toBeNull()
   })
 
-  it('separates other printings from other cards with the same name', () => {
+  it('separates the printings of a card from other cards with the same name', () => {
     const attacks = [
       { name: 'Zap', cost: ['Lightning'], damage: 10, damageSymbol: '+', effect: null },
     ]
@@ -266,10 +267,10 @@ describe('card details', () => {
     const details = browser.getDetails('old-1')!
     expect(details.card.attacks).toEqual(attacks)
     expect(details.legality.reason).toContain('reprint')
-    expect(found(details.printings)).toEqual(['new-1', 'mid-1'])
+    expect(found(details.printings)).toEqual(['new-1', 'mid-1', 'old-1'])
     expect(found(details.sameName)).toEqual(['mid-2'])
     expect(details.printings[1]!.legality.status).toBe('legal')
-    expect(found(browser.getDetails('old-5')!.printings)).toEqual(['mid-5'])
+    expect(found(browser.getDetails('old-5')!.printings)).toEqual(['mid-5', 'old-5'])
   })
 
   it('tells a deck the stage, tags and whether there are other printings', () => {
@@ -391,6 +392,74 @@ describe('card details', () => {
       card('mid-3', { name: 'Raichu', stage: 'Stage 1', evolvesFrom: 'Pikachu' }),
     ])
     expect(line('mid-3')[0]).toEqual([['Pikachu', 'old-1']])
+  })
+})
+
+describe('showing each card once', () => {
+  /** [the printing shown, all stored printings] of every card. */
+  const groups = (query: Partial<CardQuery> = {}) =>
+    browser
+      .searchGroups({ ...EMPTY_QUERY, ...query })
+      .cards.map(({ id, printings }) => [id, [...printings].sort()])
+
+  it('shows the first printing, and counts those that match', () => {
+    save([
+      card('mid-1'),
+      card('mid-20', { rarity: 'Ultra Rare' }),
+      card('mid-30', { rarity: 'Secret Rare' }),
+      card('mid-2', { name: 'Eevee' }),
+    ])
+    const all = ['mid-1', 'mid-20', 'mid-30']
+    expect(groups()).toEqual([
+      ['mid-1', all],
+      ['mid-2', ['mid-2']],
+    ])
+    expect(browser.searchGroups(EMPTY_QUERY).matching).toBe(4)
+
+    // Filters look at printings, but the card still knows all of them.
+    const rare = { rarities: ['Ultra Rare', 'Secret Rare'] }
+    expect(groups(rare)).toEqual([['mid-20', all]])
+    expect(browser.searchGroups({ ...EMPTY_QUERY, ...rare }).matching).toBe(2)
+    expect(browser.searchGroups({ ...EMPTY_QUERY, text: 'mew' })).toEqual({
+      cards: [],
+      matching: 0,
+    })
+    // Other searches still get every printing.
+    expect(ids({})).toHaveLength(4)
+    expect(browser.listPrintings()).toHaveLength(4)
+  })
+
+  it('puts a reprint in another set where its shown printing is', () => {
+    date = '2027-01-01'
+    save([card('old-1', { mark: 'G' }), card('mid-5', { name: 'Eevee' }), card('new-1')])
+    const both = ['new-1', 'old-1']
+    expect(groups()).toEqual([
+      ['new-1', both],
+      ['mid-5', ['mid-5']],
+    ])
+    expect(groups({ sort: 'oldest' })[0]).toEqual(['old-1', both])
+    expect(groups({ sets: ['old'] })).toEqual([['old-1', both]])
+  })
+
+  it('keeps different Pokémon with one name apart', () => {
+    save([card('mid-1'), card('mid-2', { hp: 70 }), card('mid-3')])
+    expect(groups()).toEqual([
+      ['mid-1', ['mid-1', 'mid-3']],
+      ['mid-2', ['mid-2']],
+    ])
+  })
+
+  it('shows a legal printing when the first one is not legal', () => {
+    // The reprint is not released yet, so the older one is shown, in its own place.
+    date = '2026-12-01'
+    save([card('new-1'), card('mid-5', { name: 'Eevee' }), card('mid-9')])
+    expect(groups()).toEqual([
+      ['mid-5', ['mid-5']],
+      ['mid-9', ['mid-9', 'new-1']],
+    ])
+    // Without a legal one, the first.
+    save([card('mid-1', { mark: 'G' }), card('old-1', { mark: 'G' })])
+    expect(groups()).toEqual([['mid-1', ['mid-1', 'old-1']]])
   })
 })
 

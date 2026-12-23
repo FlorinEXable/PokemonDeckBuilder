@@ -64,6 +64,12 @@ export function App() {
   }, [])
   const openNext = (id: string) =>
     setOpenCards((last) => (last.at(-1) === id ? last : [...last, id]))
+  const replaceCard = (id: string) =>
+    setOpenCards((last) => {
+      const before = last.slice(0, -1)
+      // Otherwise Back would seem to do nothing.
+      return before.at(-1) === id ? before : [...before, id]
+    })
   const goBack = () => setOpenCards((last) => last.slice(0, -1))
 
   const card = openCards.at(-1)
@@ -144,6 +150,7 @@ export function App() {
                       dataVersion={dataVersion}
                       active={screen === 'browse'}
                       onOpen={openNext}
+                      onReplace={replaceCard}
                       onBack={goBack}
                     />
                   </main>

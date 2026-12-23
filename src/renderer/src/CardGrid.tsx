@@ -7,13 +7,15 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { CardListItem } from '../../shared/browse'
+import type { CardListItem, GroupedCard } from '../../shared/browse'
 import { CardTile } from './CardTile'
 import { CollectionContext } from './collectionContext'
 
 const MIN_TILE_WIDTH = 170
 const GAP = 16
 const CAPTION_HEIGHT = 72
+/** One more line, for the number of printings. */
+const PRINTINGS_HEIGHT = 21
 /** The same as in the styles of OwnedCounts. */
 const VARIANT_HEIGHT = 28
 const PICTURE_RATIO = 88 / 63
@@ -21,7 +23,9 @@ const PICTURE_RATIO = 88 / 63
 const EXTRA_ROWS = 2
 
 interface Props {
-  cards: CardListItem[]
+  cards: CardListItem[] | GroupedCard[]
+  /** Whether each card is shown once, for all its printings. */
+  grouped: boolean
   /** Different for every search. Pictures that failed are tried again when it changes. */
   search: number
   /** Must stay the same function, or every tile is drawn again. */
@@ -29,7 +33,7 @@ interface Props {
 }
 
 /** Draws only the rows near the visible part, so thousands of cards scroll smoothly. */
-export function CardGrid({ cards, search, onOpen }: Props) {
+export function CardGrid({ cards, grouped, search, onOpen }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   /** The first card of the top row, and how much of that row is scrolled past. */
@@ -54,7 +58,8 @@ export function CardGrid({ cards, search, onOpen }: Props) {
   const collection = useContext(CollectionContext)
   // Every tile has room for the card with the most variants, because all rows have one height.
   const countsHeight = collection?.counting ? collection.maxVariants * VARIANT_HEIGHT : 0
-  const height = width * PICTURE_RATIO + CAPTION_HEIGHT + countsHeight
+  const printingsHeight = grouped ? PRINTINGS_HEIGHT : 0
+  const height = width * PICTURE_RATIO + CAPTION_HEIGHT + printingsHeight + countsHeight
   const rowHeight = height + GAP
   const rows = Math.ceil(cards.length / columns)
 
@@ -112,7 +117,7 @@ export function CardGrid({ cards, search, onOpen }: Props) {
 }
 
 interface TileProps {
-  card: CardListItem
+  card: CardListItem | GroupedCard
   search: number
   onOpen: (id: string) => void
   position: number

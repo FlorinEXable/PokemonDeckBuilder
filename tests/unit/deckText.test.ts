@@ -22,6 +22,7 @@ function printing(
     setCode,
     number,
     mark: 'H',
+    rarity: null,
     legality: { status: 'legal', reason: 'Regulation mark H is legal' },
     // Different Pokémon share names. For other cards the name is enough.
     sameCard: kind === 'Pokemon' ? id : name,

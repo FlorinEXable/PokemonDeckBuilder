@@ -38,6 +38,7 @@ interface FakeCard {
   name: string
   hp?: number
   regulationMark: string
+  rarity?: string
   category?: string
   stage?: string
   evolveFrom?: string
@@ -1373,6 +1374,90 @@ test('swaps printings and restores versions', async () => {
   await version.getByRole('button', { name: 'Delete' }).click()
   await version.getByRole('button', { name: 'Yes, delete' }).click()
   await expect(version).toHaveCount(0)
+})
+
+test('shows each card once, with its printings on the card page', async () => {
+  // Three printings of one card, and another card with the same name.
+  const pikachu = { name: 'Pikachu', hp: 70, regulationMark: 'H' }
+  let page = await openNewDeck([
+    { ...pikachu, localId: '101', rarity: 'Common' },
+    { ...pikachu, localId: '150', hp: 50 },
+    { ...pikachu, localId: '190', rarity: 'Ultra Rare' },
+    { ...pikachu, localId: '200', rarity: 'Secret rare' },
+  ])
+  const count = () => page.getByTestId('result-count')
+  const once = () => page.getByRole('checkbox', { name: 'One per card' })
+  const tile = (number: string) => page.getByTestId(`sv05-${number}`)
+  await expect(count()).toHaveText('5 cards')
+  await expect(once()).not.toBeChecked()
+  // A printing that will not be the one shown.
+  await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+
+  await once().check()
+  await expect(count()).toHaveText('3 cards (5 printings)')
+  await expect(tile('190')).toHaveCount(0)
+  await expect(tile('101')).toContainText('3 printings')
+  await expect(tile('150')).not.toContainText('printing')
+  // + adds the printing shown, and the number is that of all printings.
+  await expect(tile('101').getByTitle('Copies in the deck')).toHaveText('1')
+  await page.getByRole('button', { name: 'Add Pikachu, Set sv05 101 to the deck' }).click()
+  await expect(tile('101').getByTitle('Copies in the deck')).toHaveText('2')
+  await expect(page.getByTestId('deck-sv05-101').getByTestId('copies')).toHaveText('1')
+  const box = (await tile('101').boundingBox())!
+  const add = (await tile('101').getByRole('button', { name: /^Add/ }).boundingBox())!
+  expect(add.y + add.height).toBeLessThanOrEqual(box.y + box.height)
+
+  // It is not a filter, so clearing the filters keeps it.
+  await page.getByRole('checkbox', { name: 'Ultra Rare' }).check()
+  await expect(count()).toHaveText('1 card (1 printing)')
+  await expect(tile('190')).toContainText('3 printings')
+  await page.getByRole('button', { name: 'Clear' }).click()
+  await expect(count()).toHaveText('3 cards (5 printings)')
+
+  // Each printing is counted apart, so counting shows them all.
+  await page.getByRole('checkbox', { name: 'Count my cards' }).check()
+  await expect(count()).toHaveText('5 cards')
+  await expect(once()).toBeDisabled()
+  await expect(page.getByTitle('each printing is counted apart')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Count my cards' }).uncheck()
+  await expect(count()).toHaveText('3 cards (5 printings)')
+
+  // Choosing printings does not add steps for Back.
+  const open = page.getByRole('button', { name: 'Pikachu, Set sv05 101', exact: true }).first()
+  await open.click()
+  const article = page.getByRole('article', { name: 'Card' })
+  const printings = article.getByRole('region', { name: 'Printings' })
+  const current = printings.locator('[aria-current="true"]')
+  await expect(printings.getByRole('listitem')).toHaveCount(3)
+  await expect(current).toContainText('Common')
+  for (const [number, rarity] of [
+    ['190', 'Ultra Rare'],
+    ['200', 'Secret Rare'],
+  ]) {
+    await printings
+      .getByRole('button', { name: `Pikachu, Set sv05 ${number}`, exact: true })
+      .click()
+    await expect(current).toContainText(rarity!)
+    await expect(current).toContainText(number!)
+  }
+  // Another card is a new step, and has only one printing.
+  await article.getByRole('button', { name: 'Pikachu, Set sv05 150', exact: true }).click()
+  await expect(article).toContainText('50 HP')
+  await expect(printings).toHaveCount(0)
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(current).toContainText('200')
+  await page.keyboard.press('Escape')
+  await expect(article).toHaveCount(0)
+  await expect(open).toBeFocused()
+
+  // The choice is remembered.
+  await app?.close()
+  page = await launch()
+  await expect(count()).toHaveText('3 cards (5 printings)')
+  await expect(once()).toBeChecked()
+  await once().uncheck()
+  await expect(count()).toHaveText('5 cards')
 })
 
 test('imports a deck after a preview, and exports it', async () => {
