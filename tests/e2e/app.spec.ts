@@ -2431,8 +2431,16 @@ test('filters the narrow card list, and Escape closes one thing at a time', asyn
   await expect(button).toBeFocused()
   expect(await scrolled()).toBe(900)
 
-  // Escape in the search field closes the filters and keeps the text.
+  // The filters keep their place too, also below a card page.
+  const filtersScrolled = () => filters.evaluate((element) => element.scrollTop)
   await button.click()
+  await filters.evaluate((element) => element.scrollTo(0, 200))
+  await button.click()
+  await expect(filters).toHaveCount(0)
+  await button.click()
+  expect(await filtersScrolled()).toBe(200)
+
+  // Escape in the search field closes the filters and keeps the text.
   await filters.getByRole('checkbox', { name: 'H', exact: true }).check()
   await filters.getByRole('checkbox', { name: 'Pokémon', exact: true }).check()
   await expect(button).toHaveText('Filters (2)')
@@ -2448,6 +2456,7 @@ test('filters the narrow card list, and Escape closes one thing at a time', asyn
   // A card page covers the open filters. The first Escape closes only the page.
   await page.getByRole('button', { name: 'Add MonAA, Set sv05 101 to the deck' }).click()
   await button.click()
+  await filters.evaluate((element) => element.scrollTo(0, 150))
   await page
     .getByTestId('deck-sv05-101')
     .getByRole('button', { name: 'MonAA, Set sv05 101', exact: true })
@@ -2457,6 +2466,7 @@ test('filters the narrow card list, and Escape closes one thing at a time', asyn
   await page.keyboard.press('Escape')
   await expect(article).toHaveCount(0)
   await expect(filters).toBeVisible()
+  expect(await filtersScrolled()).toBe(150)
   await page.keyboard.press('Escape')
   await expect(filters).toHaveCount(0)
 

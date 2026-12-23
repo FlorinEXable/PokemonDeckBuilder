@@ -1,4 +1,4 @@
-import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import {
   countFilters,
   type CardListItem,
@@ -63,6 +63,8 @@ export function CardBrowser({
   const { dropping, handlers } = useCardDrop(DECK_CARD_DRAG, (id) => deck?.change(id, -1))
   const filtersButton = useRef<HTMLButtonElement>(null)
   const filtersPanel = useRef<HTMLElement>(null)
+  /** How far the filters over the cards are scrolled. Kept while they are closed. */
+  const filtersPlace = useRef(0)
   const [options, setOptions] = useState<FilterOptions>()
   const [results, setResults] = useState<Results>()
   const [error, setError] = useState<string>()
@@ -114,6 +116,10 @@ export function CardBrowser({
       current = false
     }
   }, [query, dataVersion, grouped])
+
+  useLayoutEffect(() => {
+    if (filtersPanel.current) filtersPanel.current.scrollTop = filtersPlace.current
+  }, [filtersOpen])
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !active || !filtersOpen || event.defaultPrevented) return
@@ -223,7 +229,13 @@ export function CardBrowser({
         )}
         <div className="card-area">
           {narrow && filtersOpen && (
-            <aside ref={filtersPanel} aria-label="Filters">
+            <aside
+              ref={filtersPanel}
+              aria-label="Filters"
+              onScroll={(event) => {
+                filtersPlace.current = event.currentTarget.scrollTop
+              }}
+            >
               {searchTextBox}
               {countingBox}
               {cardFilters}
