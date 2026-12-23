@@ -14,6 +14,13 @@ import { SORTS, type CardQuery } from '../shared/browse'
 import { MAX_COPIES, MAX_DECK_NAME } from '../shared/decks'
 import { MAX_DECK_TEXT, type ImportCard } from '../shared/deckText'
 import type { RuleChange } from '../shared/legality'
+import {
+  GAME_RESULTS,
+  MAX_GAME_NOTE,
+  MAX_MATCHUP_TEXT,
+  type MatchupText,
+  type NewGame,
+} from '../shared/matchups'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
 import { createPictureDownloader } from './cards/pictureDownload'
@@ -22,11 +29,21 @@ import { getFilterOptions } from './db/browseQueries'
 import { getCardCounts, getCardIds, getCardVersions } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
 import { createDeck, deleteVersion, listVersions, renameDeck, saveVersion } from './db/decks'
+import {
+  addGame,
+  createOpponent,
+  deleteGame,
+  deleteOpponent,
+  renameOpponent,
+  saveMatchupText,
+  updateGame,
+} from './db/matchups'
 import { getSetting, setSetting } from './db/settings'
 import { createDeckStore } from './decks'
 import { createFormatRules } from './formatRules'
 import { getFormat } from './formats'
 import { chooseImageFolder } from './imageFolder'
+import { createMatchupStore } from './matchups'
 
 const settingKey = z.enum(SETTING_KEYS)
 const settingValue = z.string().max(10_000)
@@ -53,7 +70,9 @@ const cardQuery: z.ZodType<CardQuery> = z.strictObject({
 const cardId = z.string().max(100)
 const deckId = z.number().int().positive()
 const versionId = z.number().int().positive()
-/** Also for versions. */
+const opponentId = z.number().int().positive()
+const gameId = z.number().int().positive()
+/** Also for versions and opposing decks. */
 const deckName = z.string().trim().min(1).max(MAX_DECK_NAME)
 const ruleDate = z.iso.date()
 const ruleChange: z.ZodType<RuleChange> = z.strictObject({
@@ -65,10 +84,20 @@ const ruleChange: z.ZodType<RuleChange> = z.strictObject({
 })
 const copies = z.number().int().min(-MAX_COPIES).max(MAX_COPIES)
 const deckText = z.string().max(MAX_DECK_TEXT)
-const importCards: z.ZodType<ImportCard[]> = z
+const cardList = z
   .array(z.strictObject({ id: cardId, count: z.number().int().min(1).max(MAX_COPIES) }))
-  .min(1)
   .max(MAX_DECK_TEXT)
+const importCards: z.ZodType<ImportCard[]> = cardList.min(1)
+const matchupText: z.ZodType<MatchupText> = z.strictObject({
+  plan: z.string().max(MAX_MATCHUP_TEXT),
+  notes: z.string().max(MAX_MATCHUP_TEXT),
+})
+const newGame: z.ZodType<NewGame> = z.strictObject({
+  result: z.enum(GAME_RESULTS),
+  playedOn: z.iso.date(),
+  wentFirst: z.boolean().nullable(),
+  note: z.string().trim().max(MAX_GAME_NOTE),
+})
 
 /** Returns a function that stops the running downloads. */
 export function registerIpc(databases: Databases, images: ImageStore): () => void {
@@ -170,6 +199,45 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     if (!deck) throw new Error('This deck no longer exists.')
     return formatDeckText(deck.cards, browser.listPrintings())
   })
+  const matchups = createMatchupStore(databases.user, browser.listForDeck)
+  ipcMain.handle(CHANNELS.listOpponents, () => matchups.opponents())
+  ipcMain.handle(CHANNELS.createOpponent, (_event, name: unknown) =>
+    createOpponent(databases.user, deckName.parse(name)),
+  )
+  ipcMain.handle(CHANNELS.renameOpponent, (_event, id: unknown, name: unknown) =>
+    renameOpponent(databases.user, opponentId.parse(id), deckName.parse(name)),
+  )
+  ipcMain.handle(CHANNELS.deleteOpponent, (_event, id: unknown) =>
+    deleteOpponent(databases.user, opponentId.parse(id)),
+  )
+  ipcMain.handle(CHANNELS.setOpponentCards, (_event, id: unknown, cards: unknown) =>
+    matchups.setCards(opponentId.parse(id), cardList.parse(cards)),
+  )
+  ipcMain.handle(CHANNELS.listMatchups, (_event, deck: unknown) =>
+    matchups.list(deckId.parse(deck)),
+  )
+  ipcMain.handle(CHANNELS.getMatchup, (_event, deck: unknown, opponent: unknown) =>
+    matchups.get(deckId.parse(deck), opponentId.parse(opponent)),
+  )
+  ipcMain.handle(
+    CHANNELS.saveMatchupText,
+    (_event, deck: unknown, opponent: unknown, text: unknown) =>
+      saveMatchupText(
+        databases.user,
+        deckId.parse(deck),
+        opponentId.parse(opponent),
+        matchupText.parse(text),
+      ),
+  )
+  ipcMain.handle(CHANNELS.addGame, (_event, deck: unknown, opponent: unknown, game: unknown) =>
+    addGame(databases.user, deckId.parse(deck), opponentId.parse(opponent), newGame.parse(game)),
+  )
+  ipcMain.handle(CHANNELS.updateGame, (_event, id: unknown, game: unknown) =>
+    updateGame(databases.user, gameId.parse(id), newGame.parse(game)),
+  )
+  ipcMain.handle(CHANNELS.deleteGame, (_event, id: unknown) =>
+    deleteGame(databases.user, gameId.parse(id)),
+  )
   ipcMain.handle(CHANNELS.getPictureStatus, (): PictureStatus => ({
     folder: images.getFolder(),
     downloading: pictures.isRunning(),

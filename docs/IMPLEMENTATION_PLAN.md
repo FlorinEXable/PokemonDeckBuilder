@@ -13,7 +13,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 3. Deck builder | Build, save and validate decks; manage rotation | Done, 2026-12-22 |
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
-| 6. Matchups and notes | Damage calculator, matchup plans, notes | Session A done, 2026-12-23. Session B not started |
+| 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
@@ -132,7 +132,10 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
   stays readable even if a card id changes
 - `deck_versions`, `deck_version_cards`: saved snapshots of a deck, with the same card columns
 - `format_overrides`: the user's own rule changes: format, date and legal marks
-- `settings`; `matchups` and `collection` come with their phases
+- `opponents`, `opponent_cards`: opposing decks, with an optional card list in the same columns
+- `matchups`: the plan and notes of one deck against one opposing deck
+- `games`: deck, opposing deck, date, result, who went first if entered, and a note
+- `settings`; `collection` comes with its phase
 
 ### Updating
 
@@ -493,6 +496,26 @@ Decided in session A:
 - The card data lacks the Tera rule about the Bench, so the screen shows a reminder for a Tera target there.
 - The screen says what is not calculated: the text of attacks, Abilities, Trainers and Special Energy,
   Special Conditions, and changes between hits.
+
+Decided in session B:
+
+- Matchups is a screen of its own, for the open deck. All decks of the user share the opposing decks. The
+  plan, notes and games belong to one deck against one opposing deck.
+- An opposing deck needs only a name. Its card list is optional, is pasted as Pokémon TCG Live text with
+  the preview of phase 4, and is replaced as a whole. Opposing decks are not in the list of decks, and are
+  not checked for construction rules or rotation.
+- The record is a list of games, each with a result and a date, and optionally who went first and a note.
+  Totals are calculated in `src/core/record.ts`. A best-of-three match is entered as separate games.
+- The share of games won counts a tie as a game that was not won. The number of games is always beside it.
+- One click on Win, Loss or Tie records a game, and a double click records only one. The date stays for the
+  next game, and cannot be in the future. A game can be changed or deleted afterwards.
+- The plan and notes are saved with every key, and have no undo after leaving the screen.
+- Copying a deck copies its plans and notes, but not its games, because the original played them. Deleting a
+  deck deletes its plans, notes and games. Deleting an opposing deck does so for all decks. Both
+  questions say how much is lost.
+- Restoring a version and undo change only the cards, never a matchup.
+- The Damage screen can offer the Pokémon of one opposing deck with a card list. They and those of the open
+  deck are then offered as attacker and as target, to calculate in both directions.
 
 ### Phase 7: Collection and prices (1 to 2 sessions)
 

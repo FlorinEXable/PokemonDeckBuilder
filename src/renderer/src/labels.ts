@@ -28,3 +28,7 @@ export function formatDate(date: string | null): string {
   if (!date) return 'Unknown'
   return new Date(date).toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' })
 }
+
+/** "1 game" or "2 games". */
+export const countLabel = (count: number, thing: string) =>
+  `${count.toLocaleString('en')} ${thing}${count === 1 ? '' : 's'}`

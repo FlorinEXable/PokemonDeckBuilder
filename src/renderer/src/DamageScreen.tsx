@@ -21,9 +21,10 @@ import { groupDeck } from '../../core/deck'
 import type { CardDetails } from '../../shared/browse'
 import type { Attack, Card } from '../../shared/cards'
 import type { Deck, DeckCard } from '../../shared/decks'
+import type { Opponent } from '../../shared/matchups'
 import { CardPicture } from './CardPicture'
 import { CardText, EnergyIcon } from './CardText'
-import { PokemonPicker } from './PokemonPicker'
+import { PokemonPicker, type PokemonGroup } from './PokemonPicker'
 import { TypeModifiers } from './TypeModifiers'
 
 /** What the user enters for one attack. Amounts are kept as typed. */
@@ -50,6 +51,8 @@ const NEW_TARGET = {
 }
 
 interface Props {
+  /** Whether this screen is shown. */
+  active: boolean
   /** The open deck, if there is one. */
   deck: Deck | null
   /** Changes when the stored cards do. */
@@ -57,7 +60,7 @@ interface Props {
 }
 
 /** Calculates what one attack does to one Pokémon. Nothing is saved. */
-export function DamageScreen({ deck, dataVersion }: Props) {
+export function DamageScreen({ active, deck, dataVersion }: Props) {
   const [attackerChoice, setAttackerChoice] = useState<Choice>()
   const [targetChoice, setTargetChoice] = useState<Choice>()
   const attacker = useCard(attackerChoice, dataVersion)
@@ -70,7 +73,12 @@ export function DamageScreen({ deck, dataVersion }: Props) {
   const changeAgainst = (changes: Partial<typeof NEW_TARGET>) =>
     setAgainst((last) => ({ ...last, ...changes }))
 
-  const deckPokemon = groupDeck(deck?.cards ?? []).find(({ kind }) => kind === 'Pokemon')?.cards
+  const { opponents, error } = useOpponents(active, dataVersion)
+  const [opponentId, setOpponentId] = useState<number>()
+  const opponentField = useId()
+  const opponent = opponents.find(({ id }) => id === opponentId)
+  const ownGroup = getPokemon('your deck', deck?.cards)
+  const opponentGroup = getPokemon(opponent?.name ?? '', opponent?.cards)
   const attack = attacker.details?.card.attacks[move.index]
   const printed = attack ? printedDamage(attack) : null
   const baseText = move.baseDamage ?? (printed === null ? '' : String(printed))
@@ -82,11 +90,32 @@ export function DamageScreen({ deck, dataVersion }: Props) {
         Energy, Special Conditions, and healing or other changes between hits. Read the cards, and
         enter what they change.
       </p>
+      {error && <p role="alert">{error}</p>}
+      {opponents.length > 0 && (
+        <div className="row damage-opponent">
+          <label htmlFor={opponentField}>Opposing deck</label>
+          <select
+            id={opponentField}
+            value={opponent?.id ?? ''}
+            onChange={({ target: { value } }) =>
+              setOpponentId(value === '' ? undefined : Number(value))
+            }
+          >
+            <option value="">None</option>
+            {opponents.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span className="hint">Offers its Pokémon as attacker and as target.</span>
+        </div>
+      )}
       <div className="damage-columns">
         <Side
           title="Attacker"
           chosen={attacker}
-          deckCards={deckPokemon ?? []}
+          groups={[...ownGroup, ...opponentGroup]}
           dataVersion={dataVersion}
           onChoose={(id) => {
             setAttackerChoice({ id })
@@ -193,7 +222,8 @@ export function DamageScreen({ deck, dataVersion }: Props) {
         <Side
           title="Target"
           chosen={target}
-          deckCards={[]}
+          // Your own Pokémon are targets for the attacks of the opposing deck.
+          groups={opponent ? [...opponentGroup, ...ownGroup] : []}
           dataVersion={dataVersion}
           onChoose={(id) => {
             setTargetChoice({ id })
@@ -394,6 +424,29 @@ function Outcome({ damage, steps, remainingHp }: OutcomeProps) {
   )
 }
 
+/** The Pokémon of a deck as one group, or nothing when it has none. */
+function getPokemon(deck: string, cards: readonly DeckCard[] = []): PokemonGroup[] {
+  const pokemon = groupDeck(cards).find(({ kind }) => kind === 'Pokemon')?.cards
+  return pokemon ? [{ deck, cards: pokemon }] : []
+}
+
+/** The opposing decks with a card list. They change on another screen. */
+function useOpponents(active: boolean, dataVersion: string) {
+  const [opponents, setOpponents] = useState<Opponent[]>([])
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    if (!active) return
+    window.api.listOpponents().then(
+      (all) => {
+        setOpponents(all.filter(({ cards }) => cards.length > 0))
+        setError(undefined)
+      },
+      (reason: unknown) => setError(String(reason)),
+    )
+  }, [active, dataVersion])
+  return { opponents, error }
+}
+
 /** A new object for every choice, so choosing the same card again loads it again. */
 interface Choice {
   id: string
@@ -426,7 +479,7 @@ function useCard(choice: Choice | undefined, dataVersion: string): ChosenCard {
 interface SideProps {
   title: 'Attacker' | 'Target'
   chosen: ChosenCard
-  deckCards: readonly DeckCard[]
+  groups: readonly PokemonGroup[]
   dataVersion: string
   onChoose: (id: string) => void
   /** Shown below the chosen card. */
@@ -434,7 +487,7 @@ interface SideProps {
 }
 
 /** One of the two Pokémon: a search, or the chosen card. */
-function Side({ title, chosen, deckCards, dataVersion, onChoose, children }: SideProps) {
+function Side({ title, chosen, groups, dataVersion, onChoose, children }: SideProps) {
   const [choosing, setChoosing] = useState(true)
   /** Whether the user pressed a button here that is gone now, so the focus must move. */
   const moveFocus = useRef(false)
@@ -453,7 +506,7 @@ function Side({ title, chosen, deckCards, dataVersion, onChoose, children }: Sid
         <>
           <PokemonPicker
             label={`Find the ${title.toLowerCase()}`}
-            deckCards={deckCards}
+            groups={groups}
             dataVersion={dataVersion}
             focus={choosing && details != null}
             onChoose={(id) => {

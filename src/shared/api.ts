@@ -3,6 +3,7 @@ import type { CardIssue } from './cards'
 import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from './decks'
 import type { DeckExport, ImportCard, ImportPreview } from './deckText'
 import type { FormatRules, RuleChange } from './legality'
+import type { Matchup, MatchupSummary, MatchupText, NewGame, Opponent } from './matchups'
 
 /** The complete list of actions the interface can ask the main process to do. */
 export interface AppApi {
@@ -34,7 +35,7 @@ export interface AppApi {
   getDeck(id: number): Promise<Deck | null>
   /** Returns the id of the new deck. */
   createDeck(name: string): Promise<number>
-  /** Returns the id of the copy. */
+  /** Copies its plans and notes too, but no games or versions. Returns the id of the copy. */
   copyDeck(id: number): Promise<number>
   renameDeck(id: number, name: string): Promise<void>
   deleteDeck(id: number): Promise<void>
@@ -57,6 +58,23 @@ export interface AppApi {
   importDeck(name: string, cards: ImportCard[]): Promise<number>
   /** The cards that are in the deck now, as text for Pokémon TCG Live. */
   exportDeck(id: number): Promise<DeckExport>
+  /** Every opposing deck, by name. */
+  listOpponents(): Promise<Opponent[]>
+  /** Returns the id of the new opposing deck. */
+  createOpponent(name: string): Promise<number>
+  renameOpponent(id: number, name: string): Promise<void>
+  /** Also deletes its plans, notes and games with every deck of the user. */
+  deleteOpponent(id: number): Promise<void>
+  /** Replaces its card list. The same card may appear more than once. No cards remove the list. */
+  setOpponentCards(id: number, cards: ImportCard[]): Promise<void>
+  /** What a deck has against every opposing deck, by name. */
+  listMatchups(deckId: number): Promise<MatchupSummary[]>
+  /** Null when the opposing deck does not exist. */
+  getMatchup(deckId: number, opponentId: number): Promise<Matchup | null>
+  saveMatchupText(deckId: number, opponentId: number, text: MatchupText): Promise<void>
+  addGame(deckId: number, opponentId: number, game: NewGame): Promise<void>
+  updateGame(id: number, game: NewGame): Promise<void>
+  deleteGame(id: number): Promise<void>
   getPictureStatus(): Promise<PictureStatus>
   /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
   chooseImageFolder(): Promise<ImageFolderResult>
@@ -182,6 +200,17 @@ export const CHANNELS = {
   previewImport: 'decks:preview-import',
   importDeck: 'decks:import',
   exportDeck: 'decks:export',
+  listOpponents: 'opponents:list',
+  createOpponent: 'opponents:create',
+  renameOpponent: 'opponents:rename',
+  deleteOpponent: 'opponents:delete',
+  setOpponentCards: 'opponents:set-cards',
+  listMatchups: 'matchups:list',
+  getMatchup: 'matchups:get',
+  saveMatchupText: 'matchups:save-text',
+  addGame: 'matchups:add-game',
+  updateGame: 'matchups:update-game',
+  deleteGame: 'matchups:delete-game',
   getPictureStatus: 'images:get-status',
   chooseImageFolder: 'images:choose-folder',
   downloadPictures: 'images:download-all',

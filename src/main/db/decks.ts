@@ -14,7 +14,9 @@ export function listDecks(db: DatabaseSync): SavedDeckSummary[] {
   return db
     .prepare(
       `SELECT id, name, updated_at AS updatedAt,
-              (SELECT COALESCE(SUM(count), 0) FROM deck_cards WHERE deck_id = decks.id) AS cards
+              (SELECT COALESCE(SUM(count), 0) FROM deck_cards WHERE deck_id = decks.id) AS cards,
+              (SELECT COUNT(*) FROM games WHERE deck_id = decks.id) AS games,
+              (SELECT COUNT(*) FROM matchups WHERE deck_id = decks.id) AS plans
        FROM decks ORDER BY updated_at DESC, id DESC`,
     )
     .all() as unknown as SavedDeckSummary[]
@@ -32,7 +34,9 @@ export function getSavedDeck(
   return { id, name: String(deck['name']), cards }
 }
 
-const SAVED_CARD = 'card_id AS id, name, set_name AS setName, set_code AS setCode, number, count'
+/** The columns of a SavedDeckCard, in every table that holds one. */
+export const SAVED_CARD =
+  'card_id AS id, name, set_name AS setName, set_code AS setCode, number, count'
 
 /** Returns the id of the new deck. */
 export function createDeck(db: DatabaseSync, name: string): number {
@@ -58,7 +62,7 @@ export function createDeckWith(
   })
 }
 
-/** Returns the id of the copy. */
+/** Copies the plans and notes too, but not the games: the original played them. Returns the id. */
 export function copyDeck(db: DatabaseSync, id: number, name: string): number {
   return transaction(db, () => {
     const now = new Date().toISOString()
@@ -74,6 +78,10 @@ export function copyDeck(db: DatabaseSync, id: number, name: string): number {
       `INSERT INTO deck_cards (deck_id, card_id, count, name, set_name, set_code, number)
        SELECT ?, card_id, count, name, set_name, set_code, number
        FROM deck_cards WHERE deck_id = ?`,
+    ).run(copy, id)
+    db.prepare(
+      `INSERT INTO matchups (deck_id, opponent_id, plan, notes)
+       SELECT ?, opponent_id, plan, notes FROM matchups WHERE deck_id = ?`,
     ).run(copy, id)
     return copy
   })
@@ -200,7 +208,7 @@ export function deleteVersion(db: DatabaseSync, versionId: number): void {
 
 const noDeck = () => new Error('This deck no longer exists.')
 
-function transaction<T>(db: DatabaseSync, work: () => T): T {
+export function transaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec('BEGIN IMMEDIATE')
   try {
     const result = work()
