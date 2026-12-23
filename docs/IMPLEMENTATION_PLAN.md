@@ -15,17 +15,23 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
+| 9. One tile per card | A button that shows each card once, not once per rarity | Not started |
+| 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Not started |
+| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
 "missing cards" export in phase 7 reuses phase 4.
+
+Phases 9 to 11 were added on 2026-12-23. Do them before phase 8, so that friends get the finished app. Phases 9 and
+10 are best in that order, because the narrow card list of phase 10 profits from phase 9. Phase 11 needs neither.
 
 ## 1. Decisions
 
 | Topic | Decision |
 |---|---|
 | Format | Standard first; the model allows Expanded later |
-| Strategy | Odds, test hands, matchups, damage and notes. Full games are a future idea |
+| Strategy | Odds, test hands, matchups, damage and notes. A board that calculates damage is phase 11. Full games are a future idea |
 | Collection | Owned copies per printing and variant. They count for every deck, and Basic Energy is always owned |
 | Import/export | Pokémon TCG Live text format |
 | Prices | Euros, from the Cardmarket price trend supplied by TCGdex. Downloaded only with a button |
@@ -592,6 +598,252 @@ The installer contains no card data or images; each person's app downloads its o
 signing certificate, Windows will show an "unknown publisher" warning. Before sharing beyond
 friends, review the data sources' terms and Pokémon's rules for fan projects.
 
+### Phase 9: One tile per card (1 session)
+
+**What the owner asked for (2026-12-23):** when looking for new cards to play, the same card should not appear
+several times because of its rarities. A button shows each card once, and opening it shows its rarities.
+
+The stored data has 5,144 printings of about 3,250 different cards. The Pokémon ex of Twilight Masquerade are 37
+printings of 14 cards.
+
+*Which printings belong together*
+
+- "The same card" is the comparison of section 5 (`sameCardKey`, already in `Prepared.sameCard` of
+  `src/main/cards/browse.ts`). Different Pokémon that share a name stay apart.
+- Every filter works on printings first, and the matching ones are then grouped. So the filter "Ultra Rare"
+  still finds a card, and shows its Ultra Rare printing.
+- "Owned" and "Not owned" are the exception: with grouping they look at the whole card. Otherwise a card would be
+  "Not owned" because one of its rarities is. A refused printing counts only for itself, as in phase 7.
+- A group is shown by its first legal printing in the sorted results, or its first printing when none is legal,
+  and takes the place of that printing. Within a set that is the ordinary version: checked for all 1,005 cards
+  that a set prints more than once. No list of rarities is needed.
+- The owner decided (2026-12-23): with "Newest first", a reprint of an old card appears among the newest cards,
+  under its new set.
+- Grouping must be a separate step, not part of every search: `listPrintings` uses `search` for deck import and
+  must keep getting every printing.
+
+*The card browser*
+
+- A checkbox "One per card" in the toolbar, beside "Count my cards". It is off at first and remembered in
+  `settings`. It is not part of the filters: "Clear", and choosing a Pokémon or a set, must not reset it.
+- The count says "14 cards (37 printings)". A tile with more printings says how many, for example
+  "3 printings". It counts all stored printings, because opening the card shows them all.
+- With an open deck, + adds the printing shown, and the number of copies is that of all printings of the card.
+  Otherwise a card would look absent while the deck holds another printing.
+- While "Count my cards" is on, every printing is shown, because each is counted apart. The checkbox is then
+  dimmed and says why.
+
+*The card page*
+
+- "Other printings" becomes "Printings", directly below the card's details and above the evolution line. It
+  includes the open one, marked, and shows the rarity, set and number of each. `CardListItem` has no rarity yet.
+- Choosing a printing there replaces the open one, so Back returns to the grid in one step and not through every
+  rarity. Other cards on the page still open as a new step.
+
+**Done when:**
+- With the filters of the owner's screenshot (Twilight Masquerade, Pokémon ex), the grid shows 14 cards, not 37,
+  and each opens a page with all its rarities.
+- Tests cover grouping with a rarity filter, both owned filters, a reprint in another set, two different Pokémon
+  with one name, and a group whose first printing is not legal.
+- Results still appear within about 100 ms.
+
+### Phase 10: Deck as the main view (2 sessions)
+
+**What the owner asked for (2026-12-23):** an open deck should be able to fill the screen, not only a narrow
+panel. Adding and removing cards should work both ways: all cards large with the deck at the side, or the deck
+large with all cards, search and filters at the side.
+
+*Three layouts, one control*
+
+| Layout | Main area | Side, on the right | For |
+|---|---|---|---|
+| Cards | Card browser, as today | Deck panel, as today | Looking for cards |
+| Deck | The deck, large | Card browser, narrow | Tuning a deck |
+| Deck only | The deck, over the full width | Nothing | Looking at the whole deck |
+
+```
+ Cards                         Deck                          Deck only
++-------+------------+------+  +------------------+--------+  +---------------------------+
+|Filters| all cards  | deck |  | deck, large      | search |  | deck, large               |
+|       |            | list |  | pictures by kind | cards  |  | pictures by kind          |
++-------+------------+------+  +------------------+--------+  +---------------------------+
+```
+
+- One control with the three names stays in the same place at the top right of the workspace, in every layout. It
+  is shown only while a deck is open. The chosen layout is remembered in `settings`.
+- The main area is always left and the side always right, so "large" and "left" mean the same thing.
+- Opening a deck from the Decks screen uses the remembered layout, and "Deck" the first time. Closing the deck
+  leaves the card browser alone, as today.
+- **A card page always takes the place of the card list**, wherever that list is. In "Deck only" the side opens
+  for the card page, and closes again with Back. So the deck never disappears because a card was clicked.
+
+*The deck when it is large (session A)*
+
+- Pictures are the default, grouped by kind, with the count on the card and −, + and ⇄ always visible, not only
+  under the pointer. The list view stays available and uses several columns.
+- One bar above the cards has the name, the number of cards, the check ("Ready" or the number of problems), the
+  price, Undo and Close. It has a fixed height, because nothing may move under the pointer.
+- Missing, Versions, Export, the list of problems and the choice of another printing open in a column beside the
+  cards. In the narrow panel they still replace the cards.
+- The rules of phase 3 stay: a card reduced to 0 stays listed until the pointer and focus leave, Ctrl+Z undoes,
+  and a picture never changes place when its count changes.
+
+*The card browser when it is narrow (session B)*
+
+- About 26rem wide, with two cards beside each other. The search field, "One per card" and the sort order stay
+  visible.
+- The filters open over the card list with a button "Filters (2)", which shows how many are used. They close with
+  the same button or Escape, which then must not also close the card page.
+- + and dragging add a card, as today. Dragging a card out of the deck onto the card list removes one copy.
+- The card page uses one column there.
+
+*For the code*
+
+- `App.tsx` has the browser, card page and `DeckPanel` side by side in `.workspace`. Changing the layout must not
+  create them again: search, filters, scroll position, open card and the deck's undo must survive. Children with
+  fixed keys can change order and keep their state, but moving one in the page can lose its scroll position, so
+  restore that. Changing only the order in CSS would leave the Tab key going in the wrong order.
+- `CardGrid` already follows its width. `CardPage` and `CardFilters` need a narrow form that depends on their own
+  width (container queries), not on that of the window.
+- The smallest window is 900 × 600, and every layout must work there.
+
+**Done when:**
+- A deck can be built from empty to 60 cards in "Cards" and in "Deck", by click and by dragging, and by keyboard.
+- Changing the layout keeps the search, the scroll position and the open card.
+- End-to-end tests cover the three layouts, the card page in each, and the smallest window.
+
+### Phase 11: Board and damage (4 sessions)
+
+**What the owner asked for (2026-12-23):** the Damage screen is not very useful. Instead, choose two decks and set
+up a board: both Active Pokémon, Benches, the Stadium, discard piles, attached Energy, damage counters, Special
+Conditions, and the Abilities and Stadiums that affect them, such as Meganium. The app shows how much each attack of
+the Active Pokémon does to the other one on that board. Boards can be saved.
+
+This replaces the Damage screen. It is a calculator for a situation, **not a game**: the user sets up any board, and
+the app does not enforce turns, play effects or shuffle decks. Full games stay a future idea.
+
+**The changed decision.** Phase 6 did not code card effects, "because one that is missed would give a wrong number
+unnoticed". That risk stays. The answer is now to recognise effects by their wording, and to **name every text that
+was not recognised beside the result**:
+
+- Every text in play that could matter is in one of three groups: *counted*, *does not change damage*, or *not
+  counted*. A text that no rule recognises completely is always "not counted".
+- With a text that is not counted, the number is marked as incomplete, with the text and a field to enter its effect
+  by hand. It is never shown as a finished answer.
+
+*What the card data shows.* Counted on 2026-12-23 over the H, I and J cards; the same text on another Pokémon counts
+again. "May matter" is a rough search for words such as "damage", "HP" and "Weakness", so it is an upper limit.
+
+| Texts | Number | Meaning |
+|---|---|---|
+| Attacks | 2,832 | |
+| – plain number, no text | 997 | Work at once |
+| – plain number with text | 849 | The number is right unless the text changes it, for example by ignoring Weakness |
+| – `+`, `×` or `-` | 496 | The text must be worked out. About 130 flip coins, 64 count Energy, 59 mention damage counters |
+| – no damage | 490 | Some place damage counters |
+| Abilities | 320 | 126 may matter |
+| Stadiums | 34 | 16 may matter |
+| Tools | 37 | 25 may matter |
+| Special Energy | 17 | All, at least for the Energy they provide |
+| Items and Supporters | 170 | 6 change the damage of attacks |
+
+The wording is regular: "do 30 more damage to your opponent's Active Pokémon (before applying Weakness and
+Resistance)" appears on Abilities, Tools, a Stadium and Supporters. So rules follow sentence patterns, not card
+names, and also work for new sets.
+
+*The board*
+
+```
++--------------------------------------------------+---------------------------+
+| Opponent: [deck]     Prizes 6   Hand 7   Discard | Attacks of your Active    |
+|     [Bench] [Bench] [Bench] [Bench] [Bench]      |  Myriad Leaf Shower  210  |
+|                    [ACTIVE]                      |   30 + 30 × 6 Energy      |
+|  Stadium: [card]                      [turn: you]|   Knocks Out (210 HP)     |
+|                    [ACTIVE]                      |  ! 1 text not counted     |
+|     [Bench] [Bench] [Bench] [Bench] [Bench]      |---------------------------|
+| You: [deck]          Prizes 6   Hand 7   Discard | Attacks of the opponent   |
++--------------------------------------------------+---------------------------+
+```
+
+- Each side takes one of the user's decks, an opposing deck with a card list, or no deck. Both sides can use the
+  same deck.
+- Choosing a place offers the cards of that deck that fit there, with a search for any other card below them. More
+  copies than the deck has are allowed, with a note.
+- Clicking a Pokémon opens its details: evolve, attach or remove Energy and Tools, damage counters, Special
+  Conditions, move to the Active Spot, remove. Common steps need no menu: + and − for damage, dragging a Pokémon
+  to swap it with the Active one, and dragging Energy from the side's card list onto a Pokémon.
+- Energy, Tool, damage and conditions are visible on the Pokémon without opening it.
+- The board keeps to the rules that describe a state: one Active Pokémon, a Bench of 5 unless the user raises it,
+  conditions only on the Active Pokémon, removed when it evolves or moves to the Bench, and the conditions that
+  replace each other (GAME_RULES.md section 8). Any stage can be placed directly.
+- Each side also has numbers and lists that texts count: Prizes left, cards in hand, the discard pile, and the
+  Trainers played this turn, such as Black Belt's Training.
+- "Turn" says whose turn it is, because some effects count only then. Undo takes back the last change.
+
+*The result*
+
+- All attacks of both Active Pokémon are shown at once and change with the board. Each has the damage, the HP
+  left, whether it Knocks Out, and the hits needed.
+- Opening an attack shows every step of the damage order, with the card behind each change: "+30 Postwick".
+- Coin flips show the lowest and the highest damage, and a field for the number of heads. A fact the board does
+  not hold is asked at the attack, for example "Was one of your Pokémon Knocked Out last turn?".
+- An attack is calculated even if it cannot be used now, with the reason beside it: not enough Energy, Asleep,
+  Paralyzed, or the first turn. Confused shows a reminder to flip.
+- The target is the opposing Active Pokémon, and can be changed to a Benched one, without Weakness and Resistance.
+- "Apply" puts the damage on the target and changes nothing else. The user does what else the text says.
+
+*For the code*
+
+- `src/core/board/`: the state and its changes, as pure functions that return a new state, like
+  `src/core/practice.ts`. The effect rules are in their own files there.
+- Damage goes through `calculateDamage` in `src/core/damage.ts`, which gets a list of named changes instead of one
+  sum, and a step for "prevent all damage". No second version of the damage order.
+- One attack is worked out in this order: which Abilities work (Team Rocket's Watchtower and Flutter Mane remove
+  some), HP, Weakness and types, the Energy provided, the base damage, then the damage order of GAME_RULES.md
+  section 7. Two effects that remove each other are reported, not guessed.
+- Count the Energy provided, not the cards. Meganium's Wild Growth doubles Basic Grass Energy, and a second
+  Meganium changes nothing. Its text and the ruling in phase 6 are the test case.
+- A rule must recognise a whole text. The sentences it leaves over are "not counted", unless they are on a list of
+  sentences that never change damage.
+- The board needs the full `Card` of up to about 50 cards: add one request for a list of ids.
+- `boards` in `user.db`: name, dates, and the state as JSON with a version number, checked with Zod. It holds a
+  copy of both card lists with names, so a board stays readable when a deck changes or is deleted, or a card
+  leaves the card data.
+
+*Sessions*
+
+| Session | Result |
+|---|---|
+| A. Board | The screen, both decks, all places and markers, undo. All attacks with printed damage, Weakness and Resistance. Every other text is listed as not counted, with a field to enter its effect |
+| B. Saved boards | Save, save as new, open, rename, copy and delete. Dragging, "Apply", swapping the two sides, and filling both decks from a matchup |
+| C. Cards in play | Abilities, Tools, Stadiums, Special Energy and Trainers played this turn: more or less damage, HP, Weakness, prevented damage, removed Abilities, Energy provided, attack costs |
+| D. Attack texts | Attacks that count Energy, damage counters, Pokémon, Prizes, cards in hand or the discard pile; coin flips; conditions such as "if a Stadium is in play"; ignoring Weakness or effects; placed damage counters. Then the old Damage screen is removed |
+
+- The old Damage screen stays until session D, because the board does not cover its work before that.
+- A board is saved only with the Save button, unlike a deck: it is a snapshot, and trying something out must not
+  change it. Opening another board asks first when there are unsaved changes.
+- Sessions C and D start by listing the real texts from the card data, grouped by wording, and take the most common
+  first. `npm run test:live` then reports how many texts are recognised, and names the ones that are not, so that a
+  new set shows what is missing. Add that step to "Checking a new set" in CARD_DATA.md.
+
+**Done when:**
+- The owner can set up a real position from two decks, read the damage of all attacks, save it and open it again.
+- Tests with real card texts cover Teal Mask Ogerpon ex with and without Meganium, one or two Meganium, Postwick,
+  Full Metal Lab, Gravity Mountain, Lillie's Clefairy ex, Maximum Belt, Team Rocket's Watchtower, and a coin flip.
+- No board shows a finished number while a text in play is neither recognised nor entered by hand. A test checks this
+  for every stored card.
+
+### Choices to confirm for phases 9 to 11
+
+A session uses the choice below unless the owner decides otherwise before it starts.
+
+| Phase | Question | Choice for now |
+|---|---|---|
+| 9 | Is "One per card" on or off the first time? | Off, then as it was left |
+| 10 | Which layout does a deck open in the first time? | "Deck", then the last one used |
+| 11 | May the board hold positions that the rules do not allow, such as a Stage 2 without its earlier stages? | Yes, it is for trying things out |
+| 11 | Is damage to the opposing Active Pokémon enough, with one Benched target at a time? | Yes. Attacks that hit several Pokémon show their text |
+
 ## 7. Future ideas
 
 | Idea | What today's design leaves open |
@@ -613,7 +865,7 @@ friends, review the data sources' terms and Pokémon's rules for fan projects.
 ## 9. Working across sessions
 
 1. Start a new session with: *"Read docs/IMPLEMENTATION_PLAN.md and do phase N"*, adding the
-   session letter where there is one.
+   session letter where there is one. For example: *"Read docs/IMPLEMENTATION_PLAN.md and do phase 11, session A"*.
 2. The session builds only that part, runs the tests and shows you the result.
 3. It updates the status table and records any changed decision here.
 4. You try it, then decide on corrections before the next phase.
