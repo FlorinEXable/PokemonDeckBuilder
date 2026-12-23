@@ -49,6 +49,8 @@ interface FakeCard {
   rarity?: string
   category?: string
   energyType?: string
+  trainerType?: string
+  effect?: string
   stage?: string
   evolveFrom?: string
   types?: string[]
@@ -2644,8 +2646,8 @@ const BOARD_CARDS: FakeCard[] = [
 ]
 
 /** The Board, with a deck of Charmander, Charmeleon and Energy for the user. */
-async function openBoard() {
-  const page = await openNewDeck(BOARD_CARDS)
+async function openBoard(cards = BOARD_CARDS) {
+  const page = await openNewDeck(cards)
   for (const card of ['Charmander, Set sv05 001', 'Charmeleon, Set sv05 002']) {
     await page.getByRole('button', { name: `Add ${card} to the deck` }).click()
   }
@@ -2756,6 +2758,66 @@ test('sets up a board, and shows what every attack does on it', async () => {
   await expect(active.getByRole('button', { name: 'Charmeleon' }).first()).toBeFocused()
   await page.keyboard.press('Control+z')
   await expect(active).toContainText('Charmander')
+})
+
+test('counts the cards in play, and says what each of them does', async () => {
+  const stadium = {
+    localId: '005',
+    name: 'Lively Stadium',
+    regulationMark: 'H',
+    category: 'Trainer',
+    trainerType: 'Stadium',
+    effect: "Each Basic Pokémon in play (both yours and your opponent's) gets +30 HP.",
+  }
+  const guard = {
+    localId: '006',
+    name: 'Furfrou',
+    hp: 100,
+    regulationMark: 'H',
+    types: ['Colorless'],
+    abilities: [
+      {
+        type: 'Ability',
+        name: 'Fur Coat',
+        effect:
+          'This Pokémon takes 20 less damage from attacks (after applying Weakness and Resistance).',
+      },
+      { type: 'Ability', name: 'Fetch', effect: 'Once during your turn, you may draw a card.' },
+    ],
+    attacks: [{ name: 'Bite', cost: [], damage: 30 }],
+  }
+  const { page, opponent } = await openBoard([...BOARD_CARDS, stadium, guard])
+  await placeOther(page, 'Choose Your Active Pokémon', 'charmel', 'Charmeleon')
+  await placeOther(page, 'Choose Opponent’s Active Pokémon', 'furf', 'Furfrou')
+  const own = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
+  await expect(own.getByTestId('attack-damage')).toHaveText('80')
+  await expect(own.getByTestId('attack-incomplete')).toBeHidden()
+
+  await page.getByRole('group', { name: 'Stadium' }).getByRole('button', { name: 'Choose' }).click()
+  await page.getByRole('searchbox', { name: 'Find a Stadium' }).fill('live')
+  await page.getByRole('button', { name: /^Lively Stadium/ }).click()
+  await expect(own.getByTestId('attack-outcome')).toContainText('50 of 130 HP left')
+  await expect(opponent.getByRole('article', { name: 'Opponent’s Active Pokémon' })).toContainText(
+    '/130',
+  )
+  await own.getByText('Other texts in play').click()
+  const counted = own.getByRole('region', { name: 'Counted by the app' })
+  await expect(counted.getByRole('listitem', { name: 'Furfrou, Fur Coat' })).toContainText(
+    '−20 after Resistance',
+  )
+  await expect(counted.getByRole('listitem', { name: 'Lively Stadium' })).toContainText('+30 HP')
+  await expect(own.getByRole('region', { name: 'Never change damage' })).toContainText('Fetch')
+  await expect(own.getByLabel('What it does')).toHaveCount(0)
+
+  await page.getByLabel('First turn of the game').check()
+  await expect(own).toContainText('cannot attack on their first turn')
+
+  await setSize(900, 600)
+  for (const name of ['.board', '.board-column']) {
+    const tooWide = () =>
+      page.locator(name).evaluate((element) => element.scrollWidth - element.clientWidth)
+    await expect.poll(tooWide).toBeLessThanOrEqual(0)
+  }
 })
 
 test('moves Pokémon on the board, and notices a changed deck', async () => {

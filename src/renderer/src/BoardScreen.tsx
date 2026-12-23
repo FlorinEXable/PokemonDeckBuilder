@@ -16,6 +16,7 @@ import {
   isSameBoard,
   NEW_BOARD,
   setDeck,
+  setFirstTurn,
   setStadium,
   setTurn,
   SIDES,
@@ -23,10 +24,12 @@ import {
   type BoardCard,
   type SideName,
 } from '../../core/board/state'
+import { viewBoard } from '../../core/board/view'
 import { MAX_CARDS_AT_ONCE } from '../../shared/api'
 import type { SavedBoard } from '../../shared/boards'
 import type { Card } from '../../shared/cards'
 import { MAX_DECK_NAME } from '../../shared/decks'
+import { Check } from './AmountField'
 import { BoardAttacks, type ChangeBoard } from './BoardAttacks'
 import { BoardPanel, type OpenPanel } from './BoardPanel'
 import { BoardSideView } from './BoardSideView'
@@ -179,11 +182,12 @@ export function BoardScreen({ active, dataVersion, decks }: Props) {
     }
   }
 
+  const hp = new Map(viewBoard(board, cards).pokemon.map((shown) => [shown.pokemon.key, shown.hp]))
   const sideView = (side: SideName) => (
     <BoardSideView
       name={side}
       side={board.sides[side]}
-      cards={cards}
+      hp={hp}
       choices={choices}
       openKey={open?.kind === 'pokemon' ? open.key : undefined}
       onOpen={show}
@@ -262,6 +266,11 @@ export function BoardScreen({ active, dataVersion, decks }: Props) {
                 {side === 'you' ? 'You' : 'Opponent'}
               </button>
             ))}
+            <Check
+              label="First turn of the game"
+              checked={board.firstTurn}
+              onChange={(firstTurn) => change((last) => setFirstTurn(last, firstTurn))}
+            />
           </div>
           <span className="board-name" data-testid="board-name">
             {saved && <strong>{saved.name}</strong>}

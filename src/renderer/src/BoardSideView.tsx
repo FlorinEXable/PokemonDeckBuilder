@@ -1,5 +1,4 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { pokemonHp, type Cards } from '../../core/board/attacks'
 import {
   attach,
   BENCH_SIZE,
@@ -32,7 +31,8 @@ import { EnergyIcon } from './CardText'
 interface Props {
   name: SideName
   side: BoardSide
-  cards: Cards
+  /** The HP of every Pokémon by its key, with what the cards in play change. */
+  hp: ReadonlyMap<number, number | null>
   choices: DeckChoices
   /** The Pokémon whose details are open. */
   openKey: number | undefined
@@ -41,7 +41,7 @@ interface Props {
 }
 
 /** The places of one player. The Active Spot is beside the Bench, so that both sides fit in a window. */
-export function BoardSideView({ name, side, cards, choices, openKey, onOpen, onChange }: Props) {
+export function BoardSideView({ name, side, hp, choices, openKey, onOpen, onChange }: Props) {
   const title = name === 'you' ? 'You' : 'Opponent'
   const owner = name === 'you' ? 'Your' : 'Opponent’s'
   const { active, bench, benchSize } = side
@@ -52,7 +52,7 @@ export function BoardSideView({ name, side, cards, choices, openKey, onOpen, onC
       key={shown.key}
       pokemon={shown}
       place={`${owner} ${place}`}
-      hp={cards.has(shown.card.id) ? pokemonHp(cards.get(shown.card.id)!) : null}
+      hp={hp.get(shown.key) ?? null}
       isOpen={openKey === shown.key}
       dragType={boardPokemonDrag(name, shown === active ? 'active' : 'bench')}
       onOpen={() => onOpen({ kind: 'pokemon', key: shown.key })}
@@ -225,7 +225,7 @@ interface TileProps {
   pokemon: BoardPokemon
   /** Such as "Your Bench 1". */
   place: string
-  /** As printed. */
+  /** Null when the card data does not have it. */
   hp: number | null
   isOpen: boolean
   dragType: ReturnType<typeof boardPokemonDrag>
@@ -289,7 +289,7 @@ function PokemonTile(props: TileProps) {
         >
           −
         </button>
-        <span title="Damage on it, and its printed HP">
+        <span title="Damage on it, and its HP with the cards in play">
           <strong data-testid="taken" className={damage ? 'not-legal' : undefined}>
             {damage}
           </strong>

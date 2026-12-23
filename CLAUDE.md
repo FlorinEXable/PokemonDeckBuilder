@@ -25,6 +25,7 @@ The owner directs and tests; Claude writes all the code.
 | `npm run format` | Format the code |
 
 To run the end-to-end tests on the packaged app, set `DECK_BUILDER_EXE` to the full path of its exe.
+They are independent, so `npx playwright test --fully-parallel --workers=4` is faster than `npm run test:e2e`.
 Their windows open out of sight and never take the focus, so that the owner can keep using the PC. Keep it so.
 Set `DECK_BUILDER_SHOW=1` only when the owner wants to watch.
 

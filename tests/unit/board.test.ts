@@ -77,7 +77,8 @@ const pokemon = (name: string, hp: number, type: string, changes: Partial<Card> 
 const trainer = (name: string, trainerType: string, effect: string, changes: Partial<Card> = {}) =>
   card(name, { category: 'Trainer', trainerType, effect, ...changes })
 
-// The texts are those of the real cards.
+// The texts are those of the real cards. The rules do not recognise the older ones, so the user enters
+// what they do. See boardEffects.test.ts for the others.
 const CARDS = [
   pokemon('Charmander', 70, 'Fire', {
     attacks: [
@@ -97,9 +98,9 @@ const CARDS = [
     abilities: [{ name: 'Wild Growth', type: 'Ability', effect: 'Each Basic {G} Energy …' }],
   }),
   trainer(
-    'Maximum Belt',
+    'Choice Belt',
     'Tool',
-    "Attacks used by the Pokémon this card is attached to do 50 more damage to your opponent's Active Pokémon ex (before applying Weakness and Resistance).",
+    "The attacks of the Pokémon this card is attached to do 30 more damage to your opponent's Active Pokémon V (before applying Weakness and Resistance).",
   ),
   trainer(
     'Core Memory',
@@ -108,9 +109,9 @@ const CARDS = [
     { attacks: [attack('Geobuster', '350')] },
   ),
   trainer(
-    'Postwick',
+    'Practice Studio',
     'Stadium',
-    "Attacks used by Hop's Pokémon (both yours and your opponent's) do 30 more damage to the opponent's Active Pokémon (before applying Weakness and Resistance).",
+    "The attacks of Stage 1 Pokémon (both yours and your opponent's) do 10 more damage to the opponent's Active Pokémon (before applying Weakness and Resistance).",
   ),
   trainer(
     'Antique Dome Fossil',
@@ -230,24 +231,24 @@ it('compares the cards of a side with its deck', () => {
   board = setDeck(board, 'you', deck)
   expect(findExtraCopies(board.sides.you)).toEqual([])
   board = attach(board, 1, 'energy', ref('Basic Fire Energy'))
-  board = addToPile(board, 'you', 'played', ref('Postwick'))
+  board = addToPile(board, 'you', 'played', ref('Practice Studio'))
   expect(findExtraCopies(board.sides.you)).toMatchObject([
     { card: { name: 'Basic Fire Energy' }, used: 3, inDeck: 2 },
-    { card: { name: 'Postwick' }, used: 1, inDeck: 0 },
+    { card: { name: 'Practice Studio' }, used: 1, inDeck: 0 },
   ])
   // Another printing of a Basic Energy is the same card.
   const reprint = { ...ref('Basic Fire Energy'), id: 'reprint', count: 3, earlierStages: [] }
   const swapped = setDeck(board, 'you', { ...deck, cards: [reprint] })
   expect(findExtraCopies(swapped.sides.you).map(({ card }) => card.name)).toEqual([
     'Charmander',
-    'Postwick',
+    'Practice Studio',
   ])
   // The discard pile is not in play.
   expect(cardsInPlay(board).map(({ name }) => name)).toEqual([
     'Tangela',
     'Charmander',
     'Basic Fire Energy',
-    'Postwick',
+    'Practice Studio',
   ])
   expect(detach(board, 1, 'energy', 'Basic Fire Energy').sides.you.active!.energy).toHaveLength(1)
   expect(clearSide(board, 'you').sides.you).toMatchObject({ deck, active: null, discard: [] })
@@ -288,9 +289,9 @@ it('puts the damage of an attack on the target, and changes nothing else', () =>
 
 it('swaps the two sides, with what was entered for their attacks', () => {
   let board = place(DUEL, 'opponent', 'bench', 'Tangela')
-  board = attach(setTarget(board, 'you', 3), 1, 'tools', ref('Maximum Belt'))
+  board = attach(setTarget(board, 'you', 3), 1, 'tools', ref('Choice Belt'))
   board = setAttackEntry(board, find(board, 'Snipe').key, { baseDamage: '60', complete: true })
-  board = enter(board, 'Maximum Belt', { kind: 'attacker', amount: '50' })
+  board = enter(board, 'Choice Belt', { kind: 'attacker', amount: '50' })
   board = setNumber(setTurn(board, 'you'), 'you', 'prizes', 2)
   expect(find(board, 'Snipe')).toMatchObject({ notCounted: 0, outcome: { total: 110 } })
 
@@ -388,12 +389,13 @@ describe('the attacks', () => {
   it('include that of a Tool, and an Item played as a Pokémon', () => {
     let board = place(NEW_BOARD, 'you', 'active', 'Antique Dome Fossil')
     board = place(board, 'opponent', 'active', 'Charmander')
-    expect(attacksOf(board)).toMatchObject({ attacks: [], texts: [] })
+    expect(attacksOf(board)).toMatchObject({ attacks: [], texts: [{ rest: null, counted: null }] })
     expect(attacksOf(board).problem).toContain('no attacks')
     // 60 of 60 HP.
     expect(outcome(board, 'Ember', 'opponent')).toMatchObject({ remainingHp: 60, hits: 1 })
     board = attach(board, 1, 'tools', ref('Core Memory'))
-    expect(find(board, 'Geobuster')).toMatchObject({ from: 'Core Memory', notCounted: 1 })
+    expect(find(board, 'Geobuster')).toMatchObject({ from: 'Core Memory', notCounted: 0 })
+    expect(find(board, 'Geobuster').warnings.join(' ')).toContain('does not give its attack')
     expect(outcome(board, 'Geobuster').total).toBe(350)
   })
 
@@ -412,7 +414,8 @@ describe('the attacks', () => {
     expect(warnings(DUEL)).toContain('Not enough Energy')
     let board = attach(DUEL, 1, 'energy', ref('Basic Fire Energy'))
     expect(warnings(board)).toContain('Not enough Energy')
-    expect(warnings(attach(board, 1, 'energy', ref('Jet Energy')))).toContain('Special Energy')
+    expect(warnings(attach(board, 1, 'energy', ref('Jet Energy')))).toBe('')
+    expect(warnings(attach(board, 1, 'energy', ref('Lost Energy')))).toContain('Special Energy')
     board = attach(board, 1, 'energy', ref('Basic Fire Energy'))
     expect(warnings(board)).toBe('')
     expect(warnings(toggleCondition(board, 1, 'Asleep'))).toContain('Asleep')
@@ -421,50 +424,50 @@ describe('the attacks', () => {
 })
 
 describe('the other texts in play', () => {
-  let board = attach(DUEL, 1, 'tools', ref('Maximum Belt'))
-  board = setStadium(board, ref('Postwick'))
+  let board = attach(DUEL, 1, 'tools', ref('Choice Belt'))
+  board = setStadium(board, ref('Practice Studio'))
   board = attach(board, 1, 'energy', ref('Basic Fire Energy'))
 
   it('are not counted until the user enters what they do', () => {
     expect(attacksOf(board).texts.map(({ source, place }) => [source, place])).toEqual([
-      ['Maximum Belt', 'attacker'],
-      ['Postwick', 'stadium'],
+      ['Choice Belt', 'attacker'],
+      ['Practice Studio', 'stadium'],
     ])
     expect(find(board, 'Ember')).toMatchObject({ notCounted: 2, outcome: { total: 90 } })
-    let entered = enter(board, 'Maximum Belt', { kind: 'attacker', amount: '' })
+    let entered = enter(board, 'Choice Belt', { kind: 'attacker', amount: '' })
     expect(find(entered, 'Ember').notCounted).toBe(2)
-    entered = enter(entered, 'Maximum Belt', { kind: 'attacker', amount: '+50' })
-    entered = enter(entered, 'Postwick', { kind: 'none' })
+    entered = enter(entered, 'Choice Belt', { kind: 'attacker', amount: '+50' })
+    entered = enter(entered, 'Practice Studio', { kind: 'none' })
     // (60 + 50) × 2 − 30.
     expect(find(entered, 'Ember')).toMatchObject({ notCounted: 0, outcome: { total: 190 } })
     // The order does not change.
     expect(attacksOf(entered).texts.map(({ source }) => source)).toEqual([
-      'Maximum Belt',
-      'Postwick',
+      'Choice Belt',
+      'Practice Studio',
     ])
-    expect(find(enter(entered, 'Postwick', null), 'Ember').notCounted).toBe(1)
+    expect(find(enter(entered, 'Practice Studio', null), 'Ember').notCounted).toBe(1)
   })
 
   it('count for one attacker and target, but "never" for all', () => {
-    let entered = enter(board, 'Maximum Belt', { kind: 'attacker', amount: '50' })
-    entered = enter(entered, 'Postwick', 'never')
+    let entered = enter(board, 'Choice Belt', { kind: 'attacker', amount: '50' })
+    entered = enter(entered, 'Practice Studio', 'never')
     const other = evolvePokemon(entered, 2, ref('Dragapult ex'))
     expect(find(other, 'Ember')).toMatchObject({ notCounted: 1, outcome: { total: 60 } })
     expect(find(entered, 'Vine', 'opponent').notCounted).toBe(1)
     // Two belts can do something else than one.
-    const two = attach(entered, 1, 'tools', ref('Maximum Belt'))
+    const two = attach(entered, 1, 'tools', ref('Choice Belt'))
     expect(attacksOf(two).texts[0]).toMatchObject({ copies: 2, effect: null })
   })
 
   it('can change HP and Weakness, and prevent damage', () => {
-    expect(outcome(enter(board, 'Postwick', { kind: 'hp', amount: '-30' }), 'Ember')).toMatchObject(
-      { remainingHp: 180, hits: 2 },
-    )
-    const weak = enter(board, 'Postwick', { kind: 'weakness', change: 'None' })
+    expect(
+      outcome(enter(board, 'Practice Studio', { kind: 'hp', amount: '-30' }), 'Ember'),
+    ).toMatchObject({ remainingHp: 180, hits: 2 })
+    const weak = enter(board, 'Practice Studio', { kind: 'weakness', change: 'None' })
     expect(outcome(weak, 'Ember').total).toBe(30)
-    const conflict = enter(weak, 'Maximum Belt', { kind: 'weakness', change: '×4' })
+    const conflict = enter(weak, 'Choice Belt', { kind: 'weakness', change: '×4' })
     expect(find(conflict, 'Ember').outcome).toMatchObject({ known: false })
-    const prevented = enter(board, 'Postwick', { kind: 'prevents' })
+    const prevented = enter(board, 'Practice Studio', { kind: 'prevents' })
     expect(outcome(prevented, 'Ember').total).toBe(0)
     const { key } = find(prevented, 'Ember')
     const ignoring = setAttackEntry(prevented, key, { ignoresTargetEffects: true })
