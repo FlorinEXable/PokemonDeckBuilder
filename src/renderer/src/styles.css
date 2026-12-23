@@ -175,7 +175,7 @@ fieldset select {
   overflow-y: scroll;
 }
 
-.card-scroller ul {
+.card-scroller > ul {
   position: relative;
   margin: 0;
   padding: 0;
@@ -183,7 +183,7 @@ fieldset select {
 }
 
 /* CardGrid sets the position and size. */
-.card-scroller li {
+.card-scroller > ul > li {
   position: absolute;
   display: flex;
   flex-direction: column;
@@ -217,9 +217,9 @@ fieldset select {
 }
 
 .card-scroller strong,
-.card-scroller li > span,
+.tile-facts > span,
 .tiles strong,
-.tiles li > span {
+.tiles > li > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -253,11 +253,18 @@ fieldset select {
   color: light-dark(#b3261e, #ff9b94);
 }
 
-/* Beside the text below the picture, so it covers nothing on the card. */
+.tile-facts {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+/* Beside the text below the picture, so it covers neither the card nor the owned copies. */
 .add-to-deck {
   position: absolute;
   right: 0;
-  bottom: 0.25rem;
+  bottom: 0;
   gap: 0.25rem;
 }
 
@@ -277,6 +284,99 @@ fieldset select {
   color: light-dark(#fff, #111);
   font-weight: 700;
   text-align: center;
+}
+
+/* The collection */
+
+.owned-counts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* CardGrid counts on this height. */
+.owned-counts li {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+  align-items: center;
+  box-sizing: border-box;
+  height: 28px;
+  font-size: 0.85rem;
+}
+
+.owned-counts .variant {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owned-counts button {
+  padding: 0 0.45rem;
+}
+
+.owned-counts [aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.owned-counts .count {
+  min-width: 1.6rem;
+  text-align: center;
+}
+
+.owned-counts .some {
+  font-weight: 700;
+}
+
+.owned-section {
+  max-width: 16rem;
+}
+
+.lost-copies {
+  flex: none;
+  max-height: 10rem;
+  margin: 0 1.5rem 0.75rem;
+  overflow-y: auto;
+}
+
+.lost-copies .owned-counts {
+  max-width: 32rem;
+}
+
+.collection-error {
+  margin: 0.5rem 1.5rem 0;
+}
+
+.needs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.needs th,
+.needs td {
+  padding: 0.25rem 0 0.25rem 0.5rem;
+  border-top: 1px solid var(--line);
+  text-align: end;
+  vertical-align: top;
+}
+
+.needs th:first-child {
+  padding-left: 0;
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.needs thead th {
+  border-top: 0;
+}
+
+.needs strong,
+.needs th > span {
+  display: block;
 }
 
 /* One card */
@@ -428,7 +528,7 @@ fieldset select {
   margin: 0.5rem 0;
 }
 
-.tiles li {
+.tiles > li {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -468,7 +568,7 @@ fieldset select {
   flex-wrap: wrap;
 }
 
-.evolution .tiles li {
+.evolution .tiles > li {
   width: 9rem;
 }
 
@@ -629,6 +729,11 @@ section.deck-panel {
   flex: none;
 }
 
+/* Four buttons only just fit. */
+.deck-tools button {
+  padding-inline: 0.4rem;
+}
+
 .deck-title [aria-pressed='true'] {
   font-weight: 600;
   text-decoration: underline;
@@ -752,7 +857,8 @@ section.deck-panel {
 }
 
 .import-deck textarea,
-.export-deck textarea {
+.export-deck textarea,
+.missing-cards textarea {
   box-sizing: border-box;
   display: block;
   width: 100%;

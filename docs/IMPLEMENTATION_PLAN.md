@@ -14,7 +14,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
-| 7. Collection and prices | Owned cards, missing cards, prices in euros | Not started |
+| 7. Collection and prices | Owned cards, missing cards, prices in euros | Session A (collection) done, 2026-12-23. Session B (prices) not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -26,7 +26,7 @@ Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except
 |---|---|
 | Format | Standard first; the model allows Expanded later |
 | Strategy | Odds, test hands, matchups, damage and notes. Full games are a future idea |
-| Collection | Owned cards and missing cards, phase 7 |
+| Collection | Owned copies per printing and variant. They count for every deck, and Basic Energy is always owned |
 | Import/export | Pokémon TCG Live text format |
 | Prices | Euros, from Cardmarket figures supplied by TCGdex |
 | Language | English; other languages are a future idea |
@@ -119,7 +119,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
   regulation mark, rarity, artist, Trainer or Energy type, effect, image address, content hash
 - `attacks`, `abilities`, `card_types`, `weaknesses`, `resistances`
 - `card_tags`: ex, Mega, Tera, Ancient, Future, ACE SPEC, Rule Box
-- `variants`: normal, reverse, holo, promo
+- `variants`: normal, reverse, holo
 - `prices`: card, variant, euro figures, date. Added in phase 7: they need one request per card
 - `card_search`: full-text index over names, attacks, Abilities and effects
 - `update_log`: when each successful update ran and what changed
@@ -135,7 +135,8 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 - `opponents`, `opponent_cards`: opposing decks, with an optional card list in the same columns
 - `matchups`: the plan and notes of one deck against one opposing deck
 - `games`: deck, opposing deck, date, result, who went first if entered, and a note
-- `settings`; `collection` comes with its phase
+- `collection`: owned copies per card id and variant, with the same card columns as `deck_cards`
+- `settings`
 
 ### Updating
 
@@ -518,14 +519,36 @@ Decided in session B:
 - The Damage screen can offer the Pokémon of one opposing deck with a card list. They and those of the open
   deck are then offered as attacker and as target, to calculate in both directions.
 
-### Phase 7: Collection and prices (1 to 2 sessions)
+### Phase 7: Collection and prices (2 sessions)
 
-- Owned count per printing and variant, with quick entry while browsing.
-- Missing cards per deck, counting any printing with the same name and text.
-- Euro prices for cards, decks and missing cards, with their date. A missing price shows as
+- *Session A:* owned count per printing and variant, with quick entry while browsing; missing cards per
+  deck, counting any printing with the same name and text.
+- *Session B:* euro prices for cards, decks and missing cards, with their date. A missing price shows as
   unknown, never as zero.
 
-**Done when:** deck totals and missing lists are correct for decks that mix owned and unowned cards.
+**Done when:** deck totals (session B) and missing lists (session A) are correct for decks that mix owned
+and unowned cards.
+
+Decided in session A:
+
+- The owner decided: owned copies count for every deck, Basic Energy always counts as owned, and only the
+  three stored variants can be counted.
+- Because copies are not reserved, the Missing view notes when a card is in several decks and there are too
+  few copies to have all of them built at once.
+- Basic Energy can be counted, but is never missing. Special Energy is treated like any other card.
+- Special foils, such as a Master Ball reverse holo, count as their variant. CARD_DATA.md has the numbers.
+  Session B must check what this means for prices. Telling them apart later needs another download field,
+  and the user would have to enter those copies again.
+- "Count my cards" in the card browser shows − and + for every variant below each card, so the app never
+  guesses a variant. The card page always shows them. A count goes up to 999 and has no undo.
+- "Any printing with the same name and text" is the comparison of section 5, as for swapping printings.
+- The Missing view is beside the open deck and follows the deck and the collection. When a deck mixes
+  printings of a card, the text to copy names those the user lacks. Any other printing would do as well.
+- The filter "Owned" or "Not owned" looks at the printing, not at other printings of the same card. A card
+  that stops matching after a click stays until the next search, so that nothing moves under the pointer.
+- Copies of a card that left the card data are kept and listed above the grid while counting. They still
+  count for a deck with that exact printing. They can be removed, but not added again.
+- The rules are in `src/core/collection.ts`. Importing a list of owned cards is not included.
 
 ### Phase 8: Polish and sharing (1 to 2 sessions)
 

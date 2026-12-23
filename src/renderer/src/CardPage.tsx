@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { sortVariants } from '../../core/collection'
 import { formatDamage } from '../../core/damage'
 import type { CardDetails, CardListItem, EvolutionStep } from '../../shared/browse'
 import type { Card } from '../../shared/cards'
@@ -6,7 +7,8 @@ import { AddToDeck } from './AddToDeck'
 import { CardPicture } from './CardPicture'
 import { CardText, EnergyIcon } from './CardText'
 import { CardTile } from './CardTile'
-import { capitalize, formatDate, kindLabel, LEGALITY_LABELS, VARIANT_LABELS } from './labels'
+import { capitalize, formatDate, kindLabel, LEGALITY_LABELS, variantLabel } from './labels'
+import { OwnedCounts } from './OwnedCounts'
 import { TypeModifiers } from './TypeModifiers'
 
 interface Props {
@@ -81,6 +83,7 @@ function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: strin
             ))}
           </div>
           <AddToDeck card={{ ...card, setName: set.name }} label="Add to deck" />
+          <OwnedCounts card={{ ...card, setName: set.name }} title="In your collection" />
           <p>{describeKind(card)}</p>
           {card.tags.length > 0 && (
             <ul className="row tags" aria-label="Tags">
@@ -114,7 +117,9 @@ function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: strin
             <Fact label="Released">{formatDate(set.releaseDate)}</Fact>
             <Fact label="Regulation mark">{card.mark ?? 'None'}</Fact>
             <Fact label="Rarity">{card.rarity ? capitalize(card.rarity) : 'None'}</Fact>
-            <Fact label="Variants">{describeVariants(card.variants)}</Fact>
+            <Fact label="Variants">
+              {sortVariants(card.variants).map(variantLabel).join(', ') || 'Unknown'}
+            </Fact>
             <Fact label="Artist">{card.artist ?? 'Unknown'}</Fact>
           </dl>
         </div>
@@ -238,16 +243,4 @@ function describeKind(card: Card): string {
   if (card.category === 'Energy') return card.energyType ? `${card.energyType} Energy` : 'Energy'
   const stage = card.stage ? `${card.stage} Pokémon` : 'Pokémon'
   return card.evolvesFrom ? `${stage}, evolves from ${card.evolvesFrom}` : stage
-}
-
-function describeVariants(variants: string[]): string {
-  const known = Object.keys(VARIANT_LABELS)
-  const place = (variant: string) =>
-    (known.indexOf(variant) + known.length + 1) % (known.length + 1)
-  return (
-    [...variants]
-      .sort((a, b) => place(a) - place(b))
-      .map((variant) => VARIANT_LABELS[variant] ?? capitalize(variant))
-      .join(', ') || 'Unknown'
-  )
 }

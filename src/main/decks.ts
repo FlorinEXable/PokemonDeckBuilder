@@ -163,9 +163,14 @@ export function createDeckStore(
     return deck
   }
 
+  /** Only what the collection needs. */
+  const listCardLists = () =>
+    getAll().map(({ summary: { id, name }, cards }) => ({ id, name, cards }))
+
   return {
     get,
     list,
+    listCardLists,
     preview,
     takeSnapshot,
     copy,

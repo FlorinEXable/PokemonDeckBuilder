@@ -10,7 +10,8 @@ import {
 } from '../shared/api'
 import { formatDeckText, matchDeckText } from '../core/deckText'
 import { compareDecks } from '../core/rotation'
-import { SORTS, type CardQuery } from '../shared/browse'
+import { OWNED_CHOICES, SORTS, type CardQuery } from '../shared/browse'
+import { MAX_OWNED } from '../shared/collection'
 import { MAX_COPIES, MAX_DECK_NAME } from '../shared/decks'
 import { MAX_DECK_TEXT, type ImportCard } from '../shared/deckText'
 import type { RuleChange } from '../shared/legality'
@@ -25,7 +26,8 @@ import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
 import { createPictureDownloader } from './cards/pictureDownload'
 import { createCardUpdater } from './cards/update'
-import { getFilterOptions } from './db/browseQueries'
+import { createCollectionStore } from './collection'
+import { getFilterOptions, getVariants } from './db/browseQueries'
 import { getCardCounts, getCardIds, getCardVersions } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
 import { createDeck, deleteVersion, listVersions, renameDeck, saveVersion } from './db/decks'
@@ -54,6 +56,7 @@ const cardQuery: z.ZodType<CardQuery> = z.strictObject({
   searchCardText: z.boolean(),
   sort: z.enum(SORTS),
   legality: z.array(z.enum(['legal', 'not-yet-legal', 'not-legal'])).max(3),
+  owned: z.array(z.enum(OWNED_CHOICES)).max(OWNED_CHOICES.length),
   sets: choices,
   kinds: choices,
   types: choices,
@@ -83,6 +86,8 @@ const ruleChange: z.ZodType<RuleChange> = z.strictObject({
     .max(26),
 })
 const copies = z.number().int().min(-MAX_COPIES).max(MAX_COPIES)
+const variantName = z.string().min(1).max(100)
+const ownedChange = z.number().int().min(-MAX_OWNED).max(MAX_OWNED)
 const deckText = z.string().max(MAX_DECK_TEXT)
 const cardList = z
   .array(z.strictObject({ id: cardId, count: z.number().int().min(1).max(MAX_COPIES) }))
@@ -126,7 +131,9 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   }))
   ipcMain.handle(CHANNELS.cancelUpdate, () => updater.cancel())
   const rules = createFormatRules(databases.user, getFormat('standard'), today)
-  const browser = createCardBrowser(databases.cards, rules.getFormat, today)
+  const browser = createCardBrowser(databases.cards, rules.getFormat, today, () =>
+    collection.getOwnedIds(),
+  )
   ipcMain.handle(CHANNELS.searchCards, (_event, query: unknown) =>
     browser.search(cardQuery.parse(query)),
   )
@@ -199,6 +206,22 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     if (!deck) throw new Error('This deck no longer exists.')
     return formatDeckText(deck.cards, browser.listPrintings())
   })
+  const collection = createCollectionStore(
+    databases.user,
+    {
+      list: browser.list,
+      getVariants: () => getVariants(databases.cards),
+      getSameCard: browser.getSameCard,
+    },
+    decks.listCardLists,
+  )
+  ipcMain.handle(CHANNELS.getCollection, () => collection.get())
+  ipcMain.handle(CHANNELS.changeOwned, (_event, card: unknown, variant: unknown, change: unknown) =>
+    collection.change(cardId.parse(card), variantName.parse(variant), ownedChange.parse(change)),
+  )
+  ipcMain.handle(CHANNELS.getDeckNeeds, (_event, id: unknown) =>
+    collection.getNeeds(deckId.parse(id)),
+  )
   const matchups = createMatchupStore(databases.user, browser.listForDeck)
   ipcMain.handle(CHANNELS.listOpponents, () => matchups.opponents())
   ipcMain.handle(CHANNELS.createOpponent, (_event, name: unknown) =>

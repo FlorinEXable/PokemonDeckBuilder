@@ -5,6 +5,7 @@ import { CardBrowser } from './CardBrowser'
 import { CardPage } from './CardPage'
 import { CardUpdate } from './CardUpdate'
 import { Catalog } from './Catalog'
+import { CollectionContext, useCollection } from './collectionContext'
 import { DamageScreen } from './DamageScreen'
 import { DeckContext, useDeck } from './deckContext'
 import { DeckList } from './DeckList'
@@ -41,6 +42,7 @@ export function App() {
   /** Changes when the stored cards or their legality do. */
   const dataVersion = `${cardStatus?.lastUpdate?.finishedAt ?? ''} ${rulesVersion}`
   const deck = useDeck(dataVersion)
+  const collection = useCollection(dataVersion)
 
   useEffect(() => {
     window.api.getStatus().then(setStatus, console.error)
@@ -114,45 +116,52 @@ export function App() {
       </header>
       {hasCards && (
         <>
-          <DeckContext value={deck.editor}>
-            <div className="workspace" hidden={screen !== 'browse'}>
-              <main className="browse-screen" hidden={card !== undefined}>
-                <CardBrowser
-                  dataVersion={dataVersion}
-                  query={query}
-                  onQuery={setQuery}
-                  onOpen={openFirst}
-                />
-              </main>
-              {card !== undefined && (
-                <main className="card-screen">
-                  <CardPage
-                    key={`${openCards.length} ${card}`}
-                    id={card}
-                    dataVersion={dataVersion}
-                    active={screen === 'browse'}
-                    onOpen={openNext}
-                    onBack={goBack}
-                  />
-                </main>
-              )}
-              {!deck.deck && deck.error && (
-                <p className="deck-panel" role="alert">
-                  The deck could not be opened. {deck.error}
+          <CollectionContext value={collection.editor}>
+            <DeckContext value={deck.editor}>
+              {screen === 'browse' && collection.error && (
+                <p className="collection-error" role="alert">
+                  Your collection could not be read or saved. {collection.error}
                 </p>
               )}
-              {deck.deck && (
-                <DeckPanel
-                  key={deck.deck.id}
-                  deck={deck.deck}
-                  error={deck.error}
-                  active={screen === 'browse'}
-                  onOpen={card === undefined ? openFirst : openNext}
-                  onClose={() => deck.open(undefined)}
-                />
-              )}
-            </div>
-          </DeckContext>
+              <div className="workspace" hidden={screen !== 'browse'}>
+                <main className="browse-screen" hidden={card !== undefined}>
+                  <CardBrowser
+                    dataVersion={dataVersion}
+                    query={query}
+                    onQuery={setQuery}
+                    onOpen={openFirst}
+                  />
+                </main>
+                {card !== undefined && (
+                  <main className="card-screen">
+                    <CardPage
+                      key={`${openCards.length} ${card}`}
+                      id={card}
+                      dataVersion={dataVersion}
+                      active={screen === 'browse'}
+                      onOpen={openNext}
+                      onBack={goBack}
+                    />
+                  </main>
+                )}
+                {!deck.deck && deck.error && (
+                  <p className="deck-panel" role="alert">
+                    The deck could not be opened. {deck.error}
+                  </p>
+                )}
+                {deck.deck && (
+                  <DeckPanel
+                    key={deck.deck.id}
+                    deck={deck.deck}
+                    error={deck.error}
+                    active={screen === 'browse'}
+                    onOpen={card === undefined ? openFirst : openNext}
+                    onClose={() => deck.open(undefined)}
+                  />
+                )}
+              </div>
+            </DeckContext>
+          </CollectionContext>
           {(['pokemon', 'sets'] as const).map((show) => (
             <main key={show} className="catalog-screen" hidden={screen !== show}>
               <Catalog show={show} dataVersion={dataVersion} onChoose={browse} />

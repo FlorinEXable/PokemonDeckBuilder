@@ -1,10 +1,21 @@
-import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  memo,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { CardListItem } from '../../shared/browse'
 import { CardTile } from './CardTile'
+import { CollectionContext } from './collectionContext'
 
 const MIN_TILE_WIDTH = 170
 const GAP = 16
 const CAPTION_HEIGHT = 72
+/** The same as in the styles of OwnedCounts. */
+const VARIANT_HEIGHT = 28
 const PICTURE_RATIO = 88 / 63
 /** Rows drawn above and below the visible ones, so pictures are ready before they appear. */
 const EXTRA_ROWS = 2
@@ -40,7 +51,10 @@ export function CardGrid({ cards, search, onOpen }: Props) {
 
   const columns = Math.max(1, Math.floor((size.width + GAP) / (MIN_TILE_WIDTH + GAP)))
   const width = (size.width - GAP * (columns - 1)) / columns
-  const height = width * PICTURE_RATIO + CAPTION_HEIGHT
+  const collection = useContext(CollectionContext)
+  // Every tile has room for the card with the most variants, because all rows have one height.
+  const countsHeight = collection?.counting ? collection.maxVariants * VARIANT_HEIGHT : 0
+  const height = width * PICTURE_RATIO + CAPTION_HEIGHT + countsHeight
   const rowHeight = height + GAP
   const rows = Math.ceil(cards.length / columns)
 

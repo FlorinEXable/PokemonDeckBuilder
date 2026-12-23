@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { formatDeckText, matchDeckText } from '../../src/core/deckText'
 import { createLegalityChecker } from '../../src/core/legality'
+import { VARIANTS } from '../../src/shared/collection'
 import { createCardBrowser } from '../../src/main/cards/browse'
 import { downloadCards, type CardDownload } from '../../src/main/cards/download'
 import { createImageStore } from '../../src/main/cards/images'
@@ -131,6 +132,15 @@ describe('the real card download', () => {
     expect(notices).toEqual([])
     expect(lines.filter(({ status }) => status !== 'matched')).toEqual([])
     expect(lines.map(({ cardId }) => cardId).sort()).toEqual(all.map(({ id }) => id).sort())
+  })
+
+  it('knows the variants of every card', () => {
+    expect(value('SELECT COUNT(*) FROM cards WHERE id NOT IN (SELECT card_id FROM variants)')).toBe(
+      0,
+    )
+    // Another one needs a label, and a decision on how the collection counts it.
+    const found = databases.cards.prepare('SELECT DISTINCT variant FROM variants').all()
+    expect(found.map(({ variant }) => variant).sort()).toEqual([...VARIANTS].sort())
   })
 
   it('finds no changes in a second download', async () => {

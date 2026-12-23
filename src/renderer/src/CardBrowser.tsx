@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import type { CardListItem, CardQuery, CardSort, FilterOptions } from '../../shared/browse'
 import { CardFilters } from './CardFilters'
 import { CardGrid } from './CardGrid'
+import { CollectionContext } from './collectionContext'
+import { LostCopies } from './OwnedCounts'
 
 const SORT_LABELS: Record<CardSort, string> = {
   newest: 'Newest first',
@@ -27,6 +29,7 @@ interface Props {
 
 /** Searches the stored cards as you type. */
 export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
+  const collection = useContext(CollectionContext)
   const [options, setOptions] = useState<FilterOptions>()
   const [results, setResults] = useState<Results>()
   const [error, setError] = useState<string>()
@@ -77,6 +80,15 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
             />
             Attacks and text too
           </label>
+          <label title="Count the cards you own, below each card">
+            <input
+              type="checkbox"
+              checked={collection?.counting ?? false}
+              disabled={!collection}
+              onChange={(event) => collection?.setCounting(event.target.checked)}
+            />
+            Count my cards
+          </label>
           <select
             aria-label="Sort by"
             value={query.sort}
@@ -93,6 +105,7 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
           </span>
         </div>
         {error && <p role="alert">{error}</p>}
+        {collection?.counting && <LostCopies key={dataVersion} />}
         {results && count === 0 && <p>No cards match. Try removing a filter.</p>}
         {results && count > 0 && (
           <CardGrid cards={results.cards} search={results.search} onOpen={onOpen} />

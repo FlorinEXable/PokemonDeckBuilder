@@ -21,7 +21,7 @@ const KIND = `CASE category
 
 type ListFilter = Exclude<
   { [K in keyof CardQuery]: CardQuery[K] extends unknown[] ? K : never }[keyof CardQuery],
-  'legality'
+  'legality' | 'owned'
 >
 
 /** SQL that is true when a card has one of the values in the JSON list `?`. */
@@ -57,10 +57,10 @@ const LIST_ITEMS = `
   SELECT cards.id, cards.name, ${KIND} AS kind, sets.name AS setName, sets.live_code AS setCode, number, mark
   FROM cards JOIN sets ON sets.id = cards.set_id`
 
-/** Every matching printing in order. The caller must filter by legality and by Pokémon. */
+/** Every matching printing in order. The caller must apply the filters it leaves out. */
 export function queryCards(
   db: DatabaseSync,
-  query: Omit<CardQuery, 'legality' | 'pokemon'>,
+  query: Omit<CardQuery, 'legality' | 'owned' | 'pokemon'>,
 ): StoredListItem[] {
   const where: string[] = []
   const values: SQLInputValue[] = []
@@ -149,6 +149,19 @@ export function listExamples(db: DatabaseSync, names: string[]): StoredListItem[
        ORDER BY cards.image IS NULL, ${NEWEST}`,
     )
     .all(JSON.stringify(names)) as unknown as StoredListItem[]
+}
+
+/** The variants of every stored card, by card id. Empty for a card without any. */
+export function getVariants(db: DatabaseSync): Record<string, string[]> {
+  const variants: Record<string, string[]> = {}
+  const rows = db
+    .prepare('SELECT id, variant FROM cards LEFT JOIN variants ON card_id = id')
+    .all() as unknown as { id: string; variant: string | null }[]
+  for (const { id, variant } of rows) {
+    const list = (variants[id] ??= [])
+    if (variant !== null) list.push(variant)
+  }
+  return variants
 }
 
 /** Only the cards that evolve. */
