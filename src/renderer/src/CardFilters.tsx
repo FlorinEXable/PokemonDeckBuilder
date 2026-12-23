@@ -1,10 +1,11 @@
 import {
   NO_FILTERS,
   NO_VALUE,
+  OWNED_CHOICES,
   type CardFilters as Filters,
   type FilterOptions,
 } from '../../shared/browse'
-import { capitalize, kindLabel, LEGALITY_LABELS } from './labels'
+import { capitalize, kindLabel, LEGALITY_LABELS, OWNED_LABELS } from './labels'
 
 interface Props {
   options: FilterOptions
@@ -48,6 +49,12 @@ export function CardFilters({ options, query, onChange }: Props) {
         choices={LEGALITY}
         chosen={query.legality}
         onChange={(legality) => onChange({ legality })}
+      />
+      <Choices
+        label="Collection"
+        choices={OWNED_CHOICES.map((value) => ({ value, label: OWNED_LABELS[value] }))}
+        chosen={query.owned}
+        onChange={(owned) => onChange({ owned })}
       />
       <Choices
         label="Category"

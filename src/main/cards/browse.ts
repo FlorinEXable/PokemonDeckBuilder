@@ -1,7 +1,13 @@
 import { earlierStages, evolutionLine, type EvolutionLink } from '../../core/cards/evolution'
 import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
-import { createLegalityChecker, sameCardKey, type LegalityCard } from '../../core/legality'
+import {
+  createLegalityChecker,
+  findRefused,
+  sameCardKey,
+  type LegalityCard,
+} from '../../core/legality'
+import type { CardGroups } from '../../core/collection'
 import type { Printing } from '../../core/deckText'
 import type { CardCheck } from '../../core/rotation'
 import {
@@ -35,6 +41,10 @@ interface Prepared {
   byName: Map<string, LegalityCard[]>
   /** Every card that evolves. */
   links: EvolutionLink[]
+  /** Equal for printings of the same card, by card id. */
+  sameCard: Map<string, string>
+  /** The ids of banned printings, and of those from sets that are not legal. */
+  refused: Set<string>
   /** Made when they are first needed. */
   coming?: { from: string; check: CardCheck }[]
 }
@@ -44,6 +54,8 @@ export function createCardBrowser(
   db: Databases['cards'],
   getFormat: () => Format,
   today: () => string,
+  /** The printings the user has a copy of. */
+  getOwnedIds: () => ReadonlySet<string> = () => new Set(),
 ) {
   let cached: Prepared | undefined
 
@@ -80,6 +92,8 @@ export function createCardBrowser(
       pokemon: new Map(pokemonCards.map((card) => [card.id, findPokemon(card.name)])),
       byName,
       links: getEvolutionLinks(db),
+      sameCard: new Map(cards.map((card) => [card.id, sameCardKey(card)])),
+      refused: findRefused(format, date, cards),
     }
     return cached
   }
@@ -111,9 +125,13 @@ export function createCardBrowser(
     return cards.map((card) => ({ ...card, legality: legality.get(card.id)! }))
   }
 
-  function search({ legality: wanted, pokemon, ...query }: CardQuery): CardListItem[] {
+  function search({ legality: wanted, owned, pokemon, ...query }: CardQuery): CardListItem[] {
     let found = addLegality(queryCards(db, query))
     if (wanted.length) found = found.filter((card) => wanted.includes(card.legality.status))
+    if (owned.length) {
+      const ids = getOwnedIds()
+      found = found.filter((card) => owned.includes(ids.has(card.id) ? 'owned' : 'not-owned'))
+    }
     if (pokemon !== null) {
       const shown = prepare().pokemon
       found = found.filter((card) => shown.get(card.id)?.includes(pokemon))
@@ -151,9 +169,15 @@ export function createCardBrowser(
     })
   }
 
+  /** What the collection needs to know about every stored card. */
+  function getCardGroups(): CardGroups {
+    const { sameCard, refused } = prepare()
+    return { sameCard, refused }
+  }
+
   /** Every stored card, newest first. */
   function listPrintings(): Printing[] {
-    const keys = new Map(prepare().data.cards.map((card) => [card.id, sameCardKey(card)]))
+    const keys = prepare().sameCard
     return search(EMPTY_QUERY).map((card) => ({ ...card, sameCard: keys.get(card.id)! }))
   }
 
@@ -207,6 +231,7 @@ export function createCardBrowser(
     list,
     listForDeck,
     listPrintings,
+    getCardGroups,
     getDetails,
     getCatalog,
     checkWith,

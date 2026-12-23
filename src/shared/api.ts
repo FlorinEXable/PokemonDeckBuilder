@@ -1,5 +1,6 @@
 import type { CardDetails, CardListItem, CardQuery, Catalog, FilterOptions } from './browse'
 import type { CardIssue } from './cards'
+import type { Collection, DeckNeeds, OwnedCopies } from './collection'
 import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from './decks'
 import type { DeckExport, ImportCard, ImportPreview } from './deckText'
 import type { FormatRules, RuleChange } from './legality'
@@ -58,6 +59,11 @@ export interface AppApi {
   importDeck(name: string, cards: ImportCard[]): Promise<number>
   /** The cards that are in the deck now, as text for Pokémon TCG Live. */
   exportDeck(id: number): Promise<DeckExport>
+  getCollection(): Promise<Collection>
+  /** Adds copies the user owns, or removes them when `change` is negative. Returns all owned copies. */
+  changeOwned(cardId: string, variant: string, change: number): Promise<OwnedCopies[]>
+  /** Compares a deck with the collection. Null when the deck does not exist. */
+  getDeckNeeds(id: number): Promise<DeckNeeds | null>
   /** Every opposing deck, by name. */
   listOpponents(): Promise<Opponent[]>
   /** Returns the id of the new opposing deck. */
@@ -200,6 +206,9 @@ export const CHANNELS = {
   previewImport: 'decks:preview-import',
   importDeck: 'decks:import',
   exportDeck: 'decks:export',
+  getCollection: 'collection:get',
+  changeOwned: 'collection:change',
+  getDeckNeeds: 'collection:deck-needs',
   listOpponents: 'opponents:list',
   createOpponent: 'opponents:create',
   renameOpponent: 'opponents:rename',

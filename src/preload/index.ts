@@ -42,6 +42,10 @@ const api: AppApi = {
   previewImport: (text) => ipcRenderer.invoke(CHANNELS.previewImport, text),
   importDeck: (name, cards) => ipcRenderer.invoke(CHANNELS.importDeck, name, cards),
   exportDeck: (id) => ipcRenderer.invoke(CHANNELS.exportDeck, id),
+  getCollection: () => ipcRenderer.invoke(CHANNELS.getCollection),
+  changeOwned: (cardId, variant, change) =>
+    ipcRenderer.invoke(CHANNELS.changeOwned, cardId, variant, change),
+  getDeckNeeds: (id) => ipcRenderer.invoke(CHANNELS.getDeckNeeds, id),
   listOpponents: () => ipcRenderer.invoke(CHANNELS.listOpponents),
   createOpponent: (name) => ipcRenderer.invoke(CHANNELS.createOpponent, name),
   renameOpponent: (id, name) => ipcRenderer.invoke(CHANNELS.renameOpponent, id, name),

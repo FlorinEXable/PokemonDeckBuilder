@@ -46,6 +46,7 @@ interface FakeCard {
   weaknesses?: { type: string; value: string }[]
   resistances?: { type: string; value: string }[]
   abilities?: { type: string; name: string; effect: string }[]
+  variants?: { normal: boolean; reverse: boolean; holo: boolean; wPromo: boolean }
   /** Only the second source has this tag. */
   tera?: boolean
 }
@@ -1420,6 +1421,184 @@ Total Cards: 8`
   await expect(panel.getByText('Copied.')).toHaveCount(0)
 })
 
+const variants = (...names: ('normal' | 'reverse' | 'holo')[]) => ({
+  normal: names.includes('normal'),
+  reverse: names.includes('reverse'),
+  holo: names.includes('holo'),
+  wPromo: false,
+})
+
+/** 101 and 190 are the same card. 200 only shares their name. */
+const COLLECTED: FakeCard[] = [
+  {
+    localId: '101',
+    name: 'Pikachu',
+    hp: 70,
+    regulationMark: 'G',
+    variants: variants('normal', 'reverse', 'holo'),
+  },
+  { localId: '190', name: 'Pikachu', hp: 70, regulationMark: 'H', variants: variants('holo') },
+  { localId: '200', name: 'Pikachu', hp: 50, regulationMark: 'H', variants: variants('normal') },
+  {
+    localId: '201',
+    name: 'Basic Fire Energy',
+    category: 'Energy',
+    regulationMark: 'H',
+    variants: variants('normal', 'reverse'),
+  },
+]
+
+test('counts owned cards while browsing, and keeps them', async () => {
+  let page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  // Enough cards, because an update that loses many of them is refused.
+  const others = Array.from({ length: 40 }, (_, index) => ({
+    localId: String(300 + index),
+    name: 'Eevee',
+    hp: 50,
+    regulationMark: 'H',
+  }))
+  await fakeInternet([...COLLECTED, ...others])
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await page.getByLabel('Search cards').fill('pika')
+  await expect(page.getByTestId('result-count')).toHaveText('3 cards')
+
+  const counting = () => page.getByRole('checkbox', { name: 'Count my cards' })
+  const tile = (number: string) => page.getByTestId(`sv05-${number}`)
+  const owned = (number: string, variant: string) =>
+    tile(number).getByTestId(`owned-${variant}`).getByTestId('owned')
+  await expect(tile('101')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Own one/ })).toHaveCount(0)
+  await counting().check()
+
+  // Only the variants that the card has, all of them inside the tile.
+  await expect(tile('101').getByTestId(/^owned-/)).toHaveCount(3)
+  await expect(tile('190').getByTestId(/^owned-/)).toHaveCount(1)
+  const box = (await tile('101').boundingBox())!
+  const last = (await tile('101').getByTestId('owned-reverse').boundingBox())!
+  expect(last.y + last.height).toBeLessThanOrEqual(box.y + box.height)
+
+  const more = (variant: string, number: string) =>
+    page.getByRole('button', { name: `Own one more ${variant} Pikachu, Set sv05 ${number}` })
+  await more('Reverse holo', '101').click({ clickCount: 3 })
+  await more('Normal', '101').click()
+  await expect(owned('101', 'reverse')).toHaveText('3')
+  await expect(owned('101', 'normal')).toHaveText('1')
+  await expect(owned('101', 'holo')).toHaveText('0')
+  const less = page.getByRole('button', { name: 'Own one less Normal Pikachu, Set sv05 101' })
+  await less.click({ clickCount: 2 })
+  await expect(owned('101', 'normal')).toHaveText('0')
+
+  // A card that no longer matches stays until the next search, so nothing moves while clicking.
+  const count = page.getByTestId('result-count')
+  await page.getByRole('checkbox', { name: 'Not owned', exact: true }).check()
+  await expect(count).toHaveText('2 cards')
+  await more('Holo', '190').click()
+  await expect(owned('190', 'holo')).toHaveText('1')
+  await expect(count).toHaveText('2 cards')
+  await expect(tile('190')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Not owned', exact: true }).uncheck()
+  await page.getByRole('checkbox', { name: 'Owned', exact: true }).check()
+  await expect(tile('200')).toHaveCount(0)
+  await expect(count).toHaveText('2 cards')
+
+  // The card page always shows them.
+  await counting().uncheck()
+  await page.getByRole('button', { name: 'Pikachu, Set sv05 101', exact: true }).click()
+  const mine = page.getByRole('region', { name: 'In your collection' })
+  await expect(mine.getByTestId('owned-reverse').getByTestId('owned')).toHaveText('3')
+  await mine.getByRole('button', { name: /^Own one more Holo/ }).click()
+  await expect(mine.getByTestId('owned-holo').getByTestId('owned')).toHaveText('1')
+  await app?.close()
+
+  page = await launch()
+  await counting().check()
+  await page.getByLabel('Search cards').fill('pika')
+  await expect(owned('101', 'reverse')).toHaveText('3')
+  await expect(owned('190', 'holo')).toHaveText('1')
+  await expect(page.getByText('no longer in the card data')).toHaveCount(0)
+
+  // Copies of a card that leaves the card data stay, and can still be removed.
+  await fakeInternet([...COLLECTED.filter(({ localId }) => localId !== '190'), ...others])
+  await page.getByRole('button', { name: 'Card data' }).click()
+  await page.getByRole('button', { name: 'Update cards' }).click()
+  await expect(page.getByTestId('last-update')).toContainText('1 removed')
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await page.getByText('1 owned card no longer in the card data').click()
+  await page.getByRole('button', { name: 'Own one less Pikachu, Set sv05 190, Holo' }).click()
+  await expect
+    .poll(() => page.evaluate(async () => (await window.api.getCollection()).owned.length))
+    .toBe(2)
+
+  await breakActions('collection:change')
+  await more('Holo', '101').click()
+  await expect(page.getByRole('alert')).toContainText('disk full')
+  await expect(owned('101', 'holo')).toHaveText('1')
+})
+
+test('lists the missing cards of a deck that mixes owned and unowned cards', async () => {
+  const page = await openNewDeck(COLLECTED, true)
+  const add = async (name: string, copies: number) => {
+    const button = page.getByRole('button', { name: `Add ${name} to the deck` })
+    for (let copy = 0; copy < copies; copy++) await button.click()
+  }
+  await add('Pikachu, Set sv05 101', 2)
+  await add('Pikachu, Set sv05 190', 1)
+  await add('Pikachu, Set sv05 200', 1)
+  await add('Basic Fire Energy, Set sv05 201', 3)
+  await add('Mega, Set me01 001', 1)
+  await expect(page.getByTestId('deck-count')).toHaveText('8 of 60 cards')
+
+  const panel = page.getByRole('region', { name: 'Deck', exact: true })
+  await panel.getByRole('button', { name: 'Missing' }).click()
+  const right = async (part: typeof panel) => {
+    const { x, width } = (await part.boundingBox())!
+    return x + width
+  }
+  expect(await right(panel.getByRole('button', { name: 'Export' }))).toBeLessThan(
+    await right(panel),
+  )
+  const total = page.getByTestId('missing-count')
+  await expect(total).toHaveText('5 cards missing.')
+  await expect(panel).toContainText('Basic Energy (3) always counts as owned.')
+
+  // The list follows the collection. Two printings and two variants of one card add up.
+  await page.getByRole('checkbox', { name: 'Count my cards' }).check()
+  const own = (label: string) =>
+    page.getByRole('button', { name: `Own one more ${label}`, exact: true }).click()
+  await own('Reverse holo Pikachu, Set sv05 101')
+  await own('Holo Pikachu, Set sv05 190')
+  await own('Normal Mega, Set me01 001')
+  await expect(total).toHaveText('2 cards missing.')
+  const missing = panel.getByRole('table', { name: 'Missing' }).getByRole('row')
+  await expect(missing).toHaveCount(3)
+  await expect(missing.nth(1)).toHaveText(/TEF 101, TEF 190\s*321$/)
+  await expect(missing.nth(2)).toHaveText(/TEF 200\s*101$/)
+  await expect(panel.getByRole('table', { name: 'Owned' })).toContainText('Mega')
+  await expect(panel.getByLabel('Missing cards as text')).toHaveValue(`Pokémon: 2
+1 Pikachu TEF 101
+1 Pikachu TEF 200
+
+Total Cards: 2`)
+
+  // Owned copies count for every deck, with a note when they cannot be in all of them at once.
+  await own('Holo Pikachu, Set sv05 190')
+  await own('Normal Pikachu, Set sv05 200')
+  await expect(total).toHaveText('You own every card of this deck.')
+  await expect(panel).not.toContainText('Not enough for all your decks')
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await panel.getByRole('button', { name: 'Missing' }).click()
+  await panel.getByRole('button', { name: 'Missing' }).click()
+  await expect(total).toHaveText('You own every card of this deck.')
+  await expect(panel.getByRole('table', { name: 'Owned' })).toContainText(
+    'Not enough for all your decks at once. Also in Zappy',
+  )
+})
+
 test('previews a rotation, then warns about saved rules', async () => {
   const page = await openNewDeck(PIKACHU)
   await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
@@ -1595,6 +1774,9 @@ test('keeps the interface away from the system', async () => {
     page.evaluate(() =>
       window.api.addGame(1, 1, { result: 'win', playedOn: 'soon', wentFirst: null, note: '' }),
     ),
+  ).rejects.toThrow()
+  await expect(
+    page.evaluate(() => window.api.changeOwned('sv05-101', 'normal', 0.5)),
   ).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })

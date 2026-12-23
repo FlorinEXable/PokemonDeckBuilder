@@ -71,6 +71,19 @@ Matching by name alone was a real mistake during development. It paired SVP 197 
 different Koraidon ex, and only showed up as a strange mark conflict in the report. Treat an
 unexpected conflict as a possible matching error before blaming the source.
 
+## Variants
+
+Counted on 2026-12-23. The app stores the three flags `normal`, `holo` and `reverse`. Every card has at
+least one, and `npm run test:live` checks that. The source's fourth flag, `wPromo`, is never set: promos are
+normal or holo.
+
+The source also has a finer list, `variants_detailed`, which the app does not download:
+
+| Finding | Effect in the app |
+|---|---|
+| 511 cards have several foils of one variant, such as a plain, Poké Ball and Master Ball reverse holo. Most are in ME02.5, SV08.5, SV10.5b and SV10.5w | They are counted together, and could have different prices |
+| On 65 cards a flag comes only from a stamped or oversized copy, such as "normal" for Cinderace, ME01 028 | The variant is offered, although no booster has it |
+
 ## Corrections made
 
 All 22 are in `data/corrections.json`, each with its reason and

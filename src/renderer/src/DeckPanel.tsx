@@ -23,6 +23,7 @@ import { DeckContext, DRAG_TYPE } from './deckContext'
 import { DeckVersions } from './DeckVersions'
 import { ExportDeck } from './ExportDeck'
 import { formatDate, kindLabel, LEGALITY_LABELS } from './labels'
+import { MissingCards } from './MissingCards'
 import { SwapPrinting } from './SwapPrinting'
 
 interface Props {
@@ -38,8 +39,8 @@ interface Props {
 export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
   const editor = useContext(DeckContext)
   const [view, setView] = useState<'list' | 'images'>('list')
-  /** Shown in place of the cards: the versions, the text to export, or the printings for the card with this id. */
-  const [instead, setInstead] = useState<'versions' | 'export' | { swap: string }>()
+  /** Shown in place of the cards: the versions, the text to export, the missing cards, or the printings for the card with this id. */
+  const [instead, setInstead] = useState<'versions' | 'export' | 'missing' | { swap: string }>()
   const [dropping, setDropping] = useState(false)
   const contents = useRef<HTMLDivElement>(null)
   /** Where the list of cards was scrolled to before something took its place. */
@@ -136,7 +137,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
     </button>
   )
 
-  const insteadButton = (name: 'versions' | 'export', label: string) => (
+  const insteadButton = (name: 'versions' | 'export' | 'missing', label: string) => (
     <button
       type="button"
       aria-pressed={instead === name}
@@ -172,7 +173,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
           {viewButton('images', 'Images')}
         </div>
       </div>
-      <div className="row deck-title">
+      <div className="row deck-title deck-tools">
         <button
           type="button"
           title="Undo the last change of the cards (Ctrl+Z)"
@@ -183,6 +184,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
           Undo
         </button>
         <div className="row">
+          {insteadButton('missing', 'Missing')}
           {insteadButton('versions', 'Versions')}
           {insteadButton('export', 'Export')}
         </div>
@@ -200,6 +202,8 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
           />
         ) : instead === 'export' ? (
           <ExportDeck deck={deck} />
+        ) : instead === 'missing' ? (
+          <MissingCards deck={deck} />
         ) : swapping ? (
           <SwapPrinting
             card={swapping}

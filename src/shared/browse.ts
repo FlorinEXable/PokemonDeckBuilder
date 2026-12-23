@@ -4,12 +4,16 @@ import type { Legality } from './legality'
 export const SORTS = ['newest', 'oldest', 'name', 'hp-high', 'hp-low'] as const
 export type CardSort = (typeof SORTS)[number]
 
+export const OWNED_CHOICES = ['owned', 'not-owned'] as const
+
 /**
  * A card must pass every filter. Within a list, one matching value is enough, and an empty list
  * allows everything. NO_VALUE matches cards that lack the value.
  */
 export interface CardFilters {
   legality: Legality['status'][]
+  /** Whether the user owns a copy of this printing. */
+  owned: (typeof OWNED_CHOICES)[number][]
   /** Set ids. */
   sets: string[]
   kinds: string[]
@@ -51,6 +55,7 @@ export const NO_VALUE = ''
 
 export const NO_FILTERS: CardFilters = {
   legality: [],
+  owned: [],
   sets: [],
   kinds: [],
   types: [],

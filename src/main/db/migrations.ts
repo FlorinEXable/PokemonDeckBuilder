@@ -191,4 +191,14 @@ export const userMigrations: Migrations = [
    ) STRICT;
    CREATE INDEX games_by_matchup ON games (deck_id, opponent_id);
    CREATE INDEX games_by_opponent ON games (opponent_id);`,
+  `CREATE TABLE collection (
+     card_id  TEXT NOT NULL,
+     variant  TEXT NOT NULL,
+     count    INTEGER NOT NULL CHECK (count > 0),
+     name     TEXT NOT NULL,
+     set_name TEXT NOT NULL,
+     set_code TEXT,
+     number   TEXT NOT NULL,
+     PRIMARY KEY (card_id, variant)
+   ) STRICT, WITHOUT ROWID;`,
 ]

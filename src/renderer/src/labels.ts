@@ -1,3 +1,4 @@
+import type { CardFilters } from '../../shared/browse'
 import type { Legality } from '../../shared/legality'
 
 export const LEGALITY_LABELS: Record<Legality['status'], string> = {
@@ -6,12 +7,17 @@ export const LEGALITY_LABELS: Record<Legality['status'], string> = {
   'not-legal': 'Not legal',
 }
 
-/** In the order they are listed. */
-export const VARIANT_LABELS: Readonly<Record<string, string>> = {
+export const OWNED_LABELS: Record<CardFilters['owned'][number], string> = {
+  owned: 'Owned',
+  'not-owned': 'Not owned',
+}
+
+const VARIANT_LABELS: Readonly<Record<string, string>> = {
   normal: 'Normal',
   holo: 'Holo',
   reverse: 'Reverse holo',
 }
+export const variantLabel = (variant: string) => VARIANT_LABELS[variant] ?? capitalize(variant)
 
 /** The source mixes "Double rare" and "Ultra Rare". */
 export const capitalize = (text: string) =>
