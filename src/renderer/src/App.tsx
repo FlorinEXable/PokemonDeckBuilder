@@ -8,7 +8,6 @@ import { CardPage } from './CardPage'
 import { CardUpdate } from './CardUpdate'
 import { Catalog } from './Catalog'
 import { CollectionContext, useCollection } from './collectionContext'
-import { DamageScreen } from './DamageScreen'
 import { DeckContext, useDeck } from './deckContext'
 import { DECK_LAYOUTS, LAYOUT_LABELS, useDeckLayout, type DeckLayout } from './deckLayout'
 import { DeckList } from './DeckList'
@@ -30,7 +29,6 @@ type Screen =
   | 'practice'
   | 'matchups'
   | 'board'
-  | 'damage'
   | 'format'
   | 'data'
 
@@ -217,7 +215,6 @@ export function App() {
           {tab('practice', 'Practice', !hasCards)}
           {tab('matchups', 'Matchups', !hasCards)}
           {tab('board', 'Board', !hasCards)}
-          {tab('damage', 'Damage', !hasCards)}
           {tab('format', 'Rotation', !hasCards)}
           {tab('data', 'Card data')}
         </nav>
@@ -303,9 +300,6 @@ export function App() {
           </main>
           <main className="board-main" hidden={screen !== 'board'}>
             <BoardScreen active={screen === 'board'} dataVersion={dataVersion} decks={boardDecks} />
-          </main>
-          <main className="catalog-screen" hidden={screen !== 'damage'}>
-            <DamageScreen active={screen === 'damage'} deck={deck.deck} dataVersion={dataVersion} />
           </main>
           <main className="catalog-screen" hidden={screen !== 'format'}>
             <FormatRules

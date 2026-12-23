@@ -22,7 +22,7 @@ import { nameCopy } from './decks'
  * The form of a saved board. When `Board` changes, increase it, and turn older boards into the new form
  * in `readBoard`.
  */
-export const BOARD_VERSION = 2
+export const BOARD_VERSION = 3
 
 const text = z.string().max(10_000)
 const count = (max: number) => z.number().int().min(0).max(max)
@@ -89,6 +89,7 @@ export const boardState: z.ZodType<Board> = z.strictObject({
       ignoresResistance: z.boolean(),
       ignoresTargetEffects: z.boolean(),
       complete: z.boolean(),
+      answers: z.record(text, text),
     }),
   ),
 })
@@ -127,9 +128,16 @@ function readBoard({ version, state }: StoredState): Board {
     throw new Error('This board was saved by a newer version of the app. Please update the app.')
   }
   try {
-    const board: unknown = JSON.parse(state)
+    let board: unknown = JSON.parse(state)
     // Version 1 did not know the first turn of the game.
-    return boardState.parse(version < 2 ? { ...(board as object), firstTurn: false } : board)
+    if (version < 2) board = { ...(board as object), firstTurn: false }
+    // Version 2 asked nothing at the attacks.
+    if (version < 3) {
+      const { attacks } = board as { attacks: Record<string, object> }
+      const asked = Object.entries(attacks).map(([key, entry]) => [key, { ...entry, answers: {} }])
+      board = { ...(board as object), attacks: Object.fromEntries(asked) as unknown }
+    }
+    return boardState.parse(board)
   } catch {
     throw new Error('This board is damaged and cannot be opened.')
   }

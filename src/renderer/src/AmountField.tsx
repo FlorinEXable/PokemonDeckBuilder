@@ -8,11 +8,20 @@ interface AmountFieldProps {
   step?: number
   /** Whether it can be below 0. */
   signed?: boolean
+  /** Shown while the field is empty. */
+  placeholder?: string
   onChange: (value: string) => void
 }
 
 /** Keeps what is typed, and says when it cannot be read. */
-export function AmountField({ label, value, step, signed, onChange }: AmountFieldProps) {
+export function AmountField({
+  label,
+  value,
+  step,
+  signed,
+  placeholder,
+  onChange,
+}: AmountFieldProps) {
   const field = useId()
   const wrong = parseAmount(value, { step, signed }) === null
   return (
@@ -25,6 +34,7 @@ export function AmountField({ label, value, step, signed, onChange }: AmountFiel
           maxLength={5}
           autoComplete="off"
           value={value}
+          placeholder={placeholder}
           aria-invalid={wrong}
           aria-describedby={wrong ? `${field}-error` : undefined}
           onChange={(event) => onChange(event.target.value)}

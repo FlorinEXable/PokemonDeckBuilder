@@ -927,221 +927,7 @@ test('draws practice hands with the open deck', async () => {
   await expect(hand).toHaveCount(0)
 })
 
-test('calculates damage, and asks for what depends on card text', async () => {
-  const page = await launch()
-  await expect(page.getByTestId('card-count')).toBeVisible()
-  await fakeInternet([
-    {
-      localId: '001',
-      name: 'Charmander',
-      hp: 70,
-      regulationMark: 'H',
-      types: ['Fire'],
-      attacks: [
-        { name: 'Ember', cost: ['Fire'], damage: 60 },
-        {
-          name: 'Flare',
-          cost: ['Fire'],
-          damage: '30×',
-          effect: "Flip 3 coins. This attack's damage isn't affected by Weakness.",
-        },
-        { name: 'Curse', cost: [], effect: 'Put 5 damage counters on it.' },
-      ],
-    },
-    {
-      localId: '002',
-      name: 'Tangela',
-      hp: 210,
-      regulationMark: 'H',
-      types: ['Grass'],
-      weaknesses: [{ type: 'Fire', value: '×2' }],
-      resistances: [{ type: 'Fire', value: '-30' }],
-    },
-  ])
-  await page.getByRole('button', { name: 'Download cards' }).click()
-  await expect(page.getByTestId('last-update')).toBeVisible()
-  await page.getByRole('button', { name: 'Decks', exact: true }).click()
-  await page.getByLabel('New deck name').fill('Fire')
-  await page.keyboard.press('Enter')
-  await page.getByRole('button', { name: 'Add Charmander, Set sv05 001 to the deck' }).click()
-  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
-
-  await page.getByRole('button', { name: 'Damage', exact: true }).click()
-  const attacker = page.getByRole('region', { name: 'Attacker' })
-  const target = page.getByRole('region', { name: 'Target' })
-  const result = page.getByRole('region', { name: 'Result' })
-  const damage = page.getByTestId('damage')
-  const hits = page.getByTestId('hits')
-  await expect(page.getByText('Not calculated:')).toBeVisible()
-  await expect(result).toContainText('Choose an attacker.')
-  // The open deck is offered without typing.
-  await attacker.getByRole('button', { name: /^Charmander/ }).click()
-  await expect(attacker.getByRole('button', { name: 'Change attacker' })).toBeFocused()
-  await target.getByLabel('Find the target').fill('tang')
-  await target.getByRole('button', { name: /^Tangela/ }).click()
-
-  // 60 × 2 − 30.
-  await expect(attacker.getByLabel('Base damage')).toHaveValue('60')
-  await expect(damage).toHaveText('90')
-  await expect(hits).toHaveText('3')
-  await expect(page.getByTestId('hits-detail')).toContainText('120 HP after 1 hit')
-  await attacker.getByLabel('Effects on the attacker, + or −').fill('30')
-  await expect(damage).toHaveText('150')
-  await target.getByLabel('Effects on the target, + or −').fill('-20')
-  await expect(damage).toHaveText('130')
-  await target.getByLabel('Damage already on it').fill('80')
-  await expect(hits).toHaveText('1')
-  await target.getByLabel('Damage already on it').fill('85')
-  await expect(result).toContainText('Correct “Damage already on it”.')
-  await expect(damage).toBeHidden()
-  await target.getByLabel('Damage already on it').fill('')
-  await target.getByLabel('On the Bench').check()
-  await expect(damage).toHaveText('70')
-  await target.getByLabel('On the Bench').uncheck()
-
-  // Damage that depends on the text is never filled in.
-  await attacker.getByRole('radio', { name: /Flare/ }).check()
-  await expect(attacker.getByLabel('Base damage')).toHaveValue('')
-  await expect(page.getByTestId('enter-damage')).toContainText('The card prints 30×')
-  await expect(result).toContainText('Enter the base damage.')
-  await expect(damage).toBeHidden()
-  await attacker.getByLabel('Base damage').fill('60')
-  // (60 + 30) × 2 − 30 − 20, until the box is ticked.
-  await expect(damage).toHaveText('130')
-  await expect(page.getByTestId('ignores-reminder')).toBeVisible()
-  await expect(attacker.getByLabel('Ignores Weakness')).not.toBeChecked()
-  await attacker.getByLabel('Ignores Weakness').check()
-  await expect(damage).toHaveText('40')
-
-  // The helper starts with the printed amount, and fills in the base damage.
-  await attacker.getByLabel('How many').fill('3')
-  await expect(page.getByTestId('worked-out')).toHaveText('30 × 3 = 90')
-  await expect(attacker.getByLabel('Base damage')).toHaveValue('90')
-  // 90 + 30 − 30 − 20.
-  await expect(damage).toHaveText('70')
-  await attacker.getByLabel('How many').fill('')
-  await expect(attacker.getByLabel('Base damage')).toHaveValue('')
-  await expect(damage).toBeHidden()
-  await attacker.getByLabel('How many').fill('2')
-  // A typed total replaces the sum.
-  await attacker.getByLabel('Base damage').fill('30')
-  await expect(attacker.getByLabel('How many')).toHaveValue('')
-  await expect(page.getByTestId('energy-reminder')).toBeHidden()
-
-  // Damage counters skip every step.
-  await attacker.getByRole('radio', { name: /Curse/ }).check()
-  await expect(page.getByTestId('enter-damage')).toContainText('prints no damage')
-  await attacker.getByLabel('Places damage counters instead of doing damage').check()
-  await attacker.getByLabel('Damage counters placed').fill('5')
-  await expect(damage).toHaveText('50')
-  await expect(hits).toHaveText('5')
-  await expect(result.getByRole('table')).toBeHidden()
-
-  // Another target starts without the old changes. The old one can also be kept.
-  await target.getByRole('button', { name: 'Change target' }).click()
-  await expect(target.getByLabel('Find the target')).toBeFocused()
-  await target.getByRole('button', { name: 'Keep Tangela' }).click()
-  await expect(hits).toHaveText('5')
-  await target.getByRole('button', { name: 'Change target' }).click()
-  await target.getByLabel('Find the target').fill('char')
-  await target.getByRole('button', { name: /^Charmander/ }).click()
-  await expect(hits).toHaveText('2')
-  await attacker.getByRole('radio', { name: /Ember/ }).check()
-  await expect(target.getByLabel('Effects on the target, + or −')).toHaveValue('')
-})
-
-test('helps with changed Weakness, Energy coins and Tera, and can load a Pokémon again', async () => {
-  const page = await launch()
-  await expect(page.getByTestId('card-count')).toBeVisible()
-  await fakeInternet([
-    {
-      localId: '001',
-      name: 'Clefairy',
-      hp: 70,
-      regulationMark: 'H',
-      types: ['Psychic'],
-      attacks: [
-        { name: 'Slap', cost: [], damage: 60 },
-        {
-          name: 'Count',
-          cost: [],
-          damage: '30×',
-          effect: 'This attack does 30 damage for each Energy attached to this Pokémon.',
-        },
-        {
-          name: 'Coins',
-          cost: [],
-          damage: '80×',
-          effect:
-            'Flip a coin for each Energy attached to this Pokémon. This attack does 80 damage for each heads.',
-        },
-      ],
-    },
-    {
-      localId: '002',
-      name: 'Dragapult',
-      hp: 320,
-      regulationMark: 'H',
-      types: ['Dragon'],
-      tera: true,
-    },
-  ])
-  await page.getByRole('button', { name: 'Download cards' }).click()
-  await expect(page.getByTestId('last-update')).toBeVisible()
-  await page.getByRole('button', { name: 'Damage', exact: true }).click()
-  const attacker = page.getByRole('region', { name: 'Attacker' })
-  const target = page.getByRole('region', { name: 'Target' })
-  const damage = page.getByTestId('damage')
-  const chooseAttacker = async () => {
-    await attacker.getByLabel('Find the attacker').fill('clef')
-    await attacker.getByRole('button', { name: /^Clefairy/ }).click()
-  }
-
-  // The first load fails. The same Pokémon can be chosen again.
-  await app!.evaluate(({ ipcMain }) => {
-    type Handler = Parameters<typeof ipcMain.handle>[1]
-    const channel = 'cards:get'
-    // Electron has no public way to read a handler.
-    const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, Handler> })
-      ._invokeHandlers
-    const original = handlers.get(channel)!
-    ipcMain.removeHandler(channel)
-    ipcMain.handle(channel, () => {
-      ipcMain.removeHandler(channel)
-      ipcMain.handle(channel, original)
-      throw new Error('disk full')
-    })
-  })
-  await chooseAttacker()
-  await expect(attacker.getByRole('alert')).toContainText('disk full')
-  await chooseAttacker()
-  await expect(attacker.getByRole('button', { name: 'Change attacker' })).toBeFocused()
-  await expect(attacker.getByRole('alert')).toHaveCount(0)
-
-  // A Weakness that a card changed, until there is another attacker.
-  await target.getByLabel('Find the target').fill('drag')
-  await target.getByRole('button', { name: /^Dragapult/ }).click()
-  await expect(damage).toHaveText('60')
-  const weakness = target.getByLabel('Weakness to this attacker')
-  await weakness.selectOption('×2')
-  await expect(damage).toHaveText('120')
-  await attacker.getByRole('button', { name: 'Change attacker' }).click()
-  await chooseAttacker()
-  await expect(weakness).toHaveValue('')
-  await expect(damage).toHaveText('60')
-
-  await expect(page.getByTestId('tera-reminder')).toBeHidden()
-  await target.getByLabel('On the Bench').check()
-  await expect(page.getByTestId('tera-reminder')).toBeVisible()
-
-  const energy = page.getByTestId('energy-reminder')
-  await attacker.getByRole('radio', { name: /Count/ }).check()
-  await expect(energy).toContainText('Count the Energy that is provided')
-  await attacker.getByRole('radio', { name: /Coins/ }).check()
-  await expect(energy).toContainText('enter the number of heads')
-})
-
-test('plans matchups, records games and offers opposing Pokémon', async () => {
+test('plans matchups and records games', async () => {
   let page = await openNewDeck(
     [
       ...PIKACHU,
@@ -1160,11 +946,6 @@ test('plans matchups, records games and offers opposing Pokémon', async () => {
   await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
   const tab = (name: string) => page.getByRole('button', { name, exact: true })
   const item = (name: string) => page.getByRole('listitem', { name, exact: true })
-
-  // Without an opposing deck, the damage screen has nothing more to offer.
-  await tab('Damage').click()
-  await expect(page.getByRole('region', { name: 'Attacker' })).toBeVisible()
-  await expect(page.getByLabel('Opposing deck', { exact: true })).toHaveCount(0)
 
   // A name is enough.
   await tab('Matchups').click()
@@ -1212,22 +993,6 @@ test('plans matchups, records games and offers opposing Pokémon', async () => {
   await page.getByText('4 of 60 cards').click()
   await expect(page.getByText('4 × Dreepy, Set sv05 010')).toBeVisible()
 
-  // Both decks are offered on both sides, once the opposing deck is chosen.
-  await tab('Damage').click()
-  const attacker = page.getByRole('region', { name: 'Attacker' })
-  const target = page.getByRole('region', { name: 'Target' })
-  await expect(attacker.getByRole('button', { name: /^Dreepy/ })).toHaveCount(0)
-  await page.getByLabel('Opposing deck', { exact: true }).selectOption('Dragapult')
-  await expect(target.getByRole('list', { name: 'In Dragapult' })).toContainText('Dreepy')
-  await attacker
-    .getByRole('list', { name: 'In Dragapult' })
-    .getByRole('button', { name: /^Dreepy/ })
-    .click()
-  await target
-    .getByRole('list', { name: 'In your deck' })
-    .getByRole('button', { name: /^Pikachu/ })
-    .click()
-  await expect(page.getByTestId('damage')).toHaveText('40')
   await app?.close()
 
   // Everything is still there after a restart. A copy takes the plan, not the games.
@@ -2811,6 +2576,86 @@ test('counts the cards in play, and says what each of them does', async () => {
 
   await page.getByLabel('First turn of the game').check()
   await expect(own).toContainText('cannot attack on their first turn')
+
+  await setSize(900, 600)
+  for (const name of ['.board', '.board-column']) {
+    const tooWide = () =>
+      page.locator(name).evaluate((element) => element.scrollWidth - element.clientWidth)
+    await expect.poll(tooWide).toBeLessThanOrEqual(0)
+  }
+})
+
+test('works out attacks from their texts, and asks what the board does not hold', async () => {
+  const lapras = {
+    localId: '005',
+    name: 'Lapras',
+    hp: 130,
+    regulationMark: 'H',
+    types: ['Water'],
+    attacks: [
+      {
+        name: 'Splash',
+        cost: [],
+        damage: '30×',
+        effect: 'Flip 3 coins. This attack does 30 damage for each heads.',
+      },
+      {
+        name: 'Surf',
+        cost: [],
+        damage: '10+',
+        effect: 'Flip a coin until you get tails. This attack does 20 more damage for each heads.',
+      },
+      {
+        name: 'Revenge',
+        cost: [],
+        damage: '30+',
+        effect:
+          "If this Pokémon was healed during this turn, this attack does 90 more damage. During your next turn, attacks used by this Pokémon do 50 more damage to your opponent's Active Pokémon (before applying Weakness and Resistance).",
+      },
+    ],
+  }
+  const { page, opponent } = await openBoard([...BOARD_CARDS, lapras])
+  await placeOther(page, 'Choose Your Active Pokémon', 'lap', 'Lapras')
+  await placeOther(page, 'Choose Opponent’s Active Pokémon', 'charmel', 'Charmeleon')
+  const own = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
+  const splash = own.getByRole('article', { name: 'Splash' })
+  const damage = splash.getByTestId('attack-damage')
+  await expect(damage).toHaveText('0–90')
+  await expect(splash.getByTestId('attack-outcome')).toHaveText(
+    'At least: No damage. The target has 100 HP left.',
+  )
+  await expect(splash.getByTestId('attack-highest')).toContainText('10 of 100 HP left')
+  await expect(splash.getByRole('button', { name: /^Apply/ })).toHaveCount(0)
+
+  const heads = splash.getByLabel('Number of heads (0 to 3)')
+  await heads.fill('4')
+  await expect(damage).toHaveText('?')
+  await expect(splash).toContainText('Correct the answer to “Number of heads”.')
+  await heads.fill('2')
+  await expect(damage).toHaveText('60')
+  await expect(splash.getByTestId('attack-highest')).toHaveCount(0)
+  await splash.getByText('Text and steps').click()
+  await expect(splash.getByRole('table')).toContainText('30 × 2')
+  // The text is recognised, so there is nothing else to enter.
+  await expect(splash.getByLabel('This is all that the text does')).toHaveCount(0)
+  await splash.getByRole('button', { name: 'Apply 60 damage of Splash' }).click()
+  await expect(opponent.getByTestId('taken')).toHaveText('60')
+
+  await expect(own.getByRole('article', { name: 'Surf' }).getByTestId('attack-damage')).toHaveText(
+    '10 or more',
+  )
+  const revenge = own.getByRole('article', { name: 'Revenge' })
+  await expect(revenge.getByTestId('attack-damage')).toHaveText('30–120')
+  await revenge.getByLabel('This Pokémon was healed during this turn').selectOption('Yes')
+  await expect(revenge.getByTestId('attack-damage')).toHaveText('120')
+
+  // An attack of the last turn counts when the user says so.
+  await own.getByText('Other texts in play:').click()
+  const last = own.getByRole('region', { name: 'Attacks of the last turn' })
+  await last.getByLabel('What it does').selectOption('Changes the damage, before Weakness')
+  await last.getByLabel('Amount, + or −').fill('50')
+  await expect(damage).toHaveText('110')
+  if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] })
 
   await setSize(900, 600)
   for (const name of ['.board', '.board-column']) {

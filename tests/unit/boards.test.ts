@@ -50,7 +50,11 @@ function fullBoard(deckId = 1): Board {
   board = addToPile(board, 'opponent', 'played', ref('Lost Card'))
   board = setFirstTurn(board, true)
   board = setTarget(setStadium(board, ref('Postwick')), 'you', 3)
-  board = setAttackEntry(board, 'attack', { baseDamage: '60', complete: true })
+  board = setAttackEntry(board, 'attack', {
+    baseDamage: '60',
+    complete: true,
+    answers: { heads: '2' },
+  })
   const effects = [
     { kind: 'attacker', amount: '+50' },
     { kind: 'target', amount: 'x' },
@@ -117,12 +121,27 @@ describe('saved boards', () => {
   it('of version 1 did not know the first turn', () => {
     const boards = createBoardStore(databases.user)
     const id = boards.create('Old', NEW_BOARD)
-    const { firstTurn, ...old } = fullBoard()
+    const { firstTurn, ...old } = { ...fullBoard(), attacks: {} }
     expect(firstTurn).toBe(true)
     databases.user
       .prepare('UPDATE boards SET version = 1, state = ? WHERE id = ?')
       .run(JSON.stringify(old), id)
     expect(boards.get(id)?.board).toEqual({ ...old, firstTurn: false })
+  })
+
+  it('of version 2 had no answers', () => {
+    const boards = createBoardStore(databases.user)
+    const id = boards.create('Old', NEW_BOARD)
+    const board = fullBoard()
+    const { answers, ...entry } = board.attacks['attack']!
+    expect(answers).toEqual({ heads: '2' })
+    databases.user
+      .prepare('UPDATE boards SET version = 2, state = ? WHERE id = ?')
+      .run(JSON.stringify({ ...board, attacks: { attack: entry } }), id)
+    expect(boards.get(id)?.board).toEqual({
+      ...board,
+      attacks: { attack: { ...entry, answers: {} } },
+    })
   })
 
   it('are listed with the last changed first', () => {

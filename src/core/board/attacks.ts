@@ -8,12 +8,24 @@ import {
   hitsToKnockOut,
   isTera,
   parseAmount,
-  printedDamage,
   type DamageStep,
   type NamedChange,
   type WeaknessChange,
 } from '../damage'
 import {
+  applyAttackText,
+  changeBefore,
+  copiesFrom,
+  notesOf,
+  ownCost,
+  readAttack,
+  worksFirstTurn,
+  type AttackContext,
+  type AttackText,
+  type Question,
+} from './attackTexts'
+import {
+  findPokemon,
   findTarget,
   NEW_ATTACK_ENTRY,
   type AttackEntry,
@@ -21,7 +33,7 @@ import {
   type BoardPokemon,
   type SideName,
 } from './state'
-import { countTexts, findTexts, type BoardText } from './texts'
+import { countTexts, findLastTurn, findTexts, type BoardText } from './texts'
 import {
   applying,
   viewBoard,
@@ -31,10 +43,11 @@ import {
   type PokemonView,
   type Source,
 } from './view'
+import type { Place } from './effects'
 
 /**
  * Works out the attacks of an Active Pokémon. The texts of the other cards in play are read in
- * effects.ts. What the text of the attack itself does is entered by the user.
+ * effects.ts, and those of the attacks themselves in attackTexts.ts.
  */
 
 export interface AttackResult {
@@ -48,7 +61,16 @@ export interface AttackResult {
   /** The cards that change the cost, with how. */
   costChanges: string[]
   entry: AttackEntry
+  /** What the text asks, also when it is answered. */
+  questions: Question[]
+  /** With questions that are not answered, the one with the least damage. */
   outcome: AttackOutcome
+  /** The one with the most damage, when the answers make a difference. */
+  highest: KnownOutcome | null
+  /** Whether there is no limit to the damage. */
+  unlimited: boolean
+  /** The part of its text that the app does not recognise. Null when there is none. */
+  rest: string | null
   /** How many texts may change the outcome and are not counted, with that of the attack itself. */
   notCounted: number
   /** Why it may not be possible to attack now, and what a coin decides. */
@@ -61,24 +83,28 @@ export type AttackOutcome =
       /** What is missing. */
       problem: string
     }
-  | {
-      known: true
-      /** Including the damage of the counters it puts on the target. */
-      total: number
-      /** Part of `total`. */
-      counters: number
-      /** What prevents the counters that the user entered. */
-      countersPreventedBy: string | null
-      steps: DamageStep[]
-      /** Before the attack. Null when the card data has no HP. */
-      remainingHp: number | null
-      /** Null when it never Knocks Out. 0 when the target has no HP left before the attack. */
-      hits: number | null
-      /** The card that leaves the target 10 HP when this attack would Knock it Out. */
-      survivesBy: string | null
-      /** What "Apply" puts on the target: `total`, or less when a card leaves it 10 HP. */
-      applied: number
-    }
+  | KnownOutcome
+
+export interface KnownOutcome {
+  known: true
+  /** Including the damage of the counters it puts on the target. */
+  total: number
+  /** Part of `total`. */
+  counters: number
+  /** What prevents the counters, or that its text Knocks Out the target. */
+  countersPreventedBy: string | null
+  /** Whether its text Knocks Out the target, whatever the damage. */
+  knocksOut: boolean
+  steps: DamageStep[]
+  /** Before the attack. Null when the card data has no HP. */
+  remainingHp: number | null
+  /** Null when it never Knocks Out. 0 when the target has no HP left before the attack. */
+  hits: number | null
+  /** The card that leaves the target 10 HP when this attack would Knock it Out. */
+  survivesBy: string | null
+  /** What "Apply" puts on the target: `total`, or less when a card leaves it 10 HP. */
+  applied: number
+}
 
 export interface SideAttacks {
   attacker: BoardPokemon | null
@@ -107,6 +133,21 @@ interface PairEffects {
   survivesBy: string | null
   coins: { source: string; heads: 'prevents' | 'survives' }[]
 }
+
+/** An attack against one target, on the board as it is when the damage is done. */
+interface Duel {
+  view: BoardView
+  attacker: PokemonView
+  before: PokemonView
+  target: BoardPokemon | null
+  hit: PokemonView | undefined
+  onBench: boolean
+  switchedIn: boolean
+  effects: PairEffects
+}
+
+/** How many heads are tried when there is no limit. */
+const MANY = 20
 
 /** What a card leaves a Pokémon that would be Knocked Out. */
 const SURVIVING_HP = 10
@@ -148,7 +189,7 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
   for (const { source, effect, place } of applying(view, 'gives attack')) {
     if (source.holder === attacking && effect.by(attacking, place)) say(source, 'Gives its attack')
   }
-  const all: { attack: Attack; from: string | null; toolProblem: string | null }[] = [
+  const all: Listed[] = [
     // Fossils have no attacks of their own.
     ...card.attacks.map((attack) => ({ attack, from: null, toolProblem: null })),
     ...attacker.tools.flatMap((tool) =>
@@ -169,17 +210,53 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
       }
     }
   }
+  // An attack such as "Night Joker" does what another one does, for its own cost.
+  for (const { attack, toolProblem } of [...all]) {
+    const read = readAttack(attack)
+    for (const other of copiesFrom(read, placeOf(view, attacking, attack)) ?? []) {
+      for (const copied of other.card?.attacks ?? []) {
+        if (copiesFrom(readAttack(copied), placeOf(view, attacking, copied))) continue
+        all.push({
+          attack: { ...copied, cost: attack.cost },
+          from: `${other.name}, with ${attack.name}`,
+          toolProblem,
+        })
+      }
+    }
+  }
   const costs = all.map(({ attack }) => findCost(view, attacking, attack, say))
 
   // An amount counts for one attacker and one target, so another one of them starts without it.
   // `swapSides` needs the side at the start of every key.
   const pair = JSON.stringify([side, attacker.card.id, target?.card.id ?? null, onBench])
-  const texts = findTexts(view, side, target, counted, pair)
+  const texts = [
+    ...findTexts(view, side, target, counted, pair),
+    ...findLastTurn(view, attacking, onBench ? null : (hit ?? null), pair),
+  ]
+  const now: Duel = {
+    view,
+    attacker: attacking,
+    before: attacking,
+    target,
+    hit,
+    onBench,
+    switchedIn: false,
+    effects,
+  }
   const attacks = all.map(({ attack, from, toolProblem }, index): AttackResult => {
     const key = `${pair} ${index} ${attack.name}`
-    const entry = board.attacks[key] ?? NEW_ATTACK_ENTRY
-    const outcome = workOut(attack, entry, texts, effects, view, attacking, target, hit, onBench)
+    const read = readAttack(attack)
+    const stored = board.attacks[key] ?? NEW_ATTACK_ENTRY
+    // What the app recognises needs no entry, so an older one is ignored.
+    const entry =
+      attack.effect && read.rest === null
+        ? { ...NEW_ATTACK_ENTRY, baseDamage: stored.baseDamage, answers: stored.answers }
+        : stored
     const { cost, anyLess, changes } = costs[index]!
+    const duel = beforeDamage(now, read, cards)
+    const { outcome, highest, unlimited, questions } = answer(entry, (ask) =>
+      workOut(attack, read, entry, texts, duel, cost, ask),
+    )
     return {
       key,
       attack,
@@ -187,13 +264,20 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
       cost,
       costChanges: changes,
       entry,
+      questions,
       outcome,
-      notCounted: countTexts(texts) + (attack.effect && !entry.complete ? 1 : 0),
+      highest,
+      unlimited,
+      rest: read.rest,
+      notCounted:
+        countTexts(texts.filter(countsFor(attack))) +
+        (read.rest !== null && !entry.complete ? 1 : 0),
       warnings: [
         ...(toolProblem ? [toolProblem] : []),
-        ...findWarnings(attack, entry, view, attacking, onBench),
+        ...notesOf(read),
+        ...findWarnings(attack, read, entry, view, attacking, onBench),
         ...findEnergyWarnings(cost, anyLess, attacking),
-        ...findCoins(effects, entry, outcome),
+        ...findCoins(duel.effects, entry, read, highest ?? outcome),
       ],
     }
   })
@@ -204,13 +288,135 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
     texts,
     attacks,
     problem: attacks.length ? null : `${card.name} has no attacks.`,
-    notes: applying(view, 'earlier attacks').flatMap(({ source, effect, place }) =>
-      effect.by(attacking, place) && attacking.stage !== 'Basic'
-        ? [
-            `${source.card.name}: it can also use the attacks of its earlier stages, not listed here.`,
-          ]
-        : [],
-    ),
+    notes: [
+      ...applying(view, 'earlier attacks').flatMap(({ source, effect, place }) =>
+        effect.by(attacking, place) && attacking.stage !== 'Basic'
+          ? [
+              `${source.card.name}: it can also use the attacks of its earlier stages, not listed here.`,
+            ]
+          : [],
+      ),
+      ...texts.flatMap(({ lastTurn, effect, source, title }) =>
+        lastTurn && !effect
+          ? [
+              `If ${source} used ${title} last turn, say what it does now under “Other texts in play”.`,
+            ]
+          : [],
+      ),
+    ],
+  }
+}
+
+interface Listed {
+  attack: Attack
+  from: string | null
+  toolProblem: string | null
+}
+
+const countsFor =
+  ({ name }: Attack) =>
+  ({ onlyFor }: BoardText) =>
+    onlyFor === null || onlyFor === name
+
+/** Where the text of an attack is: "your" is the player of the attacker. */
+const placeOf = (view: BoardView, attacker: PokemonView, attack: Attack): Place => ({
+  view,
+  source: {
+    kind: 'pokemon',
+    side: attacker.side,
+    holder: attacker,
+    card: attacker.pokemon.card,
+    title: attack.name,
+    text: attack.effect,
+    read: { effects: [], unique: false, rest: null },
+    offBy: null,
+    energy: null,
+  },
+})
+
+/** Another duel when the attack changes the board before its damage. */
+function beforeDamage(now: Duel, read: AttackText, cards: Cards): Duel {
+  const { view, attacker, target, onBench, effects } = now
+  if (!target) return now
+  const board = changeBefore(view.board, read, {
+    side: attacker.side,
+    attacker: attacker.pokemon.key,
+    target: target.key,
+    prevented: effects.countersPreventedBy !== null,
+  })
+  if (board === view.board) return now
+  const changed = viewBoard(board, cards)
+  const attacking = viewOf(changed, findPokemon(board, attacker.pokemon.key)!.pokemon)!
+  const { pokemon, isActive } = findPokemon(board, target.key)!
+  const hit = viewOf(changed, pokemon)
+  return {
+    view: changed,
+    attacker: attacking,
+    before: attacker,
+    target: pokemon,
+    hit,
+    onBench: !isActive,
+    switchedIn: onBench && isActive,
+    effects: findPairEffects(changed, attacking, hit, !isActive, () => {}),
+  }
+}
+
+/** Tries every possible answer to the questions that the user has not answered. */
+function answer(
+  { answers }: AttackEntry,
+  work: (ask: AttackContext['ask']) => AttackOutcome,
+): Pick<AttackResult, 'outcome' | 'highest' | 'unlimited' | 'questions'> {
+  const questions = new Map<string, Question>()
+  const results: { outcome: AttackOutcome; atLimit: boolean }[] = []
+  const explore = (tried: ReadonlyMap<string, number>, atLimit: boolean) => {
+    let open: Question | undefined
+    let wrong: Question | undefined
+    const outcome = work((question) => {
+      const { key, min, max, step } = question
+      questions.set(key, question)
+      const typed = answers[key]?.trim()
+      if (typed) {
+        const value = parseAmount(typed, { step })
+        if (value !== null && value >= min && (max === null || value <= max)) return value
+        wrong ??= question
+        return min
+      }
+      if (!tried.has(key)) open ??= question
+      return tried.get(key) ?? min
+    })
+    if (wrong) {
+      const problem = `Correct the answer to “${wrong.label}”.`
+      results.push({ outcome: { known: false, problem }, atLimit })
+    } else if (!open) results.push({ outcome, atLimit })
+    else {
+      const { key, min, max, step } = open
+      const last = max ?? min + MANY * step
+      for (let value = min; value <= last; value += step) {
+        explore(new Map([...tried, [key, value]]), atLimit || (max === null && value === last))
+      }
+    }
+  }
+  explore(new Map(), false)
+
+  const asked = [...questions.values()]
+  const size = (outcome: KnownOutcome) => (outcome.knocksOut ? Infinity : outcome.total)
+  let lowest: KnownOutcome | undefined
+  let highest: KnownOutcome | undefined
+  let unlimited = false
+  for (const { outcome, atLimit } of results) {
+    if (!outcome.known) return { outcome, highest: null, unlimited: false, questions: asked }
+    if (!lowest || size(outcome) < size(lowest)) lowest = outcome
+    if (!highest || size(outcome) > size(highest)) {
+      highest = outcome
+      unlimited = atLimit
+    }
+  }
+  const same = size(lowest!) === size(highest!)
+  return {
+    outcome: lowest!,
+    highest: same ? null : highest!,
+    unlimited: !same && unlimited,
+    questions: asked,
   }
 }
 
@@ -335,36 +541,37 @@ function findPairEffects(
 
 function workOut(
   attack: Attack,
+  read: AttackText,
   entry: AttackEntry,
-  texts: readonly BoardText[],
-  effects: PairEffects,
-  view: BoardView,
-  attacker: PokemonView,
-  target: BoardPokemon | null,
-  hit: PokemonView | undefined,
-  onBench: boolean,
+  allTexts: readonly BoardText[],
+  { view, attacker, before, target, hit, onBench, switchedIn, effects }: Duel,
+  cost: readonly string[],
+  ask: AttackContext['ask'],
 ): AttackOutcome {
   const unknown = (problem: string): AttackOutcome => ({ known: false, problem })
   if (!target || !hit) return unknown('There is no target.')
   const { card } = hit
   if (!card) return unknown(`${target.card.name} is no longer in the card data.`)
-  if (onBench && !attack.effect) return unknown('This attack can only hit the Active Pokémon.')
   if (view.conflict.length) {
     return unknown(
       `These Abilities remove each other: ${view.conflict.join(', ')}. The rules must decide which works.`,
     )
   }
 
-  const base = readBaseDamage(attack, entry)
-  if (base === null) {
+  const place = placeOf(view, attacker, attack)
+  const copied = copiesFrom(read, place)
+  if (copied) {
     return unknown(
-      entry.baseDamage?.trim()
-        ? 'Correct the base damage.'
-        : `The card prints ${formatDamage(attack)}. Enter the base damage.`,
+      copied.some(({ card }) => card?.attacks.length)
+        ? 'It does what another attack does. See the attacks below.'
+        : 'There is no attack that it can use.',
     )
   }
-  const placed = parseAmount(entry.counters, { step: 1 })
-  if (placed === null) return unknown('Correct the damage counters.')
+  const texts = allTexts.filter(countsFor(attack))
+  const typed = entry.baseDamage?.trim() ? parseAmount(entry.baseDamage) : undefined
+  if (typed === null) return unknown('Correct the base damage.')
+  const alsoPlaced = parseAmount(entry.counters, { step: 1 })
+  if (alsoPlaced === null) return unknown('Correct the damage counters.')
 
   /** What the user entered for texts that are not recognised. */
   const entered = (kind: 'attacker' | 'target' | 'hp'): NamedChange[] =>
@@ -373,18 +580,54 @@ function workOut(
       const amount = parseAmount(effect.amount, { signed: true })
       return amount ? [{ source, amount }] : []
     })
+  const remainingHp =
+    hit.hp === null
+      ? null
+      : entered('hp').reduce((sum, { amount }) => sum + amount, hit.hp) -
+        target.counters * DAMAGE_PER_COUNTER
+  const does = applyAttackText(
+    attack,
+    read,
+    {
+      place,
+      attacker,
+      before,
+      defending: view.pokemon.find(({ side, isActive }) => side !== attacker.side && isActive),
+      target: hit,
+      onBench,
+      switchedIn,
+      cost,
+      paid: countPaid(cost, attacker.energy),
+      remainingHp,
+      ask,
+    },
+    typed ?? null,
+  )
+  if (!does.reaches && read.rest === null) {
+    return unknown(
+      onBench
+        ? 'This attack can only hit the Active Pokémon.'
+        : 'Choose the Benched Pokémon that becomes the Active Pokémon as the target.',
+    )
+  }
+  if (does.base === null) {
+    return unknown(`The card prints ${formatDamage(attack)}. Enter the base damage.`)
+  }
+  const placed = does.counters + alsoPlaced
   const { types } = attacker
   if (types.length === 0) return unknown(`The card data has no type for ${attacker.name}.`)
   const weaknesses = findWeaknesses(texts, effects, types, card.weaknesses)
   if (!weaknesses) return unknown('Two texts change the Weakness in different ways.')
 
-  const ignoresTargetEffects = entry.ignoresTargetEffects || effects.ignoresTargetEffects
+  const ignoresTargetEffects =
+    entry.ignoresTargetEffects || does.ignores.effects || effects.ignoresTargetEffects
   const prevents = texts.find(({ effect }) => effect?.kind === 'prevents')?.source
   const result = calculateDamage({
     attackerTypes: types,
     weaknesses,
     resistances: card.resistances,
-    baseDamage: base,
+    baseDamage: does.base,
+    baseText: does.baseText,
     attackerEffects: [...effects.attacker, ...entered('attacker')],
     targetEffects: [...effects.target, ...entered('target')],
     preventedBy:
@@ -395,38 +638,43 @@ function workOut(
           : (effects.preventedBy ?? prevents ?? null),
     preventedFrom: ignoresTargetEffects ? [] : effects.preventedFrom,
     onBench,
-    ignoresWeakness: entry.ignoresWeakness,
-    ignoresResistance: entry.ignoresResistance,
+    ignoresWeakness: entry.ignoresWeakness || does.ignores.weakness,
+    ignoresResistance: entry.ignoresResistance || does.ignores.resistance,
     ignoresTargetEffects,
   })
   if (!result.known) return unknown(result.problem)
 
-  const countersPreventedBy = placed ? effects.countersPreventedBy : null
+  const countersPreventedBy = placed || does.knocksOut ? effects.countersPreventedBy : null
+  const knocksOut = does.knocksOut && !countersPreventedBy
   const counters = countersPreventedBy ? 0 : placed * DAMAGE_PER_COUNTER
   const total = result.damage + counters
-  const remainingHp =
-    hit.hp === null
-      ? null
-      : entered('hp').reduce((sum, { amount }) => sum + amount, hit.hp) -
-        target.counters * DAMAGE_PER_COUNTER
   // Only damage leaves it 10 HP. The counters come after that.
   const survives =
     effects.survivesBy !== null &&
+    !knocksOut &&
     remainingHp !== null &&
     remainingHp > 0 &&
     result.damage >= remainingHp &&
     counters < DAMAGE_PER_COUNTER
-  const hits = remainingHp === null ? null : hitsToKnockOut(remainingHp, total)
+  const hits =
+    remainingHp === null || (does.leavesHp && counters > 0)
+      ? null
+      : hitsToKnockOut(remainingHp, knocksOut ? remainingHp : total)
   return {
     known: true,
     total,
     counters,
     countersPreventedBy,
+    knocksOut,
     steps: result.steps,
     remainingHp,
     hits: survives ? 2 : hits,
     survivesBy: survives ? effects.survivesBy : null,
-    applied: survives ? remainingHp - SURVIVING_HP : total,
+    applied: survives
+      ? remainingHp - SURVIVING_HP
+      : knocksOut
+        ? Math.max(total, remainingHp ?? 0)
+        : total,
   }
 }
 
@@ -451,14 +699,6 @@ function findWeaknesses(
   return weaknessTimes ? weaknesses.map(({ type }) => ({ type, value: weaknessTimes })) : weaknesses
 }
 
-/** Null when the user must enter it, or entered something that is not damage. */
-function readBaseDamage(attack: Attack, { baseDamage }: AttackEntry): number | null {
-  if (baseDamage !== null) return baseDamage.trim() ? parseAmount(baseDamage) : null
-  // A card that prints no damage does none, unless the user enters what its text does.
-  if (attack.damage === null && attack.damageSymbol === null) return 0
-  return printedDamage(attack)
-}
-
 /** The cost with what other cards change. `anyLess` is how much Energy of any type is not needed. */
 function findCost(
   view: BoardView,
@@ -470,11 +710,25 @@ function findCost(
     ({ effect, place }) =>
       effect.by(attacker, place) && (effect.attack === null || effect.attack === attack.name),
   )
-  let cost = attack.cost
+  const place = placeOf(view, attacker, attack)
+  const own = ownCost(readAttack(attack), {
+    place,
+    attacker,
+    before: attacker,
+    defending: undefined,
+    target: undefined,
+    onBench: false,
+    switchedIn: false,
+    cost: attack.cost,
+    paid: 0,
+    remainingHp: null,
+    ask: ({ min }) => min,
+  })
+  let cost = own ?? attack.cost
   let more = 0
   let less = 0
   let anyLess = 0
-  const changes: string[] = []
+  const changes: string[] = own ? ['its own text'] : []
   const note = (source: Source, what: string) => {
     changes.push(`${source.card.name} (${what})`)
     say(source, `Cost of ${attack.name}: ${what}`)
@@ -511,6 +765,7 @@ function findCost(
 
 function findWarnings(
   attack: Attack,
+  read: AttackText,
   entry: AttackEntry,
   view: BoardView,
   attacker: PokemonView,
@@ -521,10 +776,11 @@ function findWarnings(
   const warnings: string[] = []
   const applies = (kind: 'cannot attack' | 'first turn' | 'attacks twice') =>
     applying(view, kind).filter(({ effect, place }) => effect.by(attacker, place))
-  if (onBench && attack.effect && attack.damage !== null && entry.baseDamage === null) {
+  if (onBench && read.rest !== null && attack.damage !== null && !entry.baseDamage?.trim()) {
     warnings.push('The printed damage may be only for the Active Pokémon. Check the text.')
   }
-  if (board.firstTurn && board.turn === attacker.side && !applies('first turn').length) {
+  const cannotStart = board.firstTurn && board.turn === attacker.side && !worksFirstTurn(read)
+  if (cannotStart && !applies('first turn').length) {
     warnings.push('The player who goes first cannot attack on their first turn.')
   }
   for (const { source } of applies('cannot attack')) {
@@ -578,10 +834,13 @@ function countPaid(cost: readonly string[], energy: readonly (readonly string[])
 /** The number is that of tails, so the user must know about the coin. */
 function findCoins(
   { coins }: PairEffects,
-  { ignoresTargetEffects }: AttackEntry,
+  entry: AttackEntry,
+  { parts }: AttackText,
   outcome: AttackOutcome,
 ): string[] {
   if (!outcome.known || outcome.total === 0) return []
+  const ignoresTargetEffects =
+    entry.ignoresTargetEffects || parts.some((part) => part.kind === 'ignores' && part.effects)
   return coins.flatMap(({ source, heads }) => {
     if (heads === 'prevents') {
       return ignoresTargetEffects

@@ -99,6 +99,8 @@ export interface AttackEntry {
   ignoresTargetEffects: boolean
   /** Whether the fields above hold everything that its text does to the damage. */
   complete: boolean
+  /** What the board does not hold, such as the number of heads. By the keys of attackTexts.ts. */
+  answers: Record<string, string>
 }
 
 export const NEW_ATTACK_ENTRY: AttackEntry = {
@@ -108,6 +110,7 @@ export const NEW_ATTACK_ENTRY: AttackEntry = {
   ignoresResistance: false,
   ignoresTargetEffects: false,
   complete: false,
+  answers: {},
 }
 
 export interface Board {
@@ -186,6 +189,16 @@ export function cardsInPlay(board: Board): BoardCard[] {
   if (board.stadium) cards.push(board.stadium)
   return [...new Map(cards.map((card) => [card.id, card])).values()]
 }
+
+/** Those in play and in the discard piles, because some attacks count the discarded cards. */
+export const cardsOnBoard = (board: Board): BoardCard[] => [
+  ...new Map(
+    [...cardsInPlay(board), ...SIDES.flatMap((side) => board.sides[side].discard)].map((card) => [
+      card.id,
+      card,
+    ]),
+  ).values(),
+]
 
 /** Every printing of a Basic Energy is the same card. */
 const copyKey = ({ id, name }: BoardCard) => basicEnergyType(name) ?? id
@@ -348,6 +361,15 @@ export const detach = (
   kind: 'energy' | 'tools',
   cardId: string,
 ): Board => changePokemon(board, key, (pokemon) => ({ [kind]: without(pokemon[kind], cardId) }))
+
+/** Takes the Tools off a Pokémon, and its Special Energy too if `energy` is true. */
+export function strip(board: Board, key: number, energy: boolean): Board {
+  const pokemon = findPokemon(board, key)?.pokemon
+  if (!pokemon) return board
+  const left = energy ? pokemon.energy.filter(({ name }) => basicEnergyType(name)) : pokemon.energy
+  if (!pokemon.tools.length && left.length === pokemon.energy.length) return board
+  return changePokemon(board, key, () => ({ tools: [], energy: left }))
+}
 
 export const addToPile = (
   board: Board,

@@ -1,4 +1,5 @@
 import { ENERGY_CODES } from '../cards/normalize'
+import { DAMAGE_PER_COUNTER } from '../damage'
 import type { BoardView, PokemonView, Source } from './view'
 
 /**
@@ -13,7 +14,7 @@ export interface Place {
   source: Source
 }
 
-type Test = (pokemon: PokemonView) => boolean
+export type Test = (pokemon: PokemonView) => boolean
 type Condition = (place: Place) => boolean
 type Count = (place: Place) => number
 /** Which Pokémon an effect is about, seen from the card with the text. */
@@ -88,7 +89,9 @@ export interface ReadText {
 
 type NewEffect<T = Effect> = T extends Effect ? Omit<T, 'when' | 'thisTurn'> : never
 
-const TYPES = new Map(Object.entries(ENERGY_CODES).map(([type, code]) => [`{${code}}`, type]))
+export const TYPES = new Map(
+  Object.entries(ENERGY_CODES).map(([type, code]) => [`{${code}}`, type]),
+)
 /** Fairy Energy no longer exists, but some older cards ask for it. */
 const EVERY_TYPE = [...TYPES.values()]
 
@@ -130,7 +133,7 @@ function readSentences(text: string, kind: TextKind): ReadText {
 }
 
 /** One spelling, without the reminders that repeat a rule. */
-const tidy = (text: string) =>
+export const tidy = (text: string) =>
   text
     .replace(/’/g, "'")
     .replace(/−/g, '-')
@@ -138,7 +141,7 @@ const tidy = (text: string) =>
     .replace(/\s*\([A-Z](?:(?!Weakness)[^)])*[.!]\)/g, '')
     .replace(/\s*\(Pokémon ex, Pokémon V, etc\. have Rule Boxes\)/g, '')
 
-const splitSentences = (text: string) =>
+export const splitSentences = (text: string) =>
   text
     .split(/\n|(?<=[.:]) (?=[A-Z])/)
     .map((sentence) => sentence.replace(/^•\s*/, '').trim())
@@ -156,8 +159,12 @@ const every =
 /** The Energy that can be of a type. A card that provides every type counts for each of them. */
 const energyOf = ({ energy }: PokemonView, type: string | undefined) =>
   type ? energy.filter((types) => types.includes(type)).length : energy.length
-const sameName = (name: string) => (pokemon: PokemonView) =>
-  pokemon.name.replace(/’/g, "'") === name
+/** With the apostrophe that the rules use. */
+export const plain = (name: string) => name.replace(/’/g, "'")
+const sameName = (name: string) => (pokemon: PokemonView) => plain(pokemon.name) === name
+/** Null when the card data has no HP. */
+export const hpLeft = ({ hp, pokemon }: PokemonView) =>
+  hp === null ? null : hp - pokemon.counters * DAMAGE_PER_COUNTER
 const isEx = ({ tags }: PokemonView) => tags.includes('ex')
 const isV = ({ name }: PokemonView) => / V(?:MAX|STAR)?$/.test(name)
 
@@ -212,10 +219,42 @@ const SUFFIXES: [RegExp, (match: RegExpExecArray) => Test | null][] = [
       ({ tags }) =>
         tags.includes('Rule Box'),
   ],
+  [
+    / that (?:has|have) (any|exactly \d+) damage counters on (?:it|them)$/,
+    ([, count]) =>
+      ({ pokemon: { counters } }) =>
+        count === 'any' ? counters > 0 : counters === Number(count!.slice('exactly '.length)),
+  ],
+  [
+    / that (?:has|have) (\d+) HP or less remaining$/,
+    ([, most]) =>
+      (pokemon) => {
+        const left = hpLeft(pokemon)
+        return left !== null && left <= Number(most)
+      },
+  ],
+  [
+    / that (?:has|have) a maximum HP of (\d+)$/,
+    ([, hp]) =>
+      (pokemon) =>
+        pokemon.hp === Number(hp),
+  ],
+  [
+    / that (?:has|have) the ([^.]+?) attack$/,
+    ([, name]) =>
+      ({ card }) =>
+        !!card?.attacks.some((attack) => plain(attack.name) === name),
+  ],
+  [
+    / that (?:has|have) "([^"]+)"(?: or "([^"]+)")? in (?:its|their) names?$/,
+    ([, ...parts]) =>
+      ({ name }) =>
+        parts.some((part) => part !== undefined && plain(name).includes(part)),
+  ],
 ]
 
 /** Reads words such as "Basic {C} Pokémon" or "Pokémon ex and Pokémon V". Null when it cannot. */
-function readPokemon(words: string): Test | null {
+export function readPokemon(words: string): Test | null {
   const text = words.replace(/ in play\b/, '')
   for (const [pattern, read] of SUFFIXES) {
     const match = pattern.exec(text)
@@ -229,7 +268,10 @@ function readPokemon(words: string): Test | null {
     const all = [...types[1]!.matchAll(/\{\w\}/g)].map(([code]) => TYPES.get(code)!)
     return (pokemon) => pokemon.types.some((type) => all.includes(type))
   }
-  const parts = text.split(/ and (?:Active )?(?=.*Pokémon)/)
+  // Two kinds, or two names such as "Pikachu and Pikachu ex".
+  const parts = text.split(
+    text.includes('Pokémon') ? / and (?:Active |Benched )?(?=.*Pokémon)/ : ' and ',
+  )
   if (parts.length > 1) {
     const all = parts.map(readPokemon)
     if (!all.every((test) => test !== null)) return null
@@ -305,7 +347,7 @@ function readKind(text: string): Test | null {
 const isHolder: Scope = (pokemon, { source }) => pokemon === source.holder
 
 /** Reads whose Pokémon an effect is about, such as "all of your {M} Pokémon". */
-function readScope(words: string): Scope | null {
+export function readScope(words: string): Scope | null {
   if (/^(?:this Pokémon|it)$/i.test(words)) return isHolder
   const holder = /^the (.+) this card is attached to$/i.exec(words)
   if (holder) {
@@ -331,8 +373,8 @@ function readScope(words: string): Scope | null {
 
 // --- Conditions ---
 
-const ownSide = ({ view, source }: Place) => view.board.sides[source.side!]
-const otherPlayer = ({ view, source }: Place) =>
+export const ownSide = ({ view, source }: Place) => view.board.sides[source.side!]
+export const otherPlayer = ({ view, source }: Place) =>
   view.board.sides[source.side === 'you' ? 'opponent' : 'you']
 const inPlay = ({ view, source }: Place, own: boolean) =>
   view.pokemon.filter(({ side }) => (side === source.side) === own)
@@ -481,7 +523,7 @@ const CONDITIONS: [RegExp, (match: RegExpExecArray) => Condition | null][] = [
   ],
 ]
 
-function readCondition(text: string): Condition | null {
+export function readCondition(text: string): Condition | null {
   for (const [pattern, read] of CONDITIONS) {
     const match = pattern.exec(text)
     const condition = match && read(match)
@@ -491,7 +533,7 @@ function readCondition(text: string): Condition | null {
 }
 
 /** What comes after "for each". */
-function readCount(text: string): Count | null {
+export function readCount(text: string): Count | null {
   if (text === 'Prize card your opponent has taken') return prizesTaken
   if (text === "of your opponent's Benched Pokémon")
     return (place) => otherPlayer(place).bench.length
@@ -516,7 +558,8 @@ function times(amount: number, each: string | undefined): Count | null {
 
 // --- Effects ---
 
-const readCost = (codes: string) => [...codes.matchAll(/\{\w\}/g)].map(([code]) => TYPES.get(code)!)
+export const readCost = (codes: string) =>
+  [...codes.matchAll(/\{\w\}/g)].map(([code]) => TYPES.get(code)!)
 
 /** "If you use this Ability, this Pokémon is Knocked Out." */
 const KNOCKS_OUT_ITSELF = /\bIf you [^.]+, this Pokémon is Knocked Out\./
@@ -856,7 +899,7 @@ const SAFE: readonly RegExp[] = [
 const RISK =
   /attack|damage|\bHP\b|Weakness|Resistance|\bcosts?\b|provid|Abilit|\beffects?\b|\btypes?\b|prevent|double|twice|\bcounts? as\b/i
 
-function isHarmless(sentence: string): boolean {
+export function isHarmless(sentence: string): boolean {
   if (HARMLESS.some((pattern) => pattern.test(sentence))) return true
   const after = AFTER_DAMAGE.test(sentence)
   // Healing twice as much is no damage.
