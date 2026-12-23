@@ -1711,6 +1711,23 @@ test('follows the banlist of a tournament until it is switched off', async () =>
   await expect(choice).toHaveCount(0)
 })
 
+test('says on every screen why the rules could not be switched', async () => {
+  const page = await openNewDeck(PIKACHU)
+  await page.getByRole('navigation').getByRole('button', { name: 'Custom rules' }).click()
+  await page.getByRole('button', { name: 'Add rules' }).click()
+  await page.getByLabel('Name of the rules').fill('Locals')
+  await page.getByRole('button', { name: 'Save rules' }).click()
+  await page.getByRole('button', { name: 'Browse cards' }).click()
+  await breakActions('rule-sets:choose')
+  const choice = page.getByLabel('Rules in use')
+  await choice.selectOption('Locals')
+  await expect(page.getByRole('alert')).toContainText('disk full')
+  await expect(choice.locator('option:checked')).toHaveText('Standard')
+  // Shown once there, beside the rules.
+  await page.getByRole('navigation').getByRole('button', { name: 'Custom rules' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(1)
+})
+
 test('downloads all pictures', async () => {
   const page = await launch()
   await expect(page.getByTestId('card-count')).toBeVisible()

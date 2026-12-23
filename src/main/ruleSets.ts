@@ -35,9 +35,9 @@ export function createRuleSets({ user, cards }: Pick<Databases, 'user' | 'cards'
   /** Tells what a banlist bans. `check` gives the legality in Standard. Saves nothing. */
   function preview(banlist: string, check: CardCheck): BanEntry[] {
     const reader = getReader()
-    const found = reader.read(banlist)
-    const banned = new Set(found.flatMap((entry) => entry.cards.flatMap(getIds)))
     const isPlayable = (id: string) => (check(id)?.status ?? 'not-legal') !== 'not-legal'
+    const found = reader.read(banlist, isPlayable)
+    const banned = new Set(found.flatMap((entry) => entry.cards.flatMap(getIds)))
     return found.map((entry) => ({
       ...entry,
       cards: entry.cards.map((card) => ({ ...card, playable: card.ids.some(isPlayable) })),

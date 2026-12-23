@@ -15,8 +15,8 @@ export type ReadEntry = Omit<BanEntry, 'cards' | 'exLeft'> & {
 
 const MAX_SUGGESTIONS = 5
 const BULLET = /^[\s*•·–—-]*(?:\d+[.)]\s+)?/
-/** The title of a list. No card has such a name. */
-const TITLE = /^ban(?:s|ned|list)?\b/i
+/** The title of a list, which can have cards after it. No card has a name that starts like this. */
+const TITLE = /^ban(?:s|ned|list)?\b(?:[\s-]+(?:list|pok[eé]mon|cards?)\b)*[\s:–—-]*/i
 const WITH_MOVE = /^(.*\S)\s*\(([^()]+)\)$/
 
 /**
@@ -37,22 +37,27 @@ export function createBanlistReader(cards: readonly BanlistCard[]) {
     key: nameKey(first!.name),
   }))
 
-  function read(text: string): ReadEntry[] {
-    return splitEntries(text).map((entry) => ({ ...entry, ...find(entry.text) }))
+  /** `isPlayable` tells which printings Standard allows. */
+  function read(text: string, isPlayable: (id: string) => boolean = () => true): ReadEntry[] {
+    return splitEntries(text).map((entry) => ({ ...entry, ...find(entry.text, isPlayable) }))
   }
 
-  function find(text: string): Pick<ReadEntry, 'cards' | 'suggestions'> {
+  function find(
+    text: string,
+    isPlayable: (id: string) => boolean,
+  ): Pick<ReadEntry, 'cards' | 'suggestions'> {
     // Some names have brackets of their own.
     const whole = byName.get(deckNameKey(text))
-    if (whole) return { cards: groupCards(whole), suggestions: [] }
+    if (whole) return { cards: groupCards(whole, isPlayable), suggestions: [] }
 
     const [, name, move] = WITH_MOVE.exec(text) ?? [undefined, text, undefined]
     const named = byName.get(deckNameKey(name!))
     if (named) {
-      const all = groupCards(named)
+      const all = groupCards(named, isPlayable)
       const found = all.filter((card) => hasMove(card, move!))
       if (found.length) return { cards: found, suggestions: [] }
-      return { cards: [], suggestions: all.flatMap(({ only }) => only ?? []) }
+      const suggestions = all.flatMap(({ only }) => only ?? [])
+      return { cards: [], suggestions: suggestions.length ? suggestions : [named[0]!.name] }
     }
 
     let similar = findSimilar(name!)
@@ -94,10 +99,10 @@ function splitEntries(text: string): Pick<ReadEntry, 'start' | 'end' | 'text'>[]
   let lineStart = 0
   for (const line of text.split('\n')) {
     const bullet = BULLET.exec(line)![0].length
-    let start = lineStart + bullet
-    const body = line.slice(bullet)
+    const title = TITLE.exec(line.slice(bullet))?.[0].length ?? 0
+    let start = lineStart + bullet + title
+    const body = line.slice(bullet + title)
     lineStart += line.length + 1
-    if (TITLE.test(body)) continue
     // The separators are kept, to know where each part starts.
     for (const [index, part] of body.split(/(\s+\/\s+)/).entries()) {
       const entry = part.trimEnd()
@@ -109,7 +114,10 @@ function splitEntries(text: string): Pick<ReadEntry, 'start' | 'end' | 'text'>[]
 }
 
 /** Joins the printings of each card. The moves tell cards with the same name apart. */
-function groupCards(cards: readonly BanlistCard[]): ReadEntry['cards'] {
+function groupCards(
+  cards: readonly BanlistCard[],
+  isPlayable: (id: string) => boolean,
+): ReadEntry['cards'] {
   const groups = new Map<string, { name: string; moves: string[]; ids: string[] }>()
   for (const { id, name, moves } of cards) {
     const key = moves.map(nameKey).join('|')
@@ -118,10 +126,12 @@ function groupCards(cards: readonly BanlistCard[]): ReadEntry['cards'] {
     else groups.set(key, { name, moves, ids: [id] })
   }
   const all = [...groups.values()]
+  // Banning a card that cannot be played anyway changes nothing.
+  const playable = all.filter(({ ids }) => ids.some(isPlayable))
   return all.map((card) => {
-    const others = all.filter((other) => other !== card)
+    const others = playable.filter((other) => other !== card)
     const own = card.moves.find((move) => !others.some((other) => hasMove(other, move)))
-    return { ...card, only: own && others.length ? `${card.name} (${own})` : null }
+    return { ...card, only: own && all.length > 1 ? `${card.name} (${own})` : null }
   })
 }
 

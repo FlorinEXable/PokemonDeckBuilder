@@ -53,6 +53,17 @@ describe('reading a banlist', () => {
     expect(banned(text)).toEqual(['d1', 'e1'])
   })
 
+  it('reads the cards after a title on the same line', () => {
+    const text =
+      'Banned: Mewtwo\n* Banned cards - Mega Greninja ex / Greninja ex\nBan Pokémon Catcher'
+    expect(banned(text)).toEqual(['b2', 'c1', 'c2', ''])
+    for (const { start, end, text: entry } of read(text)) expect(text.slice(start, end)).toBe(entry)
+    expect(suggested('Ban Pokémon Catcher')).toEqual([['Pokémon Catcher']])
+    // What cannot be read is shown, not skipped.
+    expect(read('Banned: Mewtwo, Banette').map((entry) => entry.text)).toEqual(['Mewtwo, Banette'])
+    expect(read('Ban list:\nBANLIST\nBanned Pokémon cards')).toEqual([])
+  })
+
   it('reads several cards on a line, and knows where each one is', () => {
     const text = '* Mewtwo\n* Mega Greninja ex / Greninja ex'
     const entries = read(text)
@@ -77,6 +88,21 @@ describe('reading a banlist', () => {
     expect(suggested('Banette (Tackle)')).toEqual([
       ['Banette (Cursed Words)', "Banette (Hide 'n' Sneak)"],
     ])
+    // Only one card has this name.
+    expect(banned('Mewtwo (TWM 130)')).toEqual([''])
+    expect(suggested('Mewtwo (TWM 130)')).toEqual([['Mewtwo']])
+  })
+
+  it('tells a card apart from the playable ones with its name', () => {
+    const { read } = createBanlistReader([
+      card('p1', 'Pikachu', 'Gnaw'),
+      card('p2', 'Pikachu', 'Gnaw', 'Spark'),
+      card('p3', 'Pikachu', 'Nap'),
+    ])
+    const only = (...playable: string[]) =>
+      read('Pikachu', (id) => playable.includes(id))[0]!.cards.map((found) => found.only)
+    expect(only('p1', 'p2', 'p3')).toEqual([null, 'Pikachu (Spark)', 'Pikachu (Nap)'])
+    expect(only('p1', 'p3')[0]).toBe('Pikachu (Gnaw)')
   })
 })
 
@@ -179,12 +205,13 @@ describe('rule sets', () => {
   })
 
   it('ban printings that a card update brings later', () => {
-    const { reasons } = open()
+    const { browser, reasons } = open()
     chooseRuleSet(databases.user, createRuleSet(databases.user, 'Locals', 'Latias'))
     reasons()
     const cards = [...CARDS, card('old-5', 'Latias', 130)]
     saveCards(databases.cards, { sets: [SET], cards }, {} as UpdateSummary)
-    expect(open().browser.list(['old-5'])[0]!.legality.reason).toBe('Banned in Locals')
+    // The same objects as before, because the app keeps them while it runs.
+    expect(browser.list(['old-5'])[0]!.legality.reason).toBe('Banned in Locals')
   })
 
   it('do not change which printings can stand in for each other', () => {

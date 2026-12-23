@@ -32,7 +32,10 @@ export interface BannedCard {
   moves: string[]
   /** The ids of its printings. */
   ids: string[]
-  /** Text that bans this card, but not others with the same name. Null when that is not possible. */
+  /**
+   * Text that bans this card, but no other one with the same name that Standard allows. Null when
+   * that is not possible.
+   */
   only: string | null
   /** Whether Standard allows it, now or soon. */
   playable: boolean

@@ -298,7 +298,10 @@ function KnownEntry({ entry, button, onReplace, onAdd }: KnownEntryProps) {
         <ul>
           {playable.map(({ moves, only }) => (
             <li key={moves.join()}>
-              {moves.join(', ')} {only && button(`Ban only ${only}`, () => onReplace(only))}
+              {moves.join(', ')}{' '}
+              {only
+                ? button(`Ban only ${only}`, () => onReplace(only))
+                : '(cannot be banned alone, because another card has the same)'}
             </li>
           ))}
         </ul>

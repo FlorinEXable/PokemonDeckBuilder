@@ -244,6 +244,12 @@ export function App() {
             </label>
           )}
         </header>
+        {/* The Custom rules screen shows it beside the rules. */}
+        {screen !== 'rules' && ruleSets.error && (
+          <p className="rules-error" role="alert">
+            The tournament rules could not be read or changed. {ruleSets.error}
+          </p>
+        )}
         {hasCards && (
           <>
             <CollectionContext value={collection.editor}>

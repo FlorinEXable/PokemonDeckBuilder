@@ -453,7 +453,8 @@ fieldset select {
   max-width: 32rem;
 }
 
-.collection-error {
+.collection-error,
+.rules-error {
   margin: 0.5rem 1.5rem 0;
 }
 

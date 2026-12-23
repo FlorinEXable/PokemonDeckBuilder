@@ -1008,7 +1008,7 @@ Asked for by the owner on 2026-12-23, for a local tournament that bans the stron
 - A name bans every card with exactly that name. "Latias" does not ban Latias ex. The screen points out an "ex" that is
   still allowed, and offers to ban it.
 - An Ability or attack in brackets bans only the cards that have it, as in "Banette (Hide 'n' Sneak)". When a name bans
-  several different cards, the screen offers this for each of them.
+  several different cards, the screen offers this for each of them that has a move of its own among the playable ones.
 - A name that is not found bans nothing. The app suggests names with an owner, such as Marnie's Grimmsnarl ex, and names
   with a typing error. It never bans a suggestion by itself.
 - Bans of a rule set do not change which printings count as owned, or are offered as missing cards.
