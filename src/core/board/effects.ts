@@ -42,7 +42,8 @@ export type Effect = (
   | { kind: 'weakness'; on: Scope; type: string }
   | { kind: 'weakness times'; value: string }
   | { kind: 'types'; types: string[] }
-  | { kind: 'no abilities'; on: Scope; except: string | null }
+  /** `only` is for the texts of the Abilities that it removes. Null when it removes all of them. */
+  | { kind: 'no abilities'; on: Scope; except: string | null; only: RegExp | null }
   | { kind: 'no tools' }
   /** What the Special Energy itself provides, one list of possible types per Energy. */
   | { kind: 'provides'; energy: string[][] }
@@ -119,6 +120,7 @@ function readSentences(text: string, kind: TextKind): ReadText {
       unique = true
       continue
     }
+    if (COIN_RESULT.test(sentence) && effects.at(-1)?.kind === 'coin') continue
     const found = optional ? null : readSentence(sentence, kind)
     if (found) effects.push(...found)
     else if (!isHarmless(sentence)) rest.push(sentence)
@@ -516,6 +518,9 @@ function times(amount: number, each: string | undefined): Count | null {
 
 const readCost = (codes: string) => [...codes.matchAll(/\{\w\}/g)].map(([code]) => TYPES.get(code)!)
 
+/** "If you use this Ability, this Pokémon is Knocked Out." */
+const KNOCKS_OUT_ITSELF = /\bIf you [^.]+, this Pokémon is Knocked Out\./
+
 /** Without the full stop. Each rule covers the whole text it gets, or gives null. */
 const RULES: [RegExp, (match: RegExpExecArray) => (NewEffect | null)[]][] = [
   [
@@ -580,8 +585,16 @@ const RULES: [RegExp, (match: RegExpExecArray) => (NewEffect | null)[]][] = [
           kind: 'no abilities',
           on: spared ? (other, place) => on(other, place) && !spared(other) : on,
           except: pokemon ? null : (except ?? null),
+          only: null,
         },
       ]
+    },
+  ],
+  [
+    /^(Pokémon in play \(both yours and your opponent's\)) lose (?:all Abilities that require those Pokémon to be Knocked Out|any Ability that requires the Pokémon using it to Knock Out itself)$/,
+    ([, words]) => {
+      const on = readScope(words!)
+      return [on && { kind: 'no abilities', on, except: null, only: KNOCKS_OUT_ITSELF }]
     },
   ],
   [
@@ -798,13 +811,16 @@ function withCondition(condition: string, effect: string): Effect[] | null {
 const AFTER_DAMAGE =
   /\b(?:damaged by|damage from) an attack\b.*?(?: \(even if [^)]*\))?, (?:and if you have [^,]+, )?(?:draw|search|put|place|move|discard|take|you may put|flip a coin|(?:that player|your opponent) (?:takes|can't take)|the Attacking Pokémon is now)\b/
 
+/** What a coin does that a rule recognised. Without that rule, nobody is told about the coin. */
+const COIN_RESULT =
+  /^If heads, (?:prevent that damage|this Pokémon is not Knocked Out, and its remaining HP becomes 10)\.$/
+
 const HARMLESS: readonly RegExp[] = [
-  /^If heads, (?:prevent that damage|the Attacking Pokémon is Knocked Out|this Pokémon is not Knocked Out, and its remaining HP becomes 10)\.$/,
+  /^If heads, the Attacking Pokémon is Knocked Out\.$/,
   /^You may also use this Ability if this Pokémon .+ is Knocked Out by damage from an attack from your opponent's Pokémon\.$/,
   /^If the first attack Knocks Out your opponent's Active Pokémon, you may attack again\b[^.]*\.$/,
   /^This effect of your .+ can't be applied more than once per game\.$/,
   /^(?:If|During your opponent's turn, if) this (?:card|Pokémon) is discarded (?:from your deck )?by an effect of an? attack\b[^.]+, (?:attach|put|discard) [^.]+\.$/,
-  /^Pokémon in play \(both yours and your opponent's\) lose (?:all Abilities that require|any Ability that requires) [^.]+ Knock(?:ed)? Out(?: itself)?\.$/,
   /^(?:As long as this Pokémon is in the Active Spot, w|W)henever your opponent plays an? [^,]+ from their hand, prevent all effects of that card done to [^.]+\.$/,
   /^During Pokémon Checkup, (?:if this Pokémon is in the Active Spot, )?(?:put|place) \d+ (?:more )?damage counters? on [^.]+\.$/,
   /^Once during your turn, after you flip any coins for an attack of [^.]+ begin flipping those coins again\.$/,
@@ -832,6 +848,8 @@ const SAFE: readonly RegExp[] = [
   /\bthat has no Abilities and evolves\b/g,
   /\bany other effects remain\b/g,
   /\(after your attack\)/g,
+  /\bthe Attacking Pokémon\b/g,
+  /\bhas Weakness to your opponent's Active Pokémon's type\b/g,
   /\bof different types\b/g,
   /\bguess(?:es|ed) that Pokémon's HP\b/g,
 ]
@@ -840,13 +858,12 @@ const RISK =
 
 function isHarmless(sentence: string): boolean {
   if (HARMLESS.some((pattern) => pattern.test(sentence))) return true
-  if (AFTER_DAMAGE.test(sentence)) {
-    return !/\d+ (?:more|less) damage|prevent|not Knocked Out|remaining HP/.test(sentence)
-  }
+  const after = AFTER_DAMAGE.test(sentence)
   // Healing twice as much is no damage.
-  const text = SAFE.reduce((left, pattern) => left.replace(pattern, ' '), sentence).replace(
-    /^(Whenever a Pokémon .* is healed, )double the\s/,
-    '$1',
-  )
-  return !RISK.test(text) && (ACTION.test(sentence) || /\bRetreat Cost\b/.test(sentence))
+  const text = SAFE.reduce(
+    (left, pattern) => left.replace(pattern, ' '),
+    // The rest of the sentence can still matter, such as "it gets +100 HP, and if it is Knocked Out".
+    sentence.replace(AFTER_DAMAGE, ' '),
+  ).replace(/^(Whenever a Pokémon .* is healed, )double the\s/, '$1')
+  return !RISK.test(text) && (after || ACTION.test(sentence) || /\bRetreat Cost\b/.test(sentence))
 }

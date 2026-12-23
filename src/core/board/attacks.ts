@@ -76,6 +76,8 @@ export type AttackOutcome =
       hits: number | null
       /** The card that leaves the target 10 HP when this attack would Knock it Out. */
       survivesBy: string | null
+      /** What "Apply" puts on the target: `total`, or less when a card leaves it 10 HP. */
+      applied: number
     }
 
 export interface SideAttacks {
@@ -105,6 +107,9 @@ interface PairEffects {
   survivesBy: string | null
   coins: { source: string; heads: 'prevents' | 'survives' }[]
 }
+
+/** What a card leaves a Pokémon that would be Knocked Out. */
+const SURVIVING_HP = 10
 
 const energyCount = (count: number) => (count === 1 ? '1 Energy' : `${count} Energy`)
 
@@ -188,7 +193,7 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
         ...(toolProblem ? [toolProblem] : []),
         ...findWarnings(attack, entry, view, attacking, onBench),
         ...findEnergyWarnings(cost, anyLess, attacking),
-        ...findCoins(effects, outcome),
+        ...findCoins(effects, entry, outcome),
       ],
     }
   })
@@ -321,6 +326,7 @@ function findPairEffects(
   }
   for (const { source, effect, place } of applying(view, 'coin')) {
     if (!effect.on(target, place)) continue
+    if (effect.heads === 'prevents' && found.ignoresTargetEffects) continue
     found.coins.push({ source: source.card.name, heads: effect.heads })
     say(source, 'A coin decides, see the attacks')
   }
@@ -420,6 +426,7 @@ function workOut(
     remainingHp,
     hits: survives ? 2 : hits,
     survivesBy: survives ? effects.survivesBy : null,
+    applied: survives ? remainingHp - SURVIVING_HP : total,
   }
 }
 
@@ -569,10 +576,18 @@ function countPaid(cost: readonly string[], energy: readonly (readonly string[])
 }
 
 /** The number is that of tails, so the user must know about the coin. */
-function findCoins({ coins }: PairEffects, outcome: AttackOutcome): string[] {
+function findCoins(
+  { coins }: PairEffects,
+  { ignoresTargetEffects }: AttackEntry,
+  outcome: AttackOutcome,
+): string[] {
   if (!outcome.known || outcome.total === 0) return []
   return coins.flatMap(({ source, heads }) => {
-    if (heads === 'prevents') return [`${source}: flip a coin. On heads the damage is prevented.`]
+    if (heads === 'prevents') {
+      return ignoresTargetEffects
+        ? []
+        : [`${source}: flip a coin. On heads the damage is prevented.`]
+    }
     if (outcome.hits !== 1) return []
     return [`${source}: flip a coin. On heads it is not Knocked Out, and keeps 10 HP.`]
   })

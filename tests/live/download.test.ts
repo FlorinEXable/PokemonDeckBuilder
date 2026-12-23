@@ -51,6 +51,12 @@ afterAll(() => {
   if (folder) rmSync(folder, { recursive: true, force: true })
 })
 
+/** Wording that changes damage, to check the reader in effects.ts without its own rules. */
+const CHANGES_DAMAGE =
+  /[+-]\d+ HP|(?<!heal )\b\d+ (?:more|less) damage(?! counters?\b)|prevent (?:all|that) damage|not Knocked Out|(?:have|has|lose) (?:no|all|any) (?:Abilit|Weakness)|Weakness .*\bnow\b/
+/** Cards with such wording that were read by hand, and change nothing. Salvatore searches for a card without Abilities. */
+const REVIEWED = ['Salvatore']
+
 describe('the real card download', () => {
   it('has at least the H, I and J cards that existed in December 2026', () => {
     expect(value(`SELECT COUNT(*) FROM cards WHERE mark IN ('H', 'I', 'J')`)).toBeGreaterThan(3_350)
@@ -191,6 +197,7 @@ describe('the real card download', () => {
       ref(plain),
     )
     const unread = new Map<string, string>()
+    const suspects = new Set<string>()
     const texts = new Set<string>()
     for (const card of download.cards) {
       const { category, trainerType } = card
@@ -211,10 +218,17 @@ describe('the real card download', () => {
             : kind === 'stadium'
               ? setStadium(duel, ref(card))
               : addToPile(duel, 'you', 'played', ref(card))
-      const parts = [
-        ...card.abilities.map(({ effect }) => readText(effect ?? '', 'ability')),
-        ...(card.effect && category !== 'Pokemon' ? [readText(card.effect, kind)] : []),
-      ].filter(({ rest }) => rest !== null)
+      const read = [
+        ...card.abilities.map(({ effect }) => ({ text: effect ?? '', kind: 'ability' as const })),
+        ...(card.effect && category !== 'Pokemon' ? [{ text: card.effect, kind }] : []),
+      ].map(({ text, kind }) => ({ text, ...readText(text, kind) }))
+      for (const { text, effects, rest } of read) {
+        const harmless = rest === null && !effects.length
+        if (harmless && CHANGES_DAMAGE.test(text) && !REVIEWED.includes(card.name)) {
+          suspects.add(`${card.name}: ${text}`)
+        }
+      }
+      const parts = read.filter(({ rest }) => rest !== null)
       const { notCounted } = findAttacks(board, 'you', cards).attacks[0]!
       if (parts.length) expect([card.id, notCounted > 0]).toEqual([card.id, true])
       if (!current.includes(card)) continue
@@ -224,6 +238,8 @@ describe('the real card download', () => {
     console.log(`${texts.size - unread.size} of ${texts.size} texts in play are recognised. Not:`)
     for (const [text, name] of unread) console.log(`  ${name}: ${text}`)
     expect(unread.size).toBeLessThan(texts.size * 0.05)
+    // The reader says that these never change damage, but their wording says otherwise.
+    expect([...suspects]).toEqual([])
   })
 
   it('knows the variants of every card', () => {

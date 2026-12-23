@@ -177,18 +177,18 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
         </p>
       )}
       <p data-testid="attack-outcome">{describe(outcome)}</p>
-      {outcome.known && outcome.total > 0 && (
+      {outcome.known && outcome.applied > 0 && (
         <button
           type="button"
           className="board-apply"
-          aria-label={`Apply ${outcome.total} damage of ${attack.name}`}
+          aria-label={`Apply ${outcome.applied} damage of ${attack.name}`}
           title={
             'Puts this damage on the target, and changes nothing else.' +
             (notCounted ? ' Texts that are not counted can make it wrong.' : '')
           }
           aria-disabled={!onApply}
           // The second click of a double click would put it there twice.
-          onClick={(event) => event.detail <= 1 && onApply?.(outcome.total)}
+          onClick={(event) => event.detail <= 1 && onApply?.(outcome.applied)}
         >
           Apply
         </button>

@@ -949,7 +949,8 @@ Decided in session C:
   opponent's next turn" always counts against the opponent's attacks.
 - A coin that prevents damage or a Knock Out is a reminder at the attack. The number is that of tails.
 - "It is not Knocked Out, and its remaining HP becomes 10" counts, with full HP only. Damage counters placed by the
-  attack still Knock it Out. *Assumed, not confirmed: it also works against an attack that ignores effects.*
+  attack still Knock it Out. "Apply" leaves the 10 HP too. *Assumed, not confirmed: it also works against an attack
+  that ignores effects.*
 - A text that prevents effects of attacks also prevents the damage counters that the user entered for the attack.
 - Costs show with what cards change. Special Energy counts for them, and the warning looks for the best way to pay.
 - "First turn of the game" is a new marker on the board, so saved boards have version 2. Older ones still open.

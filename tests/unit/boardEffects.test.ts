@@ -4,6 +4,7 @@ import { readText, type TextKind } from '../../src/core/board/effects'
 import {
   addPokemon,
   addToPile,
+  applyDamage,
   attach,
   moveToActive,
   NEW_BOARD,
@@ -148,6 +149,24 @@ const CARDS = [
     tags: EX,
     ability:
       'If any damage is done to this Pokémon by attacks, flip a coin. If heads, prevent that damage.',
+  }),
+  pokemon('Walking Wake ex', 'Basic', 'Dragon', 220, {
+    tags: EX,
+    ability:
+      "Damage from attacks used by this Pokémon isn't affected by any effects on your opponent's Active Pokémon.",
+  }),
+  pokemon('Cornerstone Mask Ogerpon ex', 'Basic', 'Fighting', 210, {
+    tags: ['Tera', ...EX],
+    ability:
+      "Prevent all damage from attacks done to this Pokémon by your opponent's Pokémon that have an Ability.",
+  }),
+  pokemon('Dusknoir', 'Stage 2', 'Psychic', 160, {
+    ability:
+      "Once during your turn, you may put 13 damage counters on 1 of your opponent's Pokémon. If you use this Ability, this Pokémon is Knocked Out.",
+  }),
+  pokemon('Psyduck', 'Basic', 'Water', 70, {
+    ability:
+      "Pokémon in play (both yours and your opponent's) lose any Ability that requires the Pokémon using it to Knock Out itself.",
   }),
   pokemon('Annihilape', 'Stage 2', 'Fighting', 150, {
     ability:
@@ -434,6 +453,13 @@ describe('prevented damage', () => {
     expect(outcome(placed)).toMatchObject({ hits: 1, survivesBy: null })
   })
 
+  it('leaves 10 HP when the attack is applied', () => {
+    const board = setCounters(duel('Annihilape', 'Crustle'), 1, 2)
+    const { applied } = outcome(board)
+    expect(applied).toBe(140)
+    expect(outcome(applyDamage(board, 2, applied))).toMatchObject({ remainingHp: 10, applied: 220 })
+  })
+
   it('includes damage counters when the text prevents effects', () => {
     const board = duel('Volbeat', 'Archaludon ex')
     const placed = setAttackEntry(board, hit(board).key, { counters: '3' })
@@ -448,6 +474,10 @@ describe('prevented damage', () => {
     const board = duel('Volbeat', 'Cinccino ex')
     expect(damage(board)).toBe(100)
     expect(hit(board).warnings.join()).toContain('Cinccino ex: flip a coin')
+    // The coin is an effect on the target.
+    expect(hit(duel('Walking Wake ex', 'Cinccino ex')).warnings).toEqual([])
+    const ignores = setAttackEntry(board, hit(board).key, { ignoresTargetEffects: true })
+    expect(hit(ignores).warnings).toEqual([])
   })
 })
 
@@ -463,6 +493,14 @@ describe('removed Abilities and Tools', () => {
     expect(textOf(stadium(belt, 'Jamming Tower'), 'Maximum Belt').counted).toEqual([
       'No effect, because of Jamming Tower',
     ])
+  })
+
+  it('can be only those that Knock Out their own user', () => {
+    const board = duel('Dusknoir', 'Cornerstone Mask Ogerpon ex')
+    expect(damage(board)).toBe(0)
+    expect(damage(bench(board, 'you', 'Psyduck'))).toBe(100)
+    // Other Abilities stay.
+    expect(damage(bench(duel('Galvantula', 'Noctowl'), 'you', 'Psyduck'))).toBe(150)
   })
 
   it('need no entry, also when the text is not recognised', () => {
@@ -558,10 +596,17 @@ describe('reading a text', () => {
       'Attach this card to your Pokémon to double its damage.',
       "If this Pokémon is damaged by an attack from your opponent's Pokémon, discard a card and it takes 20 less damage.",
       'This Pokémon has no Weakness.',
+      "If the Pokémon this card is attached to doesn't have a Rule Box, it gets +100 HP, and if it is Knocked Out by damage from an attack from your opponent's Pokémon, that player takes 1 more Prize card.",
       'Something new happens.',
     ]) {
       expect(rest(text)).toBe(text)
     }
+    // Nobody is told about a coin that no rule recognises, so what it does is not counted.
+    expect(
+      rest(
+        'If this Pokémon is Confused and is damaged by an attack, flip a coin. If heads, prevent that damage.',
+      ),
+    ).toBe('If heads, prevent that damage.')
   })
 })
 

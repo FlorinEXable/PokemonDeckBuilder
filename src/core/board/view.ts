@@ -180,7 +180,10 @@ export function applying<K extends Effect['kind']>(view: BoardView, kind: K): Ap
 function removeAbilities(view: BoardView): void {
   const removers = applying(view, 'no abilities')
   const removes = ({ effect, place }: (typeof removers)[number], source: Source) =>
-    source.kind === 'ability' && source.title !== effect.except && effect.on(source.holder!, place)
+    source.kind === 'ability' &&
+    source.title !== effect.except &&
+    (!effect.only || effect.only.test(source.text ?? '')) &&
+    effect.on(source.holder!, place)
   const works = new Set(removers.filter(({ source }) => source.kind !== 'ability'))
   let open = removers.filter((remover) => !works.has(remover))
   for (let before = -1; before !== open.length;) {
