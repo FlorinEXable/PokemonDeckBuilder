@@ -22,13 +22,15 @@ import {
   type MatchupText,
   type NewGame,
 } from '../shared/matchups'
+import type { PriceStatus } from '../shared/prices'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
 import { createPictureDownloader } from './cards/pictureDownload'
+import { createPriceDownloader } from './cards/priceDownload'
 import { createCardUpdater } from './cards/update'
 import { createCollectionStore } from './collection'
 import { getFilterOptions, getVariants } from './db/browseQueries'
-import { getCardCounts, getCardIds, getCardVersions } from './db/cardQueries'
+import { getCard, getCardCounts, getCardIds, getCardVersions } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
 import { createDeck, deleteVersion, listVersions, renameDeck, saveVersion } from './db/decks'
 import {
@@ -40,12 +42,14 @@ import {
   saveMatchupText,
   updateGame,
 } from './db/matchups'
+import { getPriceCounts } from './db/prices'
 import { getSetting, setSetting } from './db/settings'
 import { createDeckStore } from './decks'
 import { createFormatRules } from './formatRules'
 import { getFormat } from './formats'
 import { chooseImageFolder } from './imageFolder'
 import { createMatchupStore } from './matchups'
+import { createPriceStore } from './prices'
 
 const settingKey = z.enum(SETTING_KEYS)
 const settingValue = z.string().max(10_000)
@@ -206,6 +210,11 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     if (!deck) throw new Error('This deck no longer exists.')
     return formatDeckText(deck.cards, browser.listPrintings())
   })
+  const prices = createPriceStore(databases.cards, {
+    list: browser.list,
+    getVariants: (id) => getCard(databases.cards, id)?.card.variants ?? [],
+    getCardGroups: browser.getCardGroups,
+  })
   const collection = createCollectionStore(
     databases.user,
     {
@@ -213,6 +222,7 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
       getVariants: () => getVariants(databases.cards),
       getCardGroups: browser.getCardGroups,
       listPrintings: browser.listPrintings,
+      getPrice: prices.getNeeds,
     },
     decks.listCardLists,
   )
@@ -271,9 +281,22 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   )
   ipcMain.handle(CHANNELS.downloadPictures, () => pictures.run())
   ipcMain.handle(CHANNELS.cancelPictures, () => pictures.cancel())
+  const priceDownload = createPriceDownloader(databases.cards, sendTo(CHANNELS.priceProgress))
+  ipcMain.handle(CHANNELS.getPriceStatus, (): PriceStatus => ({
+    ...getPriceCounts(databases.cards),
+    downloading: priceDownload.isRunning(),
+  }))
+  ipcMain.handle(CHANNELS.downloadPrices, () => priceDownload.run())
+  ipcMain.handle(CHANNELS.cancelPrices, () => priceDownload.cancel())
+  ipcMain.handle(CHANNELS.getCardPrices, (_event, id: unknown) => prices.getCard(cardId.parse(id)))
+  ipcMain.handle(CHANNELS.getDeckPrice, (_event, id: unknown) => {
+    const deck = decks.get(deckId.parse(id))
+    return deck && prices.getDeck(deck.cards)
+  })
   return () => {
     updater.cancel()
     pictures.cancel()
+    priceDownload.cancel()
   }
 }
 

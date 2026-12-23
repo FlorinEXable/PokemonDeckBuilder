@@ -20,6 +20,7 @@ import {
 } from '../../shared/decks'
 import { CardPicture } from './CardPicture'
 import { DeckContext, DRAG_TYPE } from './deckContext'
+import { DeckPriceSummary } from './DeckPriceSummary'
 import { DeckVersions } from './DeckVersions'
 import { ExportDeck } from './ExportDeck'
 import { formatDate, kindLabel, LEGALITY_LABELS } from './labels'
@@ -190,6 +191,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
         </div>
       </div>
       <Problems problems={deck.problems} rotation={deck.rotation} />
+      <DeckPriceSummary deck={deck} />
       {error && <p role="alert">{error}</p>}
       <div ref={contents} className="deck-contents" tabIndex={-1}>
         {instead === 'versions' ? (

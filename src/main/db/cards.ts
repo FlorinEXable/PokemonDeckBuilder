@@ -16,6 +16,11 @@ export function saveCards(
     db.exec('DELETE FROM card_search; DELETE FROM cards; DELETE FROM sets;')
     insertSets(db, data.sets)
     insertCards(db, data.cards)
+    // The prices of the other cards stay.
+    db.exec(`
+      DELETE FROM prices WHERE card_id NOT IN (SELECT id FROM cards);
+      DELETE FROM price_checks WHERE card_id NOT IN (SELECT id FROM cards);
+    `)
     db.prepare('INSERT INTO update_log (summary) VALUES (?)').run(JSON.stringify(summary))
     db.exec('COMMIT')
   } catch (error) {

@@ -8,6 +8,8 @@ import { VARIANTS } from '../../src/shared/collection'
 import { createCardBrowser } from '../../src/main/cards/browse'
 import { downloadCards, type CardDownload } from '../../src/main/cards/download'
 import { createImageStore } from '../../src/main/cards/images'
+import { mapLimited } from '../../src/main/cards/http'
+import { getCardPrices } from '../../src/main/cards/tcgdex'
 import { createCardUpdater } from '../../src/main/cards/update'
 import { getImageCard, getLegalityData } from '../../src/main/db/cardQueries'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
@@ -142,6 +144,42 @@ describe('the real card download', () => {
     const found = databases.cards.prepare('SELECT DISTINCT variant FROM variants').all()
     expect(found.map(({ variant }) => variant).sort()).toEqual([...VARIANTS].sort())
   })
+
+  it('gets prices per variant and special foil, for a sample of the cards', async () => {
+    // All cards would take over a minute, and the source is free. So a few of every set.
+    const sample = databases.cards
+      .prepare(
+        `SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY set_id ORDER BY id) AS place
+                         FROM cards) WHERE place <= 5`,
+      )
+      .all()
+      .map(({ id }) => String(id))
+    const all = await mapLimited(sample, 6, (id) => getCardPrices(id, {}))
+    const known = all.filter((versions) => versions.some(({ price }) => price !== null))
+    console.log(`${known.length} of ${sample.length} sampled cards have a price`)
+    expect(known.length).toBeGreaterThan(sample.length * 0.9)
+
+    const pricesOf = async (id: string) =>
+      Object.fromEntries(
+        (await getCardPrices(id, {})).map(({ variant, foil, price }) => [
+          `${variant} ${foil}`.trim(),
+          price?.cents,
+        ]),
+      )
+    const exeggcute = await pricesOf('sv08.5-001')
+    expect(Object.keys(exeggcute).sort()).toEqual([
+      'normal',
+      'reverse',
+      'reverse masterball',
+      'reverse pokeball',
+    ])
+    expect(exeggcute['reverse masterball']).toBeGreaterThan(exeggcute['reverse']!)
+    // Scarlet & Violet has prices only for the whole card.
+    expect(await pricesOf('sv01-021')).toEqual({
+      normal: expect.any(Number),
+      reverse: expect.any(Number),
+    })
+  }, 60_000)
 
   it('finds no changes in a second download', async () => {
     const result = await createCardUpdater(databases.cards).run()

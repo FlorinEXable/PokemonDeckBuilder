@@ -64,6 +64,12 @@ const api: AppApi = {
   downloadPictures: () => ipcRenderer.invoke(CHANNELS.downloadPictures),
   cancelPictures: () => ipcRenderer.invoke(CHANNELS.cancelPictures),
   onPictureProgress: (listener) => listen(CHANNELS.pictureProgress, listener),
+  getPriceStatus: () => ipcRenderer.invoke(CHANNELS.getPriceStatus),
+  downloadPrices: () => ipcRenderer.invoke(CHANNELS.downloadPrices),
+  cancelPrices: () => ipcRenderer.invoke(CHANNELS.cancelPrices),
+  onPriceProgress: (listener) => listen(CHANNELS.priceProgress, listener),
+  getCardPrices: (id) => ipcRenderer.invoke(CHANNELS.getCardPrices, id),
+  getDeckPrice: (id) => ipcRenderer.invoke(CHANNELS.getDeckPrice, id),
 }
 
 contextBridge.exposeInMainWorld('api', api)

@@ -14,7 +14,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 4. Import and export | Copy decks to and from Pokémon TCG Live | Done, 2026-12-22 |
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
-| 7. Collection and prices | Owned cards, missing cards, prices in euros | Session A (collection) done, 2026-12-23. Session B (prices) not started |
+| 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -28,7 +28,7 @@ Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except
 | Strategy | Odds, test hands, matchups, damage and notes. Full games are a future idea |
 | Collection | Owned copies per printing and variant. They count for every deck, and Basic Energy is always owned |
 | Import/export | Pokémon TCG Live text format |
-| Prices | Euros, from Cardmarket figures supplied by TCGdex |
+| Prices | Euros, from the Cardmarket price trend supplied by TCGdex. Downloaded only with a button |
 | Language | English; other languages are a future idea |
 | Images | Saved as viewed, plus "Download all" |
 | Users | One person per PC, no accounts; must be shareable with friends |
@@ -103,7 +103,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 | Set-level "legal" says Delta Reign is not Standard legal, but its cards say they are | Ignore it; calculate legality ourselves |
 | Damage can be a number or text such as `70×` | Store the number and the symbol separately |
 | GraphQL cannot list the cards of a set, and its id filter also finds similar ids | Ask for cards by id prefix, then drop other sets |
-| GraphQL has no release date, Live code or prices | Get set details through REST; prices wait for phase 7 |
+| GraphQL has no release date, Live code or prices | Get set details through REST; prices need one REST request per card |
 | Some Special Energy, such as Prism Energy, is labelled "Normal" like Basic Energy | Recognise Basic Energy by its name only |
 | 23 evolved Pokémon, mostly in Delta Reign and 30th Celebration, are listed as Basic | Take the stage from the second source |
 | Black Bolt and White Flare have no Weakness or Resistance; Delta Reign Trainers have no text | Fill from the second source |
@@ -120,7 +120,8 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 - `attacks`, `abilities`, `card_types`, `weaknesses`, `resistances`
 - `card_tags`: ex, Mega, Tera, Ancient, Future, ACE SPEC, Rule Box
 - `variants`: normal, reverse, holo
-- `prices`: card, variant, euro figures, date. Added in phase 7: they need one request per card
+- `prices`: card, variant, foil, stamp, euro cents and date. Not linked to `cards`, so a card update keeps them
+- `price_checks`: when each card's prices were last downloaded
 - `card_search`: full-text index over names, attacks, Abilities and effects
 - `update_log`: when each successful update ran and what changed
 
@@ -536,8 +537,8 @@ Decided in session A:
 - Because copies are not reserved, the Missing view notes when a card is in several decks and there are too
   few copies to have all of them built at once.
 - Basic Energy can be counted, but is never missing. Special Energy is treated like any other card.
-- Special foils, such as a Master Ball reverse holo, count as their variant. CARD_DATA.md has the numbers.
-  Session B must check what this means for prices. Telling them apart later needs another download field,
+- Special foils, such as a Master Ball reverse holo, count as their variant. CARD_DATA.md has the numbers,
+  and session B decided what this means for prices. Telling them apart later needs another download field,
   and the user would have to enter those copies again.
 - "Count my cards" in the card browser shows − and + for every variant below each card, so the app never
   guesses a variant. The card page always shows them. A count goes up to 999 and has no undo.
@@ -551,6 +552,32 @@ Decided in session A:
 - Copies of a card that left the card data are kept and listed above the grid while counting. They still
   count for a deck with that exact printing. They can be removed, but not added again.
 - The rules are in `src/core/collection.ts`. Importing a list of owned cards is not included.
+
+Decided in session B, after downloading the prices of all 5,144 cards on 2026-12-23:
+
+- The owner decided: the price is the Cardmarket price trend; decks and missing cards show two totals;
+  prices are downloaded only with a button; and special foils are listed with their own price.
+- The two totals are the printings in the deck, and the cheapest printing of the same cards by the comparison
+  of section 5. The Umbreon sample deck costs €315.30 and €8.96. A printing that the format refuses is never
+  the cheapest, unless it is the one in the deck and no other has a price.
+- A deck does not store variants, so each printing counts in its cheapest variant with a price. Basic Energy
+  is part of the price of a deck, but not of the missing cards.
+- A variant has the price of its plain version. When it exists only as special foils or stamped cards, it has
+  the price of the cheapest one. When the plain version has no price, the variant is unknown, even if a
+  special foil has one. Oversized cards are left out.
+- An unknown price is never counted as zero. A total says how many copies have no price, and names the cards
+  when the pointer rests on it. When no copy has a price, the total is "Unknown".
+- Prices are stored in whole cents. The date is that of the source's figure, and a total shows the oldest and
+  newest date when they differ.
+- One request per card, six at a time, took 70 to 85 seconds. Prices less than 12 hours old are not
+  downloaded again, because the source has new figures about once a day.
+- Prices are saved in steps of 50 cards. A download that stops, fails or is cut off by closing the app keeps
+  what it has, and the next one continues with the rest. It gives up after 10 failures in a row.
+- Without a connection, the saved prices stay. When the source no longer has a price, the last known one stays
+  with its own date.
+- The deck price has a fixed height above the cards, so that nothing moves under the pointer.
+- The rules are in `src/core/prices.ts`. Not included: the value of the collection, prices in the card grid,
+  and price history.
 
 ### Phase 8: Polish and sharing (1 to 2 sessions)
 

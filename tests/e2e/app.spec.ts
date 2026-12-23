@@ -47,6 +47,8 @@ interface FakeCard {
   resistances?: { type: string; value: string }[]
   abilities?: { type: string; name: string; effect: string }[]
   variants?: { normal: boolean; reverse: boolean; holo: boolean; wPromo: boolean }
+  /** Cardmarket trends in euros. The source writes 0 for an unknown one. */
+  trend?: { normal?: number; reverse?: number; masterBall?: number }
   /** Only the second source has this tag. */
   tera?: boolean
 }
@@ -68,6 +70,32 @@ async function fakeInternet(cards?: FakeCard[], withCodes = false) {
           const set = id === 'sv' ? 'sv05' : 'me01'
           const sets = [{ id: set, cardCount: { total: set === 'sv05' ? cards.length : 1 } }]
           return Response.json({ id, name: id, sets })
+        }
+        if (url.includes('/en/cards/')) {
+          const card = cards.find(({ localId }) => url.endsWith(`/cards/sv05-${localId}`))
+          if (!card?.trend) return Response.json({ id: 'x', pricing: null, variants_detailed: [] })
+          const market = (idProduct: number, trend = 0, holo = 0) => ({
+            cardmarket: {
+              unit: 'EUR',
+              updated: '2026-12-23T10:14:08.878Z',
+              idProduct,
+              trend,
+              'trend-holo': holo,
+            },
+          })
+          const { normal, reverse, masterBall } = card.trend
+          const base = market(1, normal, reverse)
+          return Response.json({
+            id: 'x',
+            pricing: base,
+            variants_detailed: [
+              { type: 'normal', size: 'standard', pricing: base },
+              { type: 'reverse', size: 'standard', pricing: base },
+              ...(masterBall
+                ? [{ type: 'reverse', foil: 'masterball', pricing: market(2, 0, masterBall) }]
+                : []),
+            ],
+          })
         }
         if (url.includes('/sets/')) {
           const id = url.slice(-4)
@@ -1599,6 +1627,95 @@ Total Cards: 2`)
   )
 })
 
+test('shows prices of cards, decks and missing cards', async () => {
+  const both = { normal: true, reverse: true, holo: false, wPromo: false }
+  const priced = [
+    { ...PIKACHU[1]!, variants: both, trend: { normal: 5, reverse: 7.5, masterBall: 1234.5 } },
+    { localId: '200', name: 'Pikachu', hp: 50, regulationMark: 'H', trend: { normal: 0.2 } },
+    { localId: '201', name: 'Eevee', hp: 60, regulationMark: 'H', variants: both },
+  ]
+  const page = await openNewDeck(priced, true)
+  const deckPrice = page.getByRole('region', { name: 'Deck price' })
+  const data = page.getByRole('button', { name: 'Card data' })
+  const browse = page.getByRole('button', { name: 'Browse cards' })
+  await expect(deckPrice).toContainText('No prices yet')
+  const top = async () =>
+    (await page
+      .getByRole('region', { name: 'Deck', exact: true })
+      .locator('.deck-contents')
+      .boundingBox())!.y
+  const before = await top()
+
+  await data.click()
+  await expect(page.getByTestId('price-status')).toHaveText('There are no prices on this PC yet.')
+  await page.getByRole('button', { name: 'Download prices' }).click()
+  await expect(page.getByTestId('price-result')).toHaveText('Checked the prices of 4 cards.')
+  await expect(page.getByTestId('price-status')).toHaveText(
+    '2 of 4 cards have a price. Cardmarket price trend, Dec 23, 2026.',
+  )
+  await page.getByRole('button', { name: 'Update prices' }).click()
+  await expect(page.getByTestId('price-result')).toContainText('in the last 12 hours')
+
+  await browse.click()
+  const add = async (name: string, copies: number) => {
+    const button = page.getByRole('button', { name: `Add ${name} to the deck` })
+    for (let copy = 0; copy < copies; copy++) await button.click()
+  }
+  await add('Pikachu, Set sv05 190', 2)
+  await expect(deckPrice.getByTestId('price-listed')).toHaveText('These printings: €10.00')
+  await expect(deckPrice.getByTestId('price-cheapest')).toHaveText('Cheapest printings: €0.40')
+  await add('Eevee, Set sv05 201', 1)
+  await expect(deckPrice.getByTestId('price-listed')).toHaveText(
+    'These printings: €10.00 + 1 card without a price',
+  )
+  await expect(deckPrice.getByTestId('price-listed')).toHaveAttribute('title', 'No price: Eevee')
+  await expect(deckPrice).toContainText('Dec 23, 2026')
+  expect(await top()).toBe(before)
+
+  // One owned copy leaves one to pay for.
+  await page.getByRole('checkbox', { name: 'Count my cards' }).check()
+  await page.getByRole('button', { name: 'Own one more Normal Pikachu, Set sv05 190' }).click()
+  await page.getByRole('button', { name: 'Missing', exact: true }).click()
+  const cost = page.getByRole('region', { name: 'Price of the missing cards' })
+  await expect(cost.getByTestId('price-listed')).toHaveText(
+    'Missing, these printings: €5.00 + 1 card without a price',
+  )
+  const rows = page.getByRole('table', { name: 'Missing' }).getByRole('row')
+  await expect(rows.filter({ hasText: 'Pikachu' })).toContainText('Cheapest: TEF 200, €0.20 each')
+  await expect(rows.filter({ hasText: 'Eevee' })).toContainText('These printings: Unknown')
+  await expect(rows.filter({ hasText: 'Eevee' })).toContainText('Cheapest: Unknown')
+
+  await page.getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true }).first().click()
+  const prices = page.getByRole('region', { name: 'Prices' })
+  await expect(prices.getByTestId('price-normal')).toHaveText('Normal €5.00')
+  await expect(prices.getByTestId('price-reverse')).toContainText('Reverse holo €7.50')
+  await expect(prices.getByTestId('price-reverse')).toContainText('Master Ball €1,234.50')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Eevee, Set sv05 201', exact: true }).first().click()
+  await expect(prices.getByTestId('price-normal')).toHaveText('Normal Unknown')
+  await expect(prices).toContainText('No price is known')
+  await expect(prices).not.toContainText('€')
+})
+
+test('stops downloading prices', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  // Prices that never arrive.
+  await app!.evaluate(() => {
+    globalThis.fetch = (_input, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error))
+      })
+  })
+  await page.getByRole('button', { name: 'Download prices' }).click()
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.getByTestId('price-result')).toContainText('The download was stopped.')
+  await expect(page.getByRole('button', { name: 'Download prices' })).toBeEnabled()
+})
+
 test('previews a rotation, then warns about saved rules', async () => {
   const page = await openNewDeck(PIKACHU)
   await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
@@ -1778,5 +1895,6 @@ test('keeps the interface away from the system', async () => {
   await expect(
     page.evaluate(() => window.api.changeOwned('sv05-101', 'normal', 0.5)),
   ).rejects.toThrow()
+  await expect(page.evaluate(() => window.api.getDeckPrice('1' as never))).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })
