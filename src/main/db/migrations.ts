@@ -153,4 +153,42 @@ export const userMigrations: Migrations = [
      marks     TEXT NOT NULL, -- JSON list
      PRIMARY KEY (format, from_date)
    ) STRICT, WITHOUT ROWID;`,
+  // Opposing decks belong to no deck of the user. Plans, notes and games belong to a pair of both.
+  `CREATE TABLE opponents (
+     id         INTEGER PRIMARY KEY,
+     name       TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   ) STRICT;
+
+   CREATE TABLE opponent_cards (
+     opponent_id INTEGER NOT NULL REFERENCES opponents (id) ON DELETE CASCADE,
+     card_id     TEXT NOT NULL,
+     count       INTEGER NOT NULL CHECK (count > 0),
+     name        TEXT NOT NULL,
+     set_name    TEXT NOT NULL,
+     set_code    TEXT,
+     number      TEXT NOT NULL,
+     PRIMARY KEY (opponent_id, card_id)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE matchups (
+     deck_id     INTEGER NOT NULL REFERENCES decks (id) ON DELETE CASCADE,
+     opponent_id INTEGER NOT NULL REFERENCES opponents (id) ON DELETE CASCADE,
+     plan        TEXT NOT NULL,
+     notes       TEXT NOT NULL,
+     PRIMARY KEY (deck_id, opponent_id)
+   ) STRICT;
+   CREATE INDEX matchups_by_opponent ON matchups (opponent_id);
+
+   CREATE TABLE games (
+     id          INTEGER PRIMARY KEY,
+     deck_id     INTEGER NOT NULL REFERENCES decks (id) ON DELETE CASCADE,
+     opponent_id INTEGER NOT NULL REFERENCES opponents (id) ON DELETE CASCADE,
+     played_on   TEXT NOT NULL, -- YYYY-MM-DD
+     result      TEXT NOT NULL CHECK (result IN ('win', 'loss', 'tie')),
+     went_first  INTEGER CHECK (went_first IN (0, 1)), -- NULL when not entered
+     note        TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX games_by_matchup ON games (deck_id, opponent_id);
+   CREATE INDEX games_by_opponent ON games (opponent_id);`,
 ]

@@ -42,17 +42,7 @@ export function createDeckStore(
   /** The cards of each deck before its last changes, oldest first. Forgotten when the app closes. */
   const history = new Map<number, SavedDeckCard[][]>()
 
-  /** Adds the current card data to saved cards. */
-  function join(lists: SavedDeckCard[][]): DeckCard[][] {
-    const ids = new Set(lists.flat().map((card) => card.id))
-    const stored = new Map(listCards([...ids]).map((card) => [card.id, card]))
-    return lists.map((cards) =>
-      cards.map((card) => {
-        const current = stored.get(card.id)
-        return current ? { ...current, count: card.count, missing: false } : missingCard(card)
-      }),
-    )
-  }
+  const join = (lists: SavedDeckCard[][]) => joinCards(lists, listCards)
 
   /** Every deck with its cards, last changed first. */
   function getAll() {
@@ -111,19 +101,9 @@ export function createDeckStore(
     return copyDeck(user, id, name.slice(0, MAX_DECK_NAME - COPY.length) + COPY)
   }
 
-  /** Creates a deck. Lines with the same printing are added up. Returns the id. */
+  /** Creates a deck. Returns the id. */
   function importCards(name: string, cards: readonly ImportCard[]): number {
-    const counts = new Map<string, number>()
-    for (const { id, count } of cards) counts.set(id, (counts.get(id) ?? 0) + count)
-    if ([...counts.values()].some((count) => count > MAX_COPIES)) throw tooMany()
-    const stored = listCards([...counts.keys()])
-    // Saving the rest would lose cards without a word.
-    if (stored.length !== counts.size) throw notStored()
-    return createDeckWith(
-      user,
-      name,
-      stored.map((card) => ({ ...card, count: counts.get(card.id)! })),
-    )
+    return createDeckWith(user, name, readCardList(cards, listCards))
   }
 
   function remove(id: number): void {
@@ -196,6 +176,35 @@ export function createDeckStore(
     restore,
     undo,
   }
+}
+
+/** Adds the current card data to lists of saved cards. */
+export function joinCards(
+  lists: SavedDeckCard[][],
+  listCards: (ids: string[]) => DeckCardInfo[],
+): DeckCard[][] {
+  const ids = new Set(lists.flat().map((card) => card.id))
+  const stored = new Map(listCards([...ids]).map((card) => [card.id, card]))
+  return lists.map((cards) =>
+    cards.map((card) => {
+      const current = stored.get(card.id)
+      return current ? { ...current, count: card.count, missing: false } : missingCard(card)
+    }),
+  )
+}
+
+/** Prepares imported cards for saving. Lines with the same printing are added up. */
+export function readCardList(
+  cards: readonly ImportCard[],
+  listCards: (ids: string[]) => DeckCardInfo[],
+): SavedDeckCard[] {
+  const counts = new Map<string, number>()
+  for (const { id, count } of cards) counts.set(id, (counts.get(id) ?? 0) + count)
+  if ([...counts.values()].some((count) => count > MAX_COPIES)) throw tooMany()
+  const stored = listCards([...counts.keys()])
+  // Saving the rest would lose cards without a word.
+  if (stored.length !== counts.size) throw notStored()
+  return stored.map((card) => ({ ...card, count: counts.get(card.id)! }))
 }
 
 const missingCard = (card: SavedDeckCard): DeckCard => ({

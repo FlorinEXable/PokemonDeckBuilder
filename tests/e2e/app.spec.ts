@@ -1084,6 +1084,213 @@ test('helps with changed Weakness, Energy coins and Tera, and can load a Pokémo
   await expect(energy).toContainText('enter the number of heads')
 })
 
+test('plans matchups, records games and offers opposing Pokémon', async () => {
+  let page = await openNewDeck(
+    [
+      ...PIKACHU,
+      {
+        localId: '010',
+        name: 'Dreepy',
+        hp: 70,
+        regulationMark: 'H',
+        types: ['Dragon'],
+        attacks: [{ name: 'Bite', cost: [], damage: 40 }],
+      },
+    ],
+    true,
+  )
+  await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+  const tab = (name: string) => page.getByRole('button', { name, exact: true })
+  const item = (name: string) => page.getByRole('listitem', { name, exact: true })
+
+  // Without an opposing deck, the damage screen has nothing more to offer.
+  await tab('Damage').click()
+  await expect(page.getByRole('region', { name: 'Attacker' })).toBeVisible()
+  await expect(page.getByLabel('Opposing deck', { exact: true })).toHaveCount(0)
+
+  // A name is enough.
+  await tab('Matchups').click()
+  await page.getByLabel('New opposing deck').fill('Dragapult')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Zappy against Dragapult' })).toBeVisible()
+  await page.getByLabel('Plan', { exact: true }).fill('Attack first')
+  await page.getByLabel('Notes', { exact: true }).fill('Weak to nothing')
+
+  // One click records a game. A double click does not record two.
+  const record = page.getByTestId('record')
+  const games = page.getByRole('list', { name: 'Games' }).getByRole('listitem')
+  await expect(record).toHaveText('No games yet')
+  await tab('Win').dblclick()
+  await expect(record).toHaveText('1-0-0 · won 100% of 1 game')
+  await page.getByLabel('Date').fill('2026-01-02')
+  await page.getByLabel('You went').selectOption('Second')
+  await page.getByLabel('Note', { exact: true }).fill('No Energy')
+  // Enter in the note must not record anything.
+  await page.getByLabel('Note', { exact: true }).press('Enter')
+  await tab('Loss').click()
+  await expect(record).toHaveText('1-1-0 · won 50.0% of 2 games')
+  await expect(page.getByTestId('record-second')).toContainText('0-1-0')
+  await expect(games).toHaveCount(2)
+  await expect(games.last()).toContainText('Jan 2, 2026 · went second')
+  await expect(games.last()).toContainText('No Energy')
+  await page.getByLabel('Date').fill('2090-01-01')
+  await expect(tab('Tie')).toBeDisabled()
+  await expect(page.getByText('This date is in the future.')).toBeVisible()
+
+  await games.last().getByRole('button', { name: 'Change' }).click()
+  await games.last().getByLabel('Result').selectOption('Tie')
+  await games.last().getByRole('button', { name: 'Save game' }).click()
+  await expect(record).toHaveText('1-0-1 · won 50.0% of 2 games')
+  await games.first().getByRole('button', { name: 'Delete' }).click()
+  await games.first().getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(record).toHaveText('0-0-1 · won 0% of 1 game')
+
+  // The list is optional and can come later.
+  await tab('Paste a list').click()
+  const importer = page.getByRole('region', { name: 'Card list of the opposing deck' })
+  await importer.getByRole('textbox').fill('4 Dreepy TEF 10')
+  await importer.getByRole('button', { name: 'Preview' }).click()
+  await importer.getByRole('button', { name: 'Save card list' }).click()
+  await page.getByText('4 of 60 cards').click()
+  await expect(page.getByText('4 × Dreepy, Set sv05 010')).toBeVisible()
+
+  // Both decks are offered on both sides, once the opposing deck is chosen.
+  await tab('Damage').click()
+  const attacker = page.getByRole('region', { name: 'Attacker' })
+  const target = page.getByRole('region', { name: 'Target' })
+  await expect(attacker.getByRole('button', { name: /^Dreepy/ })).toHaveCount(0)
+  await page.getByLabel('Opposing deck', { exact: true }).selectOption('Dragapult')
+  await expect(target.getByRole('list', { name: 'In Dragapult' })).toContainText('Dreepy')
+  await attacker
+    .getByRole('list', { name: 'In Dragapult' })
+    .getByRole('button', { name: /^Dreepy/ })
+    .click()
+  await target
+    .getByRole('list', { name: 'In your deck' })
+    .getByRole('button', { name: /^Pikachu/ })
+    .click()
+  await expect(page.getByTestId('damage')).toHaveText('40')
+  await app?.close()
+
+  // Everything is still there after a restart. A copy takes the plan, not the games.
+  page = await launch()
+  await tab('Matchups').click()
+  await tab('Choose a deck').click()
+  await item('Zappy').getByRole('button', { name: 'Copy' }).click()
+  await item('Zappy (copy)').getByRole('button', { name: 'Open' }).click()
+  await tab('Matchups').click()
+  await expect(item('Dragapult')).toContainText('No games yet')
+  await expect(item('Dragapult')).toContainText('Has a plan or notes · 4 cards')
+  await tab('Decks').click()
+  await item('Zappy').getByRole('button', { name: 'Open' }).click()
+  await tab('Matchups').click()
+  await expect(page.getByTestId('total-record')).toContainText('0-0-1')
+  await item('Dragapult').getByRole('button', { name: 'Open' }).click()
+  await expect(page.getByLabel('Plan', { exact: true })).toHaveValue('Attack first')
+  await expect(page.getByLabel('Notes', { exact: true })).toHaveValue('Weak to nothing')
+
+  // Deleting says what goes with it.
+  await tab('Decks').click()
+  await item('Zappy').getByRole('button', { name: 'Delete' }).click()
+  await expect(item('Zappy')).toContainText(
+    'Delete this deck for good, with 1 recorded game and its plans and notes for 1 matchup?',
+  )
+  await item('Zappy').getByRole('button', { name: 'Keep' }).click()
+  await tab('Matchups').click()
+  await tab('← All matchups').click()
+  await item('Dragapult').getByRole('button', { name: 'Delete' }).click()
+  await expect(item('Dragapult')).toContainText(
+    'Delete it for all your decks, with 1 recorded game and the plans and notes of 2 decks?',
+  )
+  await item('Dragapult').getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(page.getByText('There are no opposing decks yet.')).toBeVisible()
+})
+
+/** Opens the matchup of the new deck Zappy against Dragapult. */
+async function openNewMatchup() {
+  const page = await openNewDeck(PIKACHU, true)
+  await page.getByRole('button', { name: 'Matchups', exact: true }).click()
+  await page.getByLabel('New opposing deck').fill('Dragapult')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Zappy against Dragapult' })).toBeVisible()
+  return page
+}
+
+test('dates a game today when the app stays open overnight', async () => {
+  const page = await openNewMatchup()
+  const date = page.getByLabel('Date')
+  const games = page.getByRole('list', { name: 'Games' }).getByRole('listitem')
+  await page.getByLabel('Note', { exact: true }).fill('Late game')
+  await page.clock.setFixedTime(new Date(2090, 0, 2, 12))
+  await page.getByRole('button', { name: 'Win', exact: true }).click()
+  await expect(games).toHaveCount(1)
+  await expect(games.first()).toContainText('Jan 2, 2090')
+  await expect(date).toHaveValue('2090-01-02')
+
+  // An earlier date stays for the next game. Today's date, also when entered, does not.
+  await date.fill('2090-01-01')
+  await page.getByRole('button', { name: 'Loss', exact: true }).click()
+  await expect(games).toHaveCount(2)
+  await expect(date).toHaveValue('2090-01-01')
+  await date.fill('2090-01-02')
+  await page.clock.setFixedTime(new Date(2090, 0, 3, 12))
+  await page.getByRole('button', { name: 'Tie', exact: true }).click()
+  await expect(games).toHaveCount(3)
+  await expect(games.first()).toContainText('Jan 3, 2090')
+})
+
+test('a double click does not remove the card list of an opposing deck', async () => {
+  const page = await openNewMatchup()
+  await page.getByRole('button', { name: 'Paste a list' }).click()
+  const importer = page.getByRole('region', { name: 'Card list of the opposing deck' })
+  await importer.getByRole('textbox').fill('4 Pikachu TEF 190')
+  await importer.getByRole('button', { name: 'Preview' }).click()
+  await importer.getByRole('button', { name: 'Save card list' }).click()
+  await expect(page.getByText('4 of 60 cards')).toBeVisible()
+
+  // The button that confirms appears below the right side of this one.
+  const box = (await page.getByRole('button', { name: 'Remove list' }).boundingBox())!
+  await page.mouse.dblclick(box.x + box.width * 0.85, box.y + box.height / 2)
+  await expect(page.getByText('Remove the card list for good?')).toBeVisible()
+  await expect(page.getByText('4 of 60 cards')).toBeVisible()
+  await page.waitForTimeout(600)
+  await page.getByRole('button', { name: 'Yes, remove' }).click()
+  await expect(page.getByRole('button', { name: 'Paste a list' })).toBeVisible()
+})
+
+test('shows beside the preview why a card list could not be saved', async () => {
+  const page = await openNewMatchup()
+  await page.getByRole('button', { name: 'Paste a list' }).click()
+  const importer = page.getByRole('region', { name: 'Card list of the opposing deck' })
+  await importer.getByRole('textbox').fill('40 Pikachu TEF 190\n40 Pikachu TEF 190')
+  await importer.getByRole('button', { name: 'Preview' }).click()
+  await importer.getByRole('button', { name: 'Save card list' }).click()
+  await expect(importer.getByRole('alert')).toContainText('at most 60 copies')
+  await expect(importer.getByRole('alert')).toBeInViewport()
+})
+
+test('keeps the plans of two decks apart when the deck changes on screen', async () => {
+  const page = await openNewMatchup()
+  const tab = (name: string) => page.getByRole('button', { name, exact: true })
+  const plan = page.getByLabel('Plan', { exact: true })
+  await plan.fill('Plan of Zappy')
+  await tab('Decks').click()
+  await page.getByLabel('New deck name').fill('Second')
+  await page.keyboard.press('Enter')
+  await tab('Matchups').click()
+  await expect(page.getByRole('heading', { name: 'Second against Dragapult' })).toBeVisible()
+  await expect(plan).toHaveValue('')
+  await plan.fill('Plan of Second')
+
+  await tab('Decks').click()
+  const zappy = page.getByRole('listitem', { name: 'Zappy', exact: true })
+  await zappy.getByRole('button', { name: 'Open' }).click()
+  await tab('Matchups').click()
+  await expect(page.getByRole('heading', { name: 'Zappy against Dragapult' })).toBeVisible()
+  await expect(plan).toHaveValue('Plan of Zappy')
+})
+
 test('swaps printings and restores versions', async () => {
   // The same card twice, so the one with mark G is legal as a reprint.
   const page = await openNewDeck([
@@ -1383,6 +1590,11 @@ test('keeps the interface away from the system', async () => {
   ).rejects.toThrow()
   await expect(
     page.evaluate(() => window.api.saveRuleChange({ from: 'soon', marks: ['H'] })),
+  ).rejects.toThrow()
+  await expect(
+    page.evaluate(() =>
+      window.api.addGame(1, 1, { result: 'win', playedOn: 'soon', wentFirst: null, note: '' }),
+    ),
   ).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })

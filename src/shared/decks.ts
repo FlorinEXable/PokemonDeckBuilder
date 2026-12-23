@@ -11,6 +11,10 @@ export interface DeckSummary {
   cards: number
   /** ISO date and time. */
   updatedAt: string
+  /** Recorded games, which are deleted with the deck. */
+  games: number
+  /** Matchups with a plan or notes, which are deleted with the deck. */
+  plans: number
   /** Descriptions of the cards that are not legal now. */
   notLegal: string[]
   /** See Deck. */

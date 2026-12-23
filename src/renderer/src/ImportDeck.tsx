@@ -1,17 +1,26 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { DECK_SIZE } from '../../core/deck'
-import { MAX_DECK_TEXT, type ImportLine, type ImportPreview } from '../../shared/deckText'
+import {
+  MAX_DECK_TEXT,
+  type ImportCard,
+  type ImportLine,
+  type ImportPreview,
+} from '../../shared/deckText'
 import { LEGALITY_LABELS } from './labels'
 import { NameForm } from './NameForm'
 
 interface Props {
-  /** Opens the new deck. */
-  onSaved: (id: number) => void
+  title: string
+  /** How to save the cards. Without a label, no name is asked. */
+  save: { label?: string; button: string }
+  /** The name is empty when none was asked. An error is shown here. */
+  onSave: (name: string, cards: ImportCard[]) => Promise<void>
   onCancel: () => void
 }
 
-/** Turns text from Pokémon TCG Live into a new deck, after showing what was found. */
-export function ImportDeck({ onSaved, onCancel }: Props) {
+/** Turns text from Pokémon TCG Live into a list of cards, after showing what was found. */
+export function ImportDeck({ title, save: { label, button }, onSave, onCancel }: Props) {
+  const field = useId()
   const [text, setText] = useState('')
   const [checked, setChecked] = useState<{ text: string; preview: ImportPreview }>()
   /** The card for each line that needs a choice, by line number. Empty to leave the line out. */
@@ -46,7 +55,7 @@ export function ImportDeck({ onSaved, onCancel }: Props) {
   async function save(name: string): Promise<boolean> {
     try {
       const cards = wanted.map((line) => ({ id: cardFor(line), count: line.count }))
-      onSaved(await window.api.importDeck(name, cards))
+      await onSave(name, cards)
       return true
     } catch (reason) {
       setError(String(reason))
@@ -55,13 +64,13 @@ export function ImportDeck({ onSaved, onCancel }: Props) {
   }
 
   return (
-    <section className="import-deck" aria-label="Import a deck">
+    <section className="import-deck" aria-label={title}>
       <form onSubmit={(event) => void check(event)}>
-        <label htmlFor="deck-text">
+        <label htmlFor={field}>
           In Pokémon TCG Live, export the deck to copy it. Then paste it here.
         </label>
         <textarea
-          id="deck-text"
+          id={field}
           rows={10}
           spellCheck={false}
           autoFocus
@@ -143,9 +152,14 @@ export function ImportDeck({ onSaved, onCancel }: Props) {
               </ul>
             </details>
           )}
-          {total > 0 && (
-            <NameForm label="Name of the imported deck" button="Save deck" onSave={save} />
-          )}
+          {total > 0 &&
+            (label ? (
+              <NameForm label={label} button={button} onSave={save} />
+            ) : (
+              <button type="button" onClick={() => void save('')}>
+                {button}
+              </button>
+            ))}
         </section>
       )}
     </section>

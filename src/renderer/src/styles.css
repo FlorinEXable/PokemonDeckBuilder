@@ -62,6 +62,10 @@ button {
   padding: 0.35rem 0.7rem;
 }
 
+nav.row {
+  flex-wrap: wrap;
+}
+
 nav [aria-current] {
   font-weight: 600;
   text-decoration: underline;
@@ -519,6 +523,11 @@ fieldset select {
 
 .decks .row {
   flex: none;
+}
+
+/* A long question must leave room for the name. */
+.decks .row > span {
+  max-width: 24rem;
 }
 
 .catalog-screen input[type='text'] {
@@ -1076,6 +1085,110 @@ section.deck-panel {
 .damage-steps :is(th, td):last-child {
   padding-right: 0;
   text-align: end;
+}
+
+.damage-opponent {
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+/* Matchups */
+
+.matchups {
+  max-width: 76rem;
+}
+
+.matchups h2 {
+  margin: 0.75rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.matchups h3 {
+  margin: 1.25rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.matchups h4 {
+  margin: 0.75rem 0 0;
+}
+
+.matchups h4 + ul {
+  max-height: none;
+  margin: 0;
+}
+
+.matchup-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(26rem, 100%), 1fr));
+  gap: 0 3rem;
+  align-items: start;
+}
+
+.matchup-text {
+  display: block;
+  margin-top: 1.25rem;
+}
+
+.matchup-text textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  font: inherit;
+  resize: vertical;
+}
+
+.game-fields {
+  display: grid;
+  flex: 1;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.game-fields input,
+.game-fields select {
+  box-sizing: border-box;
+  justify-self: start;
+  max-width: 100%;
+}
+
+.game-fields input[type='date'] {
+  padding: 0.3rem 0.6rem;
+  font: inherit;
+}
+
+.game-fields .row {
+  grid-column: 1 / -1;
+}
+
+.game-fields p {
+  grid-column: 2;
+  margin: 0;
+}
+
+.matchups section > .row {
+  margin-top: 0.75rem;
+}
+
+.games {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.games li {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.games .row {
+  flex: none;
 }
 
 /* Card data */

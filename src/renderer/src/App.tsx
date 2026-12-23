@@ -10,12 +10,22 @@ import { DeckContext, useDeck } from './deckContext'
 import { DeckList } from './DeckList'
 import { DeckPanel } from './DeckPanel'
 import { FormatRules } from './FormatRules'
+import { MatchupsScreen } from './MatchupsScreen'
 import { OddsScreen } from './OddsScreen'
 import { PictureFolder } from './PictureFolder'
 import { PracticeScreen } from './PracticeScreen'
 
 type Screen =
-  'browse' | 'pokemon' | 'sets' | 'decks' | 'odds' | 'practice' | 'damage' | 'format' | 'data'
+  | 'browse'
+  | 'pokemon'
+  | 'sets'
+  | 'decks'
+  | 'odds'
+  | 'practice'
+  | 'matchups'
+  | 'damage'
+  | 'format'
+  | 'data'
 
 export function App() {
   const [status, setStatus] = useState<AppStatus>()
@@ -96,6 +106,7 @@ export function App() {
           {tab('decks', 'Decks', !hasCards)}
           {tab('odds', 'Odds', !hasCards)}
           {tab('practice', 'Practice', !hasCards)}
+          {tab('matchups', 'Matchups', !hasCards)}
           {tab('damage', 'Damage', !hasCards)}
           {tab('format', 'Rotation', !hasCards)}
           {tab('data', 'Card data')}
@@ -170,8 +181,17 @@ export function App() {
               onChooseDeck={() => setChosen('decks')}
             />
           </main>
+          <main className="catalog-screen" hidden={screen !== 'matchups'}>
+            <MatchupsScreen
+              active={screen === 'matchups'}
+              deck={deck.deck}
+              error={deck.error}
+              dataVersion={dataVersion}
+              onChooseDeck={() => setChosen('decks')}
+            />
+          </main>
           <main className="catalog-screen" hidden={screen !== 'damage'}>
-            <DamageScreen deck={deck.deck} dataVersion={dataVersion} />
+            <DamageScreen active={screen === 'damage'} deck={deck.deck} dataVersion={dataVersion} />
           </main>
           <main className="catalog-screen" hidden={screen !== 'format'}>
             <FormatRules

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { DECK_SIZE } from '../../core/deck'
 import type { Deck, DeckSummary } from '../../shared/decks'
 import { ImportDeck } from './ImportDeck'
-import { formatDate } from './labels'
+import { countLabel, formatDate } from './labels'
 import { NameForm } from './NameForm'
 
 interface Props {
@@ -63,7 +63,10 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
       />
       {importing ? (
         <ImportDeck
-          onSaved={(id) => {
+          title="Import a deck"
+          save={{ label: 'Name of the imported deck', button: 'Save deck' }}
+          onSave={async (name, cards) => {
+            const id = await window.api.importDeck(name, cards)
             setImporting(false)
             onOpen(id)
           }}
@@ -79,7 +82,8 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
       {error && <p role="alert">{error}</p>}
       {decks?.length === 0 && <p>You have no decks yet. Name your first one above.</p>}
       <ul className="decks" aria-label="Decks">
-        {decks?.map(({ id, name, cards, updatedAt, notLegal, rotation }) => {
+        {decks?.map((deck) => {
+          const { id, name, cards, updatedAt, notLegal, rotation } = deck
           const about = asking?.id === id ? asking.about : undefined
           return (
             <li key={id} aria-label={name}>
@@ -109,7 +113,7 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
                   </div>
                   {about === 'delete' ? (
                     <div className="row">
-                      <span>Delete this deck for good?</span>
+                      <span>{describeDeletion(deck)}</span>
                       <button
                         type="button"
                         onClick={() => void run(() => window.api.deleteDeck(id))}
@@ -144,4 +148,13 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
       </ul>
     </>
   )
+}
+
+function describeDeletion({ games, plans }: DeckSummary): string {
+  const lost = [
+    ...(games ? [countLabel(games, 'recorded game')] : []),
+    ...(plans ? [`its plans and notes for ${countLabel(plans, 'matchup')}`] : []),
+  ]
+  if (lost.length === 0) return 'Delete this deck for good?'
+  return `Delete this deck for good, with ${lost.join(' and ')}?`
 }
