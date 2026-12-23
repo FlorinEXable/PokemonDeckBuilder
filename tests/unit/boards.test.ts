@@ -10,6 +10,7 @@ import {
   setAttackEntry,
   setCounters,
   setDeck,
+  setFirstTurn,
   setStadium,
   setTarget,
   setTextEffect,
@@ -47,6 +48,7 @@ function fullBoard(deckId = 1): Board {
   board = toggleCondition(setCounters(board, 1, 3), 1, 'Asleep')
   board = addToPile(board, 'you', 'discard', ref('Tangela'))
   board = addToPile(board, 'opponent', 'played', ref('Lost Card'))
+  board = setFirstTurn(board, true)
   board = setTarget(setStadium(board, ref('Postwick')), 'you', 3)
   board = setAttackEntry(board, 'attack', { baseDamage: '60', complete: true })
   const effects = [
@@ -110,6 +112,17 @@ describe('saved boards', () => {
     expect(() => boards.save(id, NEW_BOARD)).toThrow(gone)
     expect(() => boards.copy(id)).toThrow(gone)
     expect(() => renameBoard(user, id, 'Lost')).toThrow(gone)
+  })
+
+  it('of version 1 did not know the first turn', () => {
+    const boards = createBoardStore(databases.user)
+    const id = boards.create('Old', NEW_BOARD)
+    const { firstTurn, ...old } = fullBoard()
+    expect(firstTurn).toBe(true)
+    databases.user
+      .prepare('UPDATE boards SET version = 1, state = ? WHERE id = ?')
+      .run(JSON.stringify(old), id)
+    expect(boards.get(id)?.board).toEqual({ ...old, firstTurn: false })
   })
 
   it('are listed with the last changed first', () => {

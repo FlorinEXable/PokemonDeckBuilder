@@ -1,15 +1,6 @@
-import type { Card } from '../../shared/cards'
-import { basicEnergyType } from '../cards/normalize'
 import { parseAmount } from '../damage'
-import {
-  findTarget,
-  otherSide,
-  pokemonOf,
-  type Board,
-  type BoardCard,
-  type SideName,
-  type TextEffect,
-} from './state'
+import type { BoardPokemon, SideName, TextEffect } from './state'
+import type { BoardView, Source } from './view'
 
 /** One text in play that can matter to the attacks of one side. */
 export interface BoardText {
@@ -26,9 +17,16 @@ export interface BoardText {
   text: string | null
   /** How many cards in this place have it. What the user enters is for all of them together. */
   copies: number
-  /** Whether the user said that it never changes damage. */
+  /**
+   * The part that the app does not recognise. Null when it recognises everything. Empty when the card
+   * data does not have the text.
+   */
+  rest: string | null
+  /** What the app counts for these attacks. Null when the text never changes damage. */
+  counted: string[] | null
+  /** Whether the user said that the rest never changes damage. */
   harmless: boolean
-  /** What the user entered. */
+  /** What the user entered for the rest. */
   effect: TextEffect | null
 }
 
@@ -41,71 +39,72 @@ export type TextPlace =
   | 'own played'
   | 'other played'
 
+const ORDER: readonly TextPlace[] = [
+  'attacker',
+  'target',
+  'own Pokémon',
+  'other Pokémon',
+  'stadium',
+  'own played',
+  'other played',
+]
+
 /** Every text in play, except those of the attacks. The order does not depend on what was entered. */
 export function findTexts(
-  board: Board,
+  { board, sources }: BoardView,
   side: SideName,
-  cards: ReadonlyMap<string, Card>,
+  target: BoardPokemon | null,
+  /** What each text does to these attacks. */
+  counted: ReadonlyMap<Source, readonly string[]>,
   /** Stands for the attacker and the target. */
   pair: string,
 ): BoardText[] {
-  const own = board.sides[side]
-  const other = board.sides[otherSide(side)]
-  const target = findTarget(board, side).pokemon
   const found = new Map<string, Omit<BoardText, 'key' | 'harmless' | 'effect'>>()
-
-  const add = (
-    place: TextPlace,
-    { name }: BoardCard,
-    title: string | null,
-    text: string | null,
-  ) => {
-    const textKey = JSON.stringify([name, title, text])
+  const placeOf = ({ kind, side: owner, holder }: Source): TextPlace => {
+    if (kind === 'stadium') return 'stadium'
+    if (!holder) return owner === side ? 'own played' : 'other played'
+    if (owner === side) return holder.isActive ? 'attacker' : 'own Pokémon'
+    return holder.pokemon === target ? 'target' : 'other Pokémon'
+  }
+  for (const source of sources) {
+    const { card, title, text, read, offBy } = source
+    const place = placeOf(source)
+    const textKey = JSON.stringify([card.name, title, text])
     const id = `${place} ${textKey}`
-    const copies = (found.get(id)?.copies ?? 0) + 1
-    found.set(id, { textKey, place, source: name, title, text, copies })
+    const last = found.get(id)
+    // Without its effect, it does not matter what the text says.
+    const rest = offBy === null ? read.rest : null
+    const says =
+      offBy !== null
+        ? [`No effect, because of ${offBy}`]
+        : read.effects.length
+          ? (counted.get(source) ?? [])
+          : null
+    found.set(id, {
+      textKey,
+      place,
+      source: card.name,
+      title,
+      text,
+      copies: (last?.copies ?? 0) + 1,
+      rest: last?.rest ?? rest,
+      counted: says || last?.counted ? [...(last?.counted ?? []), ...(says ?? [])] : null,
+    })
   }
-  const addCard = (place: TextPlace, ref: BoardCard) => {
-    // Its name says everything, also when it left the card data.
-    if (basicEnergyType(ref.name)) return
-    const card = cards.get(ref.id)
-    if (!card) return add(place, ref, null, null)
-    for (const { name, effect } of card.abilities) add(place, ref, name, effect)
-    if (card.category === 'Pokemon' ? card.effect : !isPlainFossil(card)) {
-      add(place, ref, null, card.effect)
-    }
-  }
-
-  const places = [
-    ...pokemonOf(own).map((pokemon) => ({
-      pokemon,
-      place: pokemon === own.active ? ('attacker' as const) : ('own Pokémon' as const),
-    })),
-    ...pokemonOf(other).map((pokemon) => ({
-      pokemon,
-      place: pokemon === target ? ('target' as const) : ('other Pokémon' as const),
-    })),
-  ].sort((a, b) => ORDER.indexOf(a.place) - ORDER.indexOf(b.place))
-  for (const { pokemon, place } of places) {
-    for (const card of [pokemon.card, ...pokemon.tools, ...pokemon.energy]) addCard(place, card)
-  }
-  if (board.stadium) addCard('stadium', board.stadium)
-  for (const card of own.played) addCard('own played', card)
-  for (const card of other.played) addCard('other played', card)
-
-  return [...found.values()].map((text) => {
-    // Another number of copies can do something else, so the user must enter it again.
-    const key = JSON.stringify([pair, text.place, text.copies, text.textKey])
-    const harmless = board.harmless.includes(text.textKey)
-    return { ...text, key, harmless, effect: harmless ? null : (board.effects[key] ?? null) }
-  })
+  return [...found.values()]
+    .sort((a, b) => ORDER.indexOf(a.place) - ORDER.indexOf(b.place))
+    .map((text) => {
+      // Another number of copies can do something else, so the user must enter it again.
+      const key = JSON.stringify([pair, text.place, text.copies, text.textKey])
+      const harmless = text.rest !== null && board.harmless.includes(text.textKey)
+      const effect = text.rest === null || harmless ? null : (board.effects[key] ?? null)
+      return { ...text, key, harmless, effect }
+    })
 }
 
-const ORDER: readonly TextPlace[] = ['attacker', 'target', 'own Pokémon', 'other Pokémon']
-
-/** Whether the user entered what a text does, in a way that can be used. */
-export function isCounted({ harmless, effect }: BoardText): boolean {
-  if (harmless) return true
+/** Whether the app recognises the text, or the user entered what it does in a way that can be used. */
+export function isCounted({ rest, harmless, effect }: BoardText): boolean {
+  if (rest === null || harmless) return true
   if (!effect) return false
   return !('amount' in effect) || isAmount(effect.amount)
 }
@@ -116,9 +115,3 @@ export const isAmount = (amount: string) =>
 /** How many texts are not counted. */
 export const countTexts = (texts: readonly BoardText[]) =>
   texts.filter((text) => !isCounted(text)).length
-
-/** The whole text only makes the Item a Pokémon, which the board does by itself. */
-const FOSSIL =
-  /^Play this card as if it were a \d+-HP Basic \{C\} Pokémon\. This card can['’]t be affected by any Special Conditions and can['’]t retreat\.\s+At any time during your turn, you may discard this card from play\.$/
-
-const isPlainFossil = (card: Card) => FOSSIL.test(card.effect ?? '')

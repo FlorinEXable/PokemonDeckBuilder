@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type ReactNode } from 'react'
-import { pokemonHp, pokemonTypes, type Cards } from '../../core/board/attacks'
+import { pokemonHp, pokemonTypes, type Cards } from '../../core/board/view'
 import {
   addToPile,
   attach,

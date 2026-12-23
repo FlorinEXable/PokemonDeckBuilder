@@ -2,6 +2,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { findAttacks } from '../../src/core/board/attacks'
+import { readText, type TextKind } from '../../src/core/board/effects'
+import { addPokemon, addToPile, attach, NEW_BOARD, setStadium } from '../../src/core/board/state'
 import { formatDeckText, matchDeckText } from '../../src/core/deckText'
 import { createLegalityChecker } from '../../src/core/legality'
 import { EMPTY_QUERY } from '../../src/shared/browse'
@@ -161,6 +164,66 @@ describe('the real card download', () => {
       `${all.cards.length} cards, ${all.matching} printings, in ${times[4]!.toFixed(0)} ms`,
     )
     expect(times[4]).toBeLessThan(100)
+  })
+
+  it('recognises the texts of cards in play, or marks the damage as incomplete', () => {
+    const current = download.cards.filter(({ mark }) => ['H', 'I', 'J'].includes(mark ?? ''))
+    const cards = new Map(download.cards.map((card) => [card.id, card]))
+    const plain = current.find(
+      ({ attacks, abilities, tags }) =>
+        attacks[0]?.damage &&
+        !attacks[0].damageSymbol &&
+        !attacks[0].effect &&
+        !abilities.length &&
+        !tags.length,
+    )!
+    const ref = ({ id, name }: { id: string; name: string }) => ({
+      id,
+      name,
+      kind: '',
+      setName: '',
+      number: '',
+    })
+    const duel = addPokemon(
+      addPokemon(NEW_BOARD, 'you', 'active', ref(plain)),
+      'opponent',
+      'active',
+      ref(plain),
+    )
+    const unread = new Map<string, string>()
+    const texts = new Set<string>()
+    for (const card of download.cards) {
+      const { category, trainerType } = card
+      if (category === 'Energy' && card.energyType === 'Basic') continue
+      const kind: TextKind =
+        category === 'Energy'
+          ? 'energy'
+          : trainerType === 'Tool'
+            ? 'tool'
+            : trainerType === 'Stadium'
+              ? 'stadium'
+              : 'played'
+      const board =
+        category === 'Pokemon'
+          ? addPokemon(duel, 'you', 'bench', ref(card))
+          : kind === 'energy' || kind === 'tool'
+            ? attach(duel, 1, kind === 'tool' ? 'tools' : 'energy', ref(card))
+            : kind === 'stadium'
+              ? setStadium(duel, ref(card))
+              : addToPile(duel, 'you', 'played', ref(card))
+      const parts = [
+        ...card.abilities.map(({ effect }) => readText(effect ?? '', 'ability')),
+        ...(card.effect && category !== 'Pokemon' ? [readText(card.effect, kind)] : []),
+      ].filter(({ rest }) => rest !== null)
+      const { notCounted } = findAttacks(board, 'you', cards).attacks[0]!
+      if (parts.length) expect([card.id, notCounted > 0]).toEqual([card.id, true])
+      if (!current.includes(card)) continue
+      for (const { effect } of [...card.abilities, card]) if (effect) texts.add(effect)
+      for (const { rest } of parts) unread.set(rest!, card.name)
+    }
+    console.log(`${texts.size - unread.size} of ${texts.size} texts in play are recognised. Not:`)
+    for (const [text, name] of unread) console.log(`  ${name}: ${text}`)
+    expect(unread.size).toBeLessThan(texts.size * 0.05)
   })
 
   it('knows the variants of every card', () => {

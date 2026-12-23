@@ -17,7 +17,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
 | 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Done, 2026-12-23 |
-| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Sessions A and B done, 2026-12-23 |
+| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Sessions A, B and C done, 2026-12-23 |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -929,6 +929,33 @@ Decided in session B:
   its keys in `attacks.ts` must start with the side.
 - A matchup is put on the board with a button on its own page, once both decks have cards. It chooses both decks and
   leaves the rest of the board as it is, as one step for Undo.
+
+Decided in session C:
+
+- The texts are read in `src/core/board/effects.ts`, sentence by sentence, with rules that follow the wording. The
+  Pokémon with what the cards make of them (Abilities that work, types, Energy, HP) are in `view.ts`. Of the 531
+  different texts of H, I and J cards in play, 526 are recognised.
+- The five others: Kieran (which of its two effects was chosen), Feraligatr (whether its Ability was used), Acerola's
+  Mischief (which Pokémon was chosen), and the two that prevent the effects of Abilities (Mega Clefable ex; Shuppet and
+  others). The user enters what they do.
+- A sentence never changes damage when it is on a list, or when it only says what a player does and has no word such as
+  "damage", "HP", "attack" or "Ability". Anything else is not counted. When a text has a part that is not recognised, the
+  rest of it still counts, and the user enters only that part.
+- What a recognised text does cannot be changed by hand, and older entries for it are ignored. The base damage of the
+  attack can still be entered.
+- "Other texts in play" has three groups: those to enter, those counted with what each does now, and those that never
+  change damage.
+- "During this turn" on a played Trainer counts only in the turn of that player, so the "Turn" marker matters. "During your
+  opponent's next turn" always counts against the opponent's attacks.
+- A coin that prevents damage or a Knock Out is a reminder at the attack. The number is that of tails.
+- "It is not Knocked Out, and its remaining HP becomes 10" counts, with full HP only. Damage counters placed by the
+  attack still Knock it Out. *Assumed, not confirmed: it also works against an attack that ignores effects.*
+- A text that prevents effects of attacks also prevents the damage counters that the user entered for the attack.
+- Costs show with what cards change. Special Energy counts for them, and the warning looks for the best way to pay.
+- "First turn of the game" is a new marker on the board, so saved boards have version 2. Older ones still open.
+- Mew ex lists the attacks of its Bench. Relicanth only shows a note, because the board does not know the earlier stages.
+- The HP on a Pokémon on the board includes what the cards in play change, but not what the user entered.
+- Two Abilities that remove each other give no damage. No H, I or J cards do this; Klefki (G) and Flutter Mane do.
 
 ### Choices to confirm for phases 9 to 11
 

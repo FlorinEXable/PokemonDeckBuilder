@@ -170,6 +170,9 @@ reprint (`30th-c-005`) without a Trainer type. Misty has no mark, so it is not S
 9. Check disagreements on the printed card, then add corrections.
 10. Look at the names with several words on the Pokémon screen. A form listed as a Pokémon of its own,
     such as "Bloodmoon Ursaluna", needs its Pokémon in `ONLY_LONGER_NAMES` in `src/core/cards/pokemon.ts`.
+11. Read which texts of cards in play the board does not recognise. `npm run test:live` names them. Add a rule to
+    `src/core/board/effects.ts` for wording that is worth counting. Without one, the board says that the text
+    is not counted, so nothing is wrong.
 
 New sets are the most likely to be wrong. Delta Reign, the newest here, had the most kinds of problem.
 

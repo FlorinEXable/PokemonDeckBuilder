@@ -1,7 +1,7 @@
 import type { Attack, Card, TypeModifier } from '../shared/cards'
 
 /**
- * The damage of one attack, in the order of GAME_RULES.md section 7. Card text is never worked out:
+ * The damage of one attack, in the order of GAME_RULES.md section 7. Card text is not worked out here:
  * what it changes must be part of the input.
  */
 
@@ -25,6 +25,8 @@ export interface DamageInput {
   targetEffects: readonly NamedChange[]
   /** What prevents all damage to the target. Null when nothing does, or when the attack ignores it. */
   preventedBy: string | null
+  /** What prevents the damage when it would be at least `amount`. */
+  preventedFrom?: readonly NamedChange[]
   onBench: boolean
   ignoresWeakness: boolean
   ignoresResistance: boolean
@@ -97,9 +99,12 @@ export function calculateDamage(input: DamageInput): DamageResult {
         ? add('Effects on the target', 'Ignored by this attack')
         : applyEffects('Effects on the target', input.targetEffects),
     () => {
-      if (input.preventedBy === null) return
+      const limit = input.preventedFrom?.find(({ amount }) => damage >= amount)
+      const by =
+        input.preventedBy ?? (limit && `${limit.source}, for ${limit.amount} damage or more`)
+      if (by === undefined) return
       damage = 0
-      add('Prevented', input.preventedBy)
+      add('Prevented', by)
     },
   ]
   for (const stage of stages) {

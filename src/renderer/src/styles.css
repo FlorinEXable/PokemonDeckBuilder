@@ -2032,6 +2032,11 @@ section.deck-panel {
   list-style: none;
 }
 
+.board-texts h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
+}
+
 .board-texts li {
   padding: 0.5rem 0;
   border-top: 1px solid var(--line);

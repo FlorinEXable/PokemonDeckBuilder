@@ -33,9 +33,13 @@ interface Props {
 export function BoardAttacks({ side, board, result, current, onChange }: Props) {
   const field = useId()
   const owner = side === 'you' ? 'your' : 'the opponent’s'
-  const { attacker, target, onBench, texts, attacks, problem } = result
+  const { attacker, target, onBench, texts, attacks, problem, notes } = result
   const { active, bench } = board.sides[side === 'you' ? 'opponent' : 'you']
   const open = countTexts(texts)
+  const unread = texts.filter(({ rest }) => rest !== null)
+  const read = texts.filter(({ rest }) => rest === null)
+  const counted = read.filter((text) => text.counted !== null)
+  const harmless = read.filter((text) => text.counted === null)
   return (
     <section className="board-attacks" aria-label={`Attacks of ${owner} Active Pokémon`}>
       <h2>
@@ -63,6 +67,11 @@ export function BoardAttacks({ side, board, result, current, onChange }: Props) 
         </div>
       )}
       {problem && <p>{problem}</p>}
+      {notes.map((note) => (
+        <p key={note} className="hint">
+          {note}
+        </p>
+      ))}
       {attacks.map((attack) => (
         <AttackCard
           key={attack.key}
@@ -83,16 +92,51 @@ export function BoardAttacks({ side, board, result, current, onChange }: Props) 
               {open ? `${open} of ${texts.length} not counted` : 'all counted'}
             </span>
           </summary>
-          <p className="hint">
-            The app does not work out these texts yet. Say what each one does to these attacks
-            against this target. What you enter does not change with the board, so check it again
-            when the text counts something.
-          </p>
-          <ul>
-            {texts.map((text) => (
-              <TextEntry key={text.key} text={text} side={side} onChange={onChange} />
-            ))}
-          </ul>
+          {unread.length > 0 && (
+            <section aria-label="Texts for you to enter">
+              <p className="hint">
+                The app does not recognise all of these texts. Say what each one does to these
+                attacks against this target. What you enter does not change with the board, so check
+                it again when the text counts something.
+              </p>
+              <ul>
+                {unread.map((text) => (
+                  <TextEntry key={text.key} text={text} side={side} onChange={onChange} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {counted.length > 0 && (
+            <section aria-label="Counted by the app">
+              <h3>Counted by the app</h3>
+              <ul>
+                {counted.map((text) => (
+                  <li key={text.key} aria-label={nameOf(text)}>
+                    <TextTitle text={text} side={side} />
+                    <p data-testid="text-counted">
+                      {text.counted!.length
+                        ? [...new Set(text.counted)].join(' · ')
+                        : 'Changes nothing for these attacks now'}
+                    </p>
+                    {text.text && <CardText text={text.text} />}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {harmless.length > 0 && (
+            <section aria-label="Never change damage">
+              <h3>Never change damage</h3>
+              <ul>
+                {harmless.map((text) => (
+                  <li key={text.key} aria-label={nameOf(text)}>
+                    <TextTitle text={text} side={side} />
+                    {text.text && <CardText text={text.text} />}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
         </details>
       )}
     </section>
@@ -107,7 +151,7 @@ interface AttackCardProps {
 }
 
 function AttackCard({ result, onChange, onApply }: AttackCardProps) {
-  const { key, attack, from, entry, outcome, notCounted, warnings } = result
+  const { key, attack, from, cost, costChanges, entry, outcome, notCounted, warnings } = result
   const change = (changes: Partial<AttackEntry>, field?: string) =>
     onChange((board) => setAttackEntry(board, key, changes), field && `${key} ${field}`)
   const printed = printedDamage(attack)
@@ -115,8 +159,8 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
     <article className="board-attack" aria-label={attack.name}>
       <div className="board-attack-title">
         <span className="cost">
-          {attack.cost.length
-            ? attack.cost.map((type, position) => <EnergyIcon key={position} type={type} />)
+          {cost.length
+            ? cost.map((type, position) => <EnergyIcon key={position} type={type} />)
             : 'Free'}
         </span>
         <strong>{attack.name}</strong>
@@ -127,6 +171,11 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
         </output>
       </div>
       {from && <p className="hint">From {from}.</p>}
+      {costChanges.length > 0 && (
+        <p className="hint" data-testid="attack-cost">
+          Cost changed by {costChanges.join(', ')}.
+        </p>
+      )}
       <p data-testid="attack-outcome">{describe(outcome)}</p>
       {outcome.known && outcome.total > 0 && (
         <button
@@ -204,6 +253,11 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
             .
           </p>
         )}
+        {outcome.known && outcome.countersPreventedBy && (
+          <p className="hint">
+            The damage counters are prevented by {outcome.countersPreventedBy}.
+          </p>
+        )}
       </details>
     </article>
   )
@@ -211,10 +265,11 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
 
 function describe(outcome: AttackOutcome): string {
   if (!outcome.known) return outcome.problem
-  const { remainingHp, hits, total } = outcome
+  const { remainingHp, hits, total, survivesBy } = outcome
   if (remainingHp === null) return 'The card data has no HP for the target.'
   if (hits === 0) return 'The target has no HP left before this attack.'
   if (hits === null) return `No damage. The target has ${remainingHp} HP left.`
+  if (survivesBy) return `10 HP left, because of ${survivesBy} · ${hits} hits to Knock Out`
   if (hits === 1) return `Knocks Out (${remainingHp} HP left before the attack)`
   return `${remainingHp - total} of ${remainingHp} HP left · ${hits} hits to Knock Out`
 }
@@ -235,10 +290,27 @@ interface TextEntryProps {
   onChange: ChangeBoard
 }
 
-/** One text, and the choice of what it does. */
+const nameOf = ({ source, title }: BoardText) => (title ? `${source}, ${title}` : source)
+
+/** What the text is on, and where. */
+function TextTitle({ text, side }: { text: BoardText; side: SideName }) {
+  const { source, title, place, copies } = text
+  return (
+    <>
+      <strong>{title ?? source}</strong>
+      <span className="hint">
+        {title && `${source} · `}
+        {PLACES[place][side]}
+        {copies > 1 && ` · ${copies} copies`}
+      </span>
+    </>
+  )
+}
+
+/** One text that the app does not recognise, and the choice of what it does. */
 function TextEntry({ text, side, onChange }: TextEntryProps) {
   const field = useId()
-  const { key, place, source, title, copies, harmless, effect } = text
+  const { key, copies, rest, counted, harmless, effect } = text
   const choice = harmless
     ? 'never'
     : effect?.kind === 'weakness'
@@ -247,14 +319,19 @@ function TextEntry({ text, side, onChange }: TextEntryProps) {
   const set = (next: Parameters<typeof setTextEffect>[2], joined?: string) =>
     onChange((board) => setTextEffect(board, text, next), joined)
   return (
-    <li aria-label={title ? `${source}, ${title}` : source}>
-      <strong>{title ?? source}</strong>
-      <span className="hint">
-        {title && `${source} · `}
-        {PLACES[place][side]}
-        {copies > 1 && ` · ${copies} copies, enter what they do together`}
-      </span>
+    <li aria-label={nameOf(text)}>
+      <TextTitle text={text} side={side} />
+      {copies > 1 && <p className="hint">Enter what the {copies} copies do together.</p>}
       {text.text ? <CardText text={text.text} /> : <p>The card data does not have this text.</p>}
+      {counted && (
+        <>
+          <p className="hint">
+            The app counts a part of it{counted.length > 0 && `: ${counted.join(' · ')}`}. Enter
+            only what this does:
+          </p>
+          <CardText text={rest!} />
+        </>
+      )}
       <label htmlFor={field}>What it does</label>
       <select
         id={field}

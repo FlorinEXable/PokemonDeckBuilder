@@ -115,6 +115,8 @@ export interface Board {
   stadium: BoardCard | null
   /** Whose turn it is. */
   turn: SideName
+  /** Whether it is the first turn of the game. */
+  firstTurn: boolean
   nextKey: number
   /** What the user entered for texts, by the keys that attacks.ts makes. */
   effects: Record<string, TextEffect>
@@ -139,6 +141,7 @@ export const NEW_BOARD: Board = {
   sides: { opponent: NEW_SIDE, you: NEW_SIDE },
   stadium: null,
   turn: 'you',
+  firstTurn: false,
   nextKey: 1,
   effects: {},
   harmless: [],
@@ -386,6 +389,9 @@ export const setStadium = (board: Board, stadium: BoardCard | null): Board =>
 
 export const setTurn = (board: Board, turn: SideName): Board =>
   turn === board.turn ? board : { ...board, turn }
+
+export const setFirstTurn = (board: Board, firstTurn: boolean): Board =>
+  firstTurn === board.firstTurn ? board : { ...board, firstTurn }
 
 /** Each player gets the place of the other, with everything entered for their attacks. */
 export function swapSides(board: Board): Board {
