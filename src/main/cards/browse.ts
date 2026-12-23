@@ -1,6 +1,7 @@
 import { earlierStages, evolutionLine, type EvolutionLink } from '../../core/cards/evolution'
 import { deckNameKey } from '../../core/cards/normalize'
 import { createPokemonFinder } from '../../core/cards/pokemon'
+import { rarityRank } from '../../core/cards/rarity'
 import {
   createLegalityChecker,
   findRefused,
@@ -16,6 +17,7 @@ import {
   type CardListItem,
   type CardQuery,
   type Catalog,
+  type GroupedResults,
 } from '../../shared/browse'
 import type { DeckCardInfo } from '../../shared/decks'
 import type { Format, Legality } from '../../shared/legality'
@@ -43,6 +45,8 @@ interface Prepared {
   links: EvolutionLink[]
   /** Equal for printings of the same card, by card id. */
   sameCard: Map<string, string>
+  /** The ids of every printing, by the values of `sameCard`. */
+  printings: Map<string, string[]>
   /** The ids of banned printings, and of those from sets that are not legal. */
   refused: Set<string>
   /** Made when they are first needed. */
@@ -85,6 +89,13 @@ export function createCardBrowser(
       if (group) group.push(card)
       else byName.set(name, [card])
     }
+    const sameCard = new Map(cards.map((card) => [card.id, sameCardKey(card)]))
+    const printings = new Map<string, string[]>()
+    for (const [id, card] of sameCard) {
+      const group = printings.get(card)
+      if (group) group.push(id)
+      else printings.set(card, [id])
+    }
     cached = {
       key,
       data,
@@ -92,7 +103,8 @@ export function createCardBrowser(
       pokemon: new Map(pokemonCards.map((card) => [card.id, findPokemon(card.name)])),
       byName,
       links: getEvolutionLinks(db),
-      sameCard: new Map(cards.map((card) => [card.id, sameCardKey(card)])),
+      sameCard,
+      printings,
       refused: findRefused(format, date, cards),
     }
     return cached
@@ -125,11 +137,18 @@ export function createCardBrowser(
     return cards.map((card) => ({ ...card, legality: legality.get(card.id)! }))
   }
 
-  function search({ legality: wanted, owned, pokemon, ...query }: CardQuery): CardListItem[] {
+  /** Every matching printing. */
+  const search = (query: CardQuery) => find(query, getOwnedIds)
+
+  function find(
+    { legality: wanted, owned, pokemon, ...query }: CardQuery,
+    /** The printings that count as owned. */
+    getOwned: () => ReadonlySet<string>,
+  ): CardListItem[] {
     let found = addLegality(queryCards(db, query))
     if (wanted.length) found = found.filter((card) => wanted.includes(card.legality.status))
     if (owned.length) {
-      const ids = getOwnedIds()
+      const ids = getOwned()
       found = found.filter((card) => owned.includes(ids.has(card.id) ? 'owned' : 'not-owned'))
     }
     if (pokemon !== null) {
@@ -137,6 +156,54 @@ export function createCardBrowser(
       found = found.filter((card) => shown.get(card.id)?.includes(pokemon))
     }
     return found
+  }
+
+  /**
+   * The matching printings with each card once, in the place of its first legal printing, or of its
+   * first one when none is legal. It is shown as the most ordinary of those printings, because a new
+   * set can have only a rare version of an old card.
+   */
+  function searchGroups(query: CardQuery): GroupedResults {
+    const { sameCard, printings } = prepare()
+    const found = find(query, getOwnedCards)
+    const isLegal = (card: CardListItem) => card.legality.status === 'legal'
+    const groups = new Map<string, { place: CardListItem; shown: CardListItem }>()
+    for (const card of found) {
+      const key = sameCard.get(card.id)!
+      const group = groups.get(key)
+      if (!group || (isLegal(card) && !isLegal(group.shown))) {
+        groups.set(key, { place: card, shown: card })
+      } else if (
+        isLegal(card) === isLegal(group.shown) &&
+        rarityRank(card.rarity) < rarityRank(group.shown.rarity)
+      ) {
+        group.shown = card
+      }
+    }
+    const cards = found.flatMap((card) => {
+      const key = sameCard.get(card.id)!
+      const { place, shown } = groups.get(key)!
+      return place === card ? [{ ...shown, printings: printings.get(key)! }] : []
+    })
+    return { cards, matching: found.length }
+  }
+
+  /**
+   * Every printing of the cards the user has a copy of. A printing that the format refuses counts
+   * only for itself, as for missing cards.
+   */
+  function getOwnedCards(): Set<string> {
+    const { sameCard, printings, refused } = prepare()
+    const owned = new Set<string>()
+    for (const id of getOwnedIds()) {
+      owned.add(id)
+      if (refused.has(id)) continue
+      // None for a card that left the card data.
+      for (const other of printings.get(sameCard.get(id) ?? '') ?? []) {
+        if (!refused.has(other)) owned.add(other)
+      }
+    }
+    return owned
   }
 
   /** Newest first. Ids that are not stored are left out. */
@@ -187,14 +254,14 @@ export function createCardBrowser(
     if (!stored) return null
     const { card, set } = stored
     const { sameName, printings } = getNamesakes(card, prepare())
-    const others = list(sameName.map((other) => other.id)).filter((other) => other.id !== id)
+    const named = list(sameName.map((other) => other.id))
 
     return {
       card,
       set,
       legality: prepare().legality.get(id)!,
-      printings: others.filter((other) => printings.has(other.id)),
-      sameName: others.filter((other) => !printings.has(other.id)),
+      printings: named.filter((other) => printings.has(other.id)),
+      sameName: named.filter((other) => !printings.has(other.id)),
       evolution: getEvolution(card),
     }
   }
@@ -228,6 +295,7 @@ export function createCardBrowser(
 
   return {
     search,
+    searchGroups,
     list,
     listForDeck,
     listPrintings,

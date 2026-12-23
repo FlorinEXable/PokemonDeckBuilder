@@ -12,7 +12,7 @@ export const OWNED_CHOICES = ['owned', 'not-owned'] as const
  */
 export interface CardFilters {
   legality: Legality['status'][]
-  /** Whether the user owns a copy of this printing. */
+  /** Whether the user owns a copy: of this printing, or of any when each card is shown once. */
   owned: (typeof OWNED_CHOICES)[number][]
   /** Set ids. */
   sets: string[]
@@ -104,7 +104,20 @@ export interface CardListItem {
   setCode: string | null
   number: string
   mark: string | null
+  rarity: string | null
   legality: Legality
+}
+
+/** A card in the results that show each card once, as one of its matching printings. */
+export interface GroupedCard extends CardListItem {
+  /** The ids of all its stored printings, also those that do not match. */
+  printings: string[]
+}
+
+export interface GroupedResults {
+  cards: GroupedCard[]
+  /** How many printings match. */
+  matching: number
 }
 
 /** Everything the page of one card shows. */
@@ -112,7 +125,7 @@ export interface CardDetails {
   card: Card
   set: CardSet
   legality: Legality
-  /** Other printings of the same card, which count as reprints. Newest first. */
+  /** Every printing of the same card, this one included. Newest first. */
   printings: CardListItem[]
   /** Different cards with the same name, which share its limit of 4 in a deck. Newest first. */
   sameName: CardListItem[]

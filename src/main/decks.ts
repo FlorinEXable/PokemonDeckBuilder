@@ -216,6 +216,7 @@ const missingCard = (card: SavedDeckCard): DeckCard => ({
   ...card,
   kind: '',
   mark: null,
+  rarity: null,
   legality: { status: 'not-legal', reason: 'No longer in the card data' },
   stage: null,
   tags: [],

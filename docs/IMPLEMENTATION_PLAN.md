@@ -15,7 +15,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 5. Odds and test hands | Draw odds, deck statistics, practice draws | Done, 2026-12-23 |
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
-| 9. One tile per card | A button that shows each card once, not once per rarity | Not started |
+| 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
 | 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Not started |
 | 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
@@ -276,7 +276,7 @@ Decided in session A:
 Decided in session B:
 
 - The card page replaces the grid, which keeps its place. Back and Escape return one card at a time.
-- "Other printings" uses the same comparison as the reprint rule in section 5. Different Pokémon with
+- "Other printings", called "Printings" since phase 9, uses the same comparison as the reprint rule in section 5. Different Pokémon with
   the same name are listed apart, because they share the limit of 4 in a deck.
 - The evolution line follows names: everything the card evolves from and into, but not other branches.
   Each name shows a legal printing if there is one, otherwise the newest with a picture.
@@ -614,11 +614,12 @@ printings of 14 cards.
   still finds a card, and shows its Ultra Rare printing.
 - "Owned" and "Not owned" are the exception: with grouping they look at the whole card. Otherwise a card would be
   "Not owned" because one of its rarities is. A refused printing counts only for itself, as in phase 7.
-- A group is shown by its first legal printing in the sorted results, or its first printing when none is legal,
-  and takes the place of that printing. Within a set that is the ordinary version: checked for all 1,005 cards
-  that a set prints more than once. No list of rarities is needed.
-- The owner decided (2026-12-23): with "Newest first", a reprint of an old card appears among the newest cards,
-  under its new set.
+- A group takes the place of its first legal printing in the sorted results, or of its first printing when none is
+  legal. It is shown as the most ordinary of those matching printings: see `rarityRank` in
+  `src/core/cards/rarity.ts`. Otherwise 36 cards, such as Energy Switch, would be shown and added to the deck as
+  an Ultra Rare or the like, because the newest set has no ordinary version of them.
+- The owner decided (2026-12-23): with "Newest first", a reprint of an old card appears among the newest cards.
+  The tile names the set of the printing shown, which can be an older one.
 - Grouping must be a separate step, not part of every search: `listPrintings` uses `search` for deck import and
   must keep getting every printing.
 
@@ -646,6 +647,14 @@ printings of 14 cards.
 - Tests cover grouping with a rarity filter, both owned filters, a reprint in another set, two different Pokémon
   with one name, and a group whose first printing is not legal.
 - Results still appear within about 100 ms.
+
+Decided while building:
+
+- Grouping is an action of its own, `searchGroups`, beside `searchCards`. Grouping all 5,144 printings into 3,247
+  cards takes about 20 ms in the main process. `npm run test:live` checks this, and the 14 cards above.
+- "Printings" is left out for a card with only one. The rarity is then with the other facts of the card.
+- Turning "Count my cards" on or off starts at the top of the results when "One per card" is on, because the list
+  changes.
 
 ### Phase 10: Deck as the main view (2 sessions)
 

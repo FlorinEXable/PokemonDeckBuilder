@@ -16,6 +16,7 @@ export const card = (name: string, count: number, changes: Partial<DeckCard> = {
   attackTypes: [],
   canStart: false,
   hasOtherPrintings: false,
+  rarity: null,
   count,
   missing: false,
   ...changes,

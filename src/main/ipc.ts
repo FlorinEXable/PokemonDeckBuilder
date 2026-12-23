@@ -141,6 +141,9 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   ipcMain.handle(CHANNELS.searchCards, (_event, query: unknown) =>
     browser.search(cardQuery.parse(query)),
   )
+  ipcMain.handle(CHANNELS.searchGroups, (_event, query: unknown) =>
+    browser.searchGroups(cardQuery.parse(query)),
+  )
   ipcMain.handle(CHANNELS.getCard, (_event, id: unknown) => browser.getDetails(cardId.parse(id)))
   ipcMain.handle(CHANNELS.getCatalog, () => browser.getCatalog())
   ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))

@@ -33,6 +33,7 @@ const card = (id: string, changes: Partial<DeckCardInfo> = {}): DeckCardInfo => 
   attackTypes: [],
   canStart: false,
   hasOtherPrintings: false,
+  rarity: null,
   ...changes,
 })
 
@@ -166,6 +167,7 @@ describe('decks', () => {
         attackTypes: [],
         canStart: false,
         hasOtherPrintings: false,
+        rarity: null,
         count: 2,
         missing: true,
       },

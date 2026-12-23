@@ -1,8 +1,15 @@
 import { useContext, useEffect, useState } from 'react'
-import type { CardListItem, CardQuery, CardSort, FilterOptions } from '../../shared/browse'
+import type {
+  CardListItem,
+  CardQuery,
+  CardSort,
+  FilterOptions,
+  GroupedCard,
+} from '../../shared/browse'
 import { CardFilters } from './CardFilters'
 import { CardGrid } from './CardGrid'
 import { CollectionContext } from './collectionContext'
+import { countLabel } from './labels'
 import { LostCopies } from './OwnedCounts'
 
 const SORT_LABELS: Record<CardSort, string> = {
@@ -14,7 +21,9 @@ const SORT_LABELS: Record<CardSort, string> = {
 }
 
 interface Results {
-  cards: CardListItem[]
+  cards: CardListItem[] | GroupedCard[]
+  /** How many printings match, when each card is shown once. */
+  matching?: number
   /** Different for every search. */
   search: number
 }
@@ -33,18 +42,46 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
   const [options, setOptions] = useState<FilterOptions>()
   const [results, setResults] = useState<Results>()
   const [error, setError] = useState<string>()
+  /** Whether the user wants to see each card once. Undefined until the setting is read. */
+  const [onePerCard, setOnePerCard] = useState<boolean>()
+  const [settingError, setSettingError] = useState<string>()
+  const counting = collection?.counting ?? false
+  // Each printing is counted apart, so counting shows them all.
+  const grouped = onePerCard === undefined ? undefined : onePerCard && !counting
+
+  useEffect(() => {
+    window.api.getSetting('onePerCard').then(
+      (value) => setOnePerCard(value === 'on'),
+      (reason: unknown) => {
+        setOnePerCard(false)
+        setSettingError(String(reason))
+      },
+    )
+  }, [])
+
+  function changeOnePerCard(on: boolean) {
+    setOnePerCard(on)
+    window.api.setSetting('onePerCard', on ? 'on' : 'off').then(
+      () => setSettingError(undefined),
+      (reason: unknown) => setSettingError(String(reason)),
+    )
+  }
 
   useEffect(() => {
     window.api.getFilterOptions().then(setOptions, (reason: unknown) => setError(String(reason)))
   }, [dataVersion])
 
   useEffect(() => {
+    if (grouped === undefined) return
     // An answer that arrives after the next search started is out of date.
     let current = true
-    window.api.searchCards(query).then(
-      (cards) => {
+    const search: Promise<Omit<Results, 'search'>> = grouped
+      ? window.api.searchGroups(query)
+      : window.api.searchCards(query).then((cards) => ({ cards }))
+    search.then(
+      (found) => {
         if (!current) return
-        setResults((last) => ({ cards, search: (last?.search ?? 0) + 1 }))
+        setResults((last) => ({ ...found, search: (last?.search ?? 0) + 1 }))
         setError(undefined)
       },
       (reason: unknown) => current && setError(String(reason)),
@@ -52,7 +89,7 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
     return () => {
       current = false
     }
-  }, [query, dataVersion])
+  }, [query, dataVersion, grouped])
 
   const change = (changes: Partial<CardQuery>) => onQuery((last) => ({ ...last, ...changes }))
   const count = results?.cards.length ?? 0
@@ -80,10 +117,25 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
             />
             Attacks and text too
           </label>
+          <label
+            title={
+              counting
+                ? 'Not while you count your cards, because each printing is counted apart'
+                : 'Show each card once, and not once for every rarity and set'
+            }
+          >
+            <input
+              type="checkbox"
+              checked={onePerCard ?? false}
+              disabled={onePerCard === undefined || counting}
+              onChange={(event) => changeOnePerCard(event.target.checked)}
+            />
+            One per card
+          </label>
           <label title="Count the cards you own, below each card">
             <input
               type="checkbox"
-              checked={collection?.counting ?? false}
+              checked={counting}
               disabled={!collection}
               onChange={(event) => collection?.setCounting(event.target.checked)}
             />
@@ -101,14 +153,23 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
             ))}
           </select>
           <span role="status" data-testid="result-count">
-            {results && `${count.toLocaleString('en')} ${count === 1 ? 'card' : 'cards'}`}
+            {results && countLabel(count, 'card')}
+            {results?.matching !== undefined && ` (${countLabel(results.matching, 'printing')})`}
           </span>
         </div>
         {error && <p role="alert">{error}</p>}
-        {collection?.counting && <LostCopies key={dataVersion} />}
+        {settingError && (
+          <p role="alert">“One per card” could not be read or saved. {settingError}</p>
+        )}
+        {counting && <LostCopies key={dataVersion} />}
         {results && count === 0 && <p>No cards match. Try removing a filter.</p>}
         {results && count > 0 && (
-          <CardGrid cards={results.cards} search={results.search} onOpen={onOpen} />
+          <CardGrid
+            cards={results.cards}
+            grouped={results.matching !== undefined}
+            search={results.search}
+            onOpen={onOpen}
+          />
         )}
       </div>
     </div>

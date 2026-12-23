@@ -35,6 +35,7 @@ const card = (id: string, name: string): DeckCardInfo => ({
   attackTypes: [],
   canStart: false,
   hasOtherPrintings: false,
+  rarity: null,
 })
 
 const game = (changes: Partial<NewGame> = {}): NewGame => ({

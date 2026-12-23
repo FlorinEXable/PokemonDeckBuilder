@@ -54,7 +54,7 @@ const ORDER: Readonly<Record<CardSort, string>> = {
 }
 
 const LIST_ITEMS = `
-  SELECT cards.id, cards.name, ${KIND} AS kind, sets.name AS setName, sets.live_code AS setCode, number, mark
+  SELECT cards.id, cards.name, ${KIND} AS kind, sets.name AS setName, sets.live_code AS setCode, number, mark, rarity
   FROM cards JOIN sets ON sets.id = cards.set_id`
 
 /** Every matching printing in order. The caller must apply the filters it leaves out. */

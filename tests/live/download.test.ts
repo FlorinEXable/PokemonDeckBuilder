@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { formatDeckText, matchDeckText } from '../../src/core/deckText'
 import { createLegalityChecker } from '../../src/core/legality'
+import { EMPTY_QUERY } from '../../src/shared/browse'
 import { VARIANTS } from '../../src/shared/collection'
 import { createCardBrowser } from '../../src/main/cards/browse'
 import { downloadCards, type CardDownload } from '../../src/main/cards/download'
@@ -134,6 +135,32 @@ describe('the real card download', () => {
     expect(notices).toEqual([])
     expect(lines.filter(({ status }) => status !== 'matched')).toEqual([])
     expect(lines.map(({ cardId }) => cardId).sort()).toEqual(all.map(({ id }) => id).sort())
+  })
+
+  it('shows each card once, quickly', () => {
+    const browser = createCardBrowser(
+      databases.cards,
+      () => getFormat('standard'),
+      () => '2026-12-23',
+    )
+    const twilight = { ...EMPTY_QUERY, sets: ['sv06'], kinds: ['Pokemon'], tags: ['ex'] }
+    const { cards, matching } = browser.searchGroups(twilight)
+    expect([cards.length, matching]).toEqual([14, 37])
+    // Its newest printing is an Ultra Rare.
+    const energySwitch = browser.searchGroups({ ...EMPTY_QUERY, text: 'Energy Switch' })
+    expect(energySwitch.cards.map(({ rarity }) => rarity)).toEqual(['Common'])
+
+    // The first search prepares every card. The others take the median, to ignore a busy moment.
+    const times = Array.from({ length: 9 }, () => {
+      const start = performance.now()
+      browser.searchGroups(EMPTY_QUERY)
+      return performance.now() - start
+    }).sort((a, b) => a - b)
+    const all = browser.searchGroups(EMPTY_QUERY)
+    console.log(
+      `${all.cards.length} cards, ${all.matching} printings, in ${times[4]!.toFixed(0)} ms`,
+    )
+    expect(times[4]).toBeLessThan(100)
   })
 
   it('knows the variants of every card', () => {

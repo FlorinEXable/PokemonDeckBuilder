@@ -18,7 +18,8 @@ export function SwapPrinting({ card, onSwap, onCancel }: Props) {
   useEffect(() => {
     let current = true
     window.api.getCard(card.id).then(
-      (details) => current && setPrintings(details?.printings ?? []),
+      (details) =>
+        current && setPrintings((details?.printings ?? []).filter(({ id }) => id !== card.id)),
       (reason: unknown) => current && setError(String(reason)),
     )
     return () => {

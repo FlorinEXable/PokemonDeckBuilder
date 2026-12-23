@@ -16,6 +16,7 @@ const api: AppApi = {
   cancelUpdate: () => ipcRenderer.invoke(CHANNELS.cancelUpdate),
   onUpdateProgress: (listener) => listen(CHANNELS.updateProgress, listener),
   searchCards: (query) => ipcRenderer.invoke(CHANNELS.searchCards, query),
+  searchGroups: (query) => ipcRenderer.invoke(CHANNELS.searchGroups, query),
   getFilterOptions: () => ipcRenderer.invoke(CHANNELS.getFilterOptions),
   getCard: (id) => ipcRenderer.invoke(CHANNELS.getCard, id),
   getCatalog: () => ipcRenderer.invoke(CHANNELS.getCatalog),

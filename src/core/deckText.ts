@@ -189,8 +189,8 @@ function matchLine(
 
 /** `sameCard` holds the whole card text, which the interface does not need. */
 function toListItem(printing: Printing): CardListItem {
-  const { id, name, kind, setName, setCode, number, mark, legality } = printing
-  return { id, name, kind, setName, setCode, number, mark, legality }
+  const { id, name, kind, setName, setCode, number, mark, rarity, legality } = printing
+  return { id, name, kind, setName, setCode, number, mark, rarity, legality }
 }
 
 function describeProblem(
