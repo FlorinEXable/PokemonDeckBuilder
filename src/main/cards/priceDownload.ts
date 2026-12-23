@@ -2,13 +2,13 @@ import { PRICE_HOURS, type PriceDownloadResult, type PriceProgress } from '../..
 import type { Databases } from '../db/databases'
 import { getCardsToPrice, getPriceCounts, savePrices, type CardPrices } from '../db/prices'
 import { createJob, type Job } from '../job'
-import { mapLimited, type HttpOptions } from './http'
+import { mapLimited, PermanentError, type HttpOptions } from './http'
 import { getCardPrices } from './tcgdex'
 
 const PARALLEL = 6
 /** Cards saved in one step. */
 const BATCH = 50
-/** Failures in a row after which the source counts as out of reach. */
+/** Connection and server failures in a row after which the source counts as out of reach. */
 const MAX_FAILURES = 10
 
 /**
@@ -59,7 +59,9 @@ export function createPriceDownloader(
         } catch (error) {
           signal.throwIfAborted()
           failed++
-          if (++failuresInRow >= MAX_FAILURES) throw error
+          // Only this card is wrong. Stopping would block the cards after it at every download.
+          if (error instanceof PermanentError) failuresInRow = 0
+          else if (++failuresInRow >= MAX_FAILURES) throw error
           return null
         }
       }

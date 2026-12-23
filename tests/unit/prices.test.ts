@@ -371,6 +371,25 @@ describe('the price download', () => {
     expect(priced()).toBe(1)
   })
 
+  it('goes on after many cards in a row that the source does not have', async () => {
+    // More than the failures after which a lost connection stops the download.
+    const absent = new Set(ids.slice(0, 40))
+    const { job } = start((id) => (absent.has(id) ? new Response('', { status: 404 }) : answer()))
+    expect(await job.run()).toEqual({ status: 'done', checked: 80, failed: 40 })
+    expect(priced()).toBe(80)
+  })
+
+  it('saves nothing for cards that a card update removes meanwhile', async () => {
+    let count = 0
+    const { job } = start(() => {
+      if (++count === 5) save(ids.slice(0, 20).map((id) => item(id, `Card ${id}`)))
+      return answer()
+    })
+    expect(await job.run()).toMatchObject({ status: 'done' })
+    expect(getPriceCounts(databases.cards)).toMatchObject({ cards: 20, priced: 20 })
+    expect(getPrices(databases.cards, ids).size).toBe(20)
+  })
+
   it('counts single failures and tries those cards again next time', async () => {
     const broken = ['mid-3', 'mid-50', 'mid-90']
     const respond = (id: string) => {

@@ -9,13 +9,14 @@ export interface CardPrices {
 
 /**
  * Replaces the prices of cards. When the source no longer has a figure for a version, the last known
- * price stays with its own date.
+ * price stays with its own date. Skips cards that a card update removed during the download.
  */
 export function savePrices(
   db: DatabaseSync,
   cards: readonly CardPrices[],
   checkedAt: string,
 ): void {
+  const find = db.prepare('SELECT 1 FROM cards WHERE id = ?')
   const prune = db.prepare(
     `DELETE FROM prices WHERE card_id = ? AND json_array(variant, foil, stamp) NOT IN
        (SELECT json_array(value ->> 'variant', value ->> 'foil', value ->> 'stamp')
@@ -32,6 +33,7 @@ export function savePrices(
   )
   transaction(db, () => {
     for (const { cardId, versions } of cards) {
+      if (!find.get(cardId)) continue
       // An answer without any version is a gap in the source, not a card without versions.
       if (versions.length) prune.run(cardId, JSON.stringify(versions))
       for (const { variant, foil, stamp, price } of versions) {

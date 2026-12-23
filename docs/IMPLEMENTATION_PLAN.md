@@ -572,7 +572,8 @@ Decided in session B, after downloading the prices of all 5,144 cards on 2026-12
 - One request per card, six at a time, took 70 to 85 seconds. Prices less than 12 hours old are not
   downloaded again, because the source has new figures about once a day.
 - Prices are saved in steps of 50 cards. A download that stops, fails or is cut off by closing the app keeps
-  what it has, and the next one continues with the rest. It gives up after 10 failures in a row.
+  what it has, and the next one continues with the rest. It gives up after 10 connection or server failures
+  in a row. A card that the source does not have, or sends in an unexpected form, is only counted as failed.
 - Without a connection, the saved prices stay. When the source no longer has a price, the last known one stays
   with its own date.
 - The deck price has a fixed height above the cards, so that nothing moves under the pointer.
