@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { AppStatus, CardStatus } from '../../shared/api'
 import { EMPTY_QUERY, type CardFilters } from '../../shared/browse'
 import { CardBrowser } from './CardBrowser'
@@ -8,6 +8,7 @@ import { Catalog } from './Catalog'
 import { CollectionContext, useCollection } from './collectionContext'
 import { DamageScreen } from './DamageScreen'
 import { DeckContext, useDeck } from './deckContext'
+import { DECK_LAYOUTS, LAYOUT_LABELS, useDeckLayout, type DeckLayout } from './deckLayout'
 import { DeckList } from './DeckList'
 import { DeckPanel } from './DeckPanel'
 import { FormatRules } from './FormatRules'
@@ -47,6 +48,13 @@ export function App() {
   const dataVersion = `${cardStatus?.lastUpdate?.finishedAt ?? ''} ${rulesVersion}`
   const deck = useDeck(dataVersion)
   const collection = useCollection(dataVersion)
+  const deckLayout = useDeckLayout()
+  const layout = deck.deck ? deckLayout.layout : 'cards'
+  const columns = useRef<HTMLDivElement>(null)
+  /** How far the card page was scrolled before the layout changed, as a part of its height. */
+  const cardPlace = useRef<number>(undefined)
+  /** Whether the last single click changed the width of the columns. */
+  const moved = useRef(false)
 
   useEffect(() => {
     window.api.getStatus().then(setStatus, console.error)
@@ -79,10 +87,36 @@ export function App() {
     opener.current = null
   }, [card])
 
+  function changeLayout(next: DeckLayout) {
+    const page = columns.current!.querySelector('.card-screen')
+    if (page?.scrollHeight) cardPlace.current = page.scrollTop / page.scrollHeight
+    deckLayout.change(next)
+  }
+  // Another place in the page scrolls an element to the top. The card grid and the deck restore their
+  // own position.
+  useLayoutEffect(() => {
+    const page = columns.current?.querySelector('.card-screen')
+    if (page && cardPlace.current !== undefined)
+      page.scrollTop = cardPlace.current * page.scrollHeight
+    cardPlace.current = undefined
+  }, [layout])
+
+  const sideOpen = card !== undefined || layout !== 'deck-only'
+  useLayoutEffect(() => {
+    moved.current = true
+  }, [layout, sideOpen])
+  /** The second click of a double click must not reach what moved under the pointer. */
+  function onClickCapture(event: MouseEvent) {
+    if (event.detail <= 1) moved.current = false
+    else if (moved.current) event.stopPropagation()
+  }
+
   function browse(filters: Partial<CardFilters>) {
     setQuery({ ...EMPTY_QUERY, ...filters })
     setOpenCards([])
     setChosen('browse')
+    // Otherwise the chosen cards would not be on screen.
+    if (layout === 'deck-only') changeLayout('deck')
   }
 
   function openDeck(id: number) {
@@ -104,6 +138,56 @@ export function App() {
     >
       {label}
     </button>
+  )
+
+  // The keys keep the search, the open card and the state of the deck when the layout changes the order.
+  const side = layout === 'cards' ? '' : ' side'
+  const cardViews = [
+    <main
+      key="browser"
+      className={`browse-screen${side}`}
+      hidden={card !== undefined || layout === 'deck-only'}
+    >
+      <CardBrowser
+        dataVersion={dataVersion}
+        query={query}
+        layout={layout}
+        onQuery={setQuery}
+        onOpen={openFirst}
+      />
+    </main>,
+    // It takes the place of the card list. In "Deck only", the side is open just for the card page.
+    card !== undefined && (
+      <main key="card" className={`card-screen${side}`}>
+        <CardPage
+          key={`${openCards.length} ${card}`}
+          id={card}
+          dataVersion={dataVersion}
+          active={screen === 'browse'}
+          onOpen={openNext}
+          onReplace={replaceCard}
+          onBack={goBack}
+        />
+      </main>
+    ),
+  ]
+  const deckView = deck.deck ? (
+    <DeckPanel
+      key={`deck ${deck.deck.id}`}
+      deck={deck.deck}
+      error={deck.error}
+      layout={layout}
+      active={screen === 'browse'}
+      onShowCards={() => changeLayout('deck')}
+      onOpen={card === undefined ? openFirst : openNext}
+      onClose={() => deck.open(undefined)}
+    />
+  ) : (
+    deck.error && (
+      <p key="deck error" className="deck-panel" role="alert">
+        The deck could not be opened. {deck.error}
+      </p>
+    )
   )
 
   // All screens stay loaded, to keep the search, the scroll position and running downloads.
@@ -134,42 +218,31 @@ export function App() {
                 </p>
               )}
               <div className="workspace" hidden={screen !== 'browse'}>
-                <main className="browse-screen" hidden={card !== undefined}>
-                  <CardBrowser
-                    dataVersion={dataVersion}
-                    query={query}
-                    onQuery={setQuery}
-                    onOpen={openFirst}
-                  />
-                </main>
-                {card !== undefined && (
-                  <main className="card-screen">
-                    <CardPage
-                      key={`${openCards.length} ${card}`}
-                      id={card}
-                      dataVersion={dataVersion}
-                      active={screen === 'browse'}
-                      onOpen={openNext}
-                      onReplace={replaceCard}
-                      onBack={goBack}
-                    />
-                  </main>
-                )}
-                {!deck.deck && deck.error && (
-                  <p className="deck-panel" role="alert">
-                    The deck could not be opened. {deck.error}
-                  </p>
-                )}
                 {deck.deck && (
-                  <DeckPanel
-                    key={deck.deck.id}
-                    deck={deck.deck}
-                    error={deck.error}
-                    active={screen === 'browse'}
-                    onOpen={card === undefined ? openFirst : openNext}
-                    onClose={() => deck.open(undefined)}
-                  />
+                  <div className="row layout-bar">
+                    {deckLayout.error && (
+                      <span role="alert">
+                        The layout could not be read or saved. {deckLayout.error}
+                      </span>
+                    )}
+                    <div className="row" role="group" aria-label="Layout">
+                      {DECK_LAYOUTS.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          title={LAYOUT_LABELS[name].title}
+                          aria-pressed={layout === name}
+                          onClick={() => layout !== name && changeLayout(name)}
+                        >
+                          {LAYOUT_LABELS[name].label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
+                <div ref={columns} className="workspace-columns" onClickCapture={onClickCapture}>
+                  {layout === 'cards' ? [...cardViews, deckView] : [deckView, ...cardViews]}
+                </div>
               </div>
             </DeckContext>
           </CollectionContext>

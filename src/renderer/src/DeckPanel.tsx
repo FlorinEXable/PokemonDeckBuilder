@@ -8,6 +8,7 @@ import {
   type DragEvent,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
 } from 'react'
 import { countCards, DECK_SIZE, groupDeck } from '../../core/deck'
@@ -20,32 +21,51 @@ import {
 } from '../../shared/decks'
 import { CardPicture } from './CardPicture'
 import { DeckContext, DRAG_TYPE } from './deckContext'
+import type { DeckLayout } from './deckLayout'
 import { DeckPriceSummary } from './DeckPriceSummary'
 import { DeckVersions } from './DeckVersions'
 import { ExportDeck } from './ExportDeck'
-import { formatDate, kindLabel, LEGALITY_LABELS } from './labels'
+import { countLabel, formatDate, kindLabel, LEGALITY_LABELS } from './labels'
 import { MissingCards } from './MissingCards'
 import { SwapPrinting } from './SwapPrinting'
 
 interface Props {
   deck: Deck
   error: string | undefined
+  /** It has the main area, and not the narrow side, unless this is 'cards'. */
+  layout: DeckLayout
   /** Whether the panel is on screen. */
   active: boolean
   onOpen: (id: string) => void
+  /** Shows the card list beside the deck. */
+  onShowCards: () => void
   onClose: () => void
 }
 
-/** The open deck beside the cards. Cards can be dropped anywhere on it. */
-export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
+type View = 'list' | 'images'
+/** What can be shown besides the cards. An object is the card whose printing is swapped. */
+type Extra = 'versions' | 'export' | 'missing' | 'problems' | { swap: string }
+
+/** The open deck, large or in a narrow panel beside the cards. Cards can be dropped anywhere on it. */
+export function DeckPanel({ deck, error, layout, active, onOpen, onShowCards, onClose }: Props) {
+  const large = layout !== 'cards'
   const editor = useContext(DeckContext)
-  const [view, setView] = useState<'list' | 'images'>('list')
-  /** Shown in place of the cards: the versions, the text to export, the missing cards, or the printings for the card with this id. */
-  const [instead, setInstead] = useState<'versions' | 'export' | 'missing' | { swap: string }>()
+  const [views, setViews] = useState<{ large: View; narrow: View }>({
+    large: 'images',
+    narrow: 'list',
+  })
+  const size = large ? 'large' : 'narrow'
+  const view = views[size]
+  /** Shown beside the cards, or in place of them when the styles find too little room. */
+  const [chosenExtra, setExtra] = useState<Extra>()
   const [dropping, setDropping] = useState(false)
   const contents = useRef<HTMLDivElement>(null)
-  /** Where the list of cards was scrolled to before something took its place. */
+  const groups = useRef<HTMLDivElement>(null)
+  /** How far the cards are scrolled, as a part of their height. Kept while they are hidden. */
   const place = useRef(0)
+  const focusCards = useRef(false)
+  /** Whether the last single click made the cards move. */
+  const moved = useRef(false)
   /**
    * Cards whose − was used. They stay listed at 0 until the pointer and the keyboard focus leave the
    * panel, because the next card would otherwise move under the pointer and lose copies.
@@ -55,25 +75,58 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
   const shown = [...deck.cards, ...[...reduced.values()].filter((card) => !inDeck.has(card.id))]
 
   const swapping =
-    typeof instead === 'object' ? deck.cards.find((card) => card.id === instead.swap) : undefined
+    typeof chosenExtra === 'object' ? shown.find((card) => card.id === chosenExtra.swap) : undefined
+  // Otherwise the printings would come back when the card is added again.
+  if (typeof chosenExtra === 'object' && !swapping) setExtra(undefined)
+  // The narrow panel always shows the problems.
+  const extra = chosenExtra === 'problems' && !large ? undefined : chosenExtra
 
-  const showsCards = typeof instead !== 'string' && !swapping
-  useLayoutEffect(() => {
-    contents.current!.scrollTop = showsCards ? place.current : 0
-  }, [showsCards])
-
-  function showInstead(next: typeof instead) {
-    if (showsCards) place.current = contents.current!.scrollTop
-    setInstead(next)
+  function savePlace() {
+    const { scrollTop, scrollHeight } = contents.current!
+    if (scrollHeight > 0) place.current = scrollTop / scrollHeight
   }
+  function restorePlace() {
+    contents.current!.scrollTop = place.current * contents.current!.scrollHeight
+  }
+  // Another place in the page scrolls the cards to the top.
+  useLayoutEffect(restorePlace, [layout])
+  // While a detail hides the cards, they cannot be scrolled back.
+  useEffect(() => {
+    let hidden = false
+    const observer = new ResizeObserver(() => {
+      const wasHidden = hidden
+      hidden = contents.current!.scrollHeight === 0
+      if (hidden) return
+      if (wasHidden) restorePlace()
+      else savePlace()
+    })
+    observer.observe(contents.current!)
+    observer.observe(groups.current!)
+    return () => observer.disconnect()
+  }, [])
+
+  // The cards can be hidden until this is drawn, and cannot have the focus before.
+  useLayoutEffect(() => {
+    if (!focusCards.current) return
+    focusCards.current = false
+    contents.current!.focus({ preventScroll: true })
+  }, [chosenExtra])
+
+  // Beside the cards there are fewer in a row, so this one can have moved out of sight.
+  const swapId = swapping?.id
+  useLayoutEffect(() => {
+    if (swapId === undefined) return
+    contents.current!.querySelector('[data-swapping]')?.scrollIntoView({ block: 'nearest' })
+  }, [swapId])
+
   /** Returns to the cards, with the keyboard focus just before them. */
   function showCards() {
-    setInstead(undefined)
+    focusCards.current = true
+    setExtra(undefined)
     setReduced(new Map())
-    contents.current?.focus({ preventScroll: true })
   }
   function undo() {
-    if (swapping) setInstead(undefined)
+    if (swapping) setExtra(undefined)
     editor?.undo()
   }
 
@@ -94,10 +147,20 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
   }, [])
 
   function onEscape(event: ReactKeyboardEvent) {
-    if (event.key !== 'Escape' || showsCards) return
+    if (event.key !== 'Escape' || !extra) return
     // The card page beside the panel would close too.
     event.stopPropagation()
     showCards()
+  }
+
+  function swap(card: DeckCard) {
+    moved.current = true
+    setExtra({ swap: card.id })
+  }
+  /** The second click of a double click must not reach what moved under the pointer. */
+  function onClickCapture(event: MouseEvent) {
+    if (event.detail <= 1) moved.current = false
+    else if (moved.current) event.stopPropagation()
   }
 
   function removeOne(card: DeckCard) {
@@ -132,25 +195,64 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
     editor?.change(id, 1)
   }
 
-  const viewButton = (name: typeof view, label: string) => (
-    <button type="button" aria-pressed={view === name} onClick={() => setView(name)}>
+  const viewButton = (name: View, label: string) => (
+    <button
+      type="button"
+      aria-pressed={view === name}
+      onClick={() => setViews((last) => ({ ...last, [size]: name }))}
+    >
       {label}
     </button>
   )
-
-  const insteadButton = (name: 'versions' | 'export' | 'missing', label: string) => (
+  const extraButton = (name: 'versions' | 'export' | 'missing', label: string) => (
     <button
       type="button"
-      aria-pressed={instead === name}
-      onClick={() => showInstead(instead === name ? undefined : name)}
+      aria-pressed={extra === name}
+      onClick={() => setExtra(extra === name ? undefined : name)}
     >
       {label}
     </button>
   )
 
+  const title = <h2 title={deck.name}>{deck.name}</h2>
+  const closeButton = (
+    <button type="button" onClick={onClose}>
+      Close deck
+    </button>
+  )
+  const count = (
+    <span role="status" data-testid="deck-count">
+      {countCards(deck.cards)} of {DECK_SIZE} cards
+    </span>
+  )
+  const viewButtons = (
+    <div className="row" role="group" aria-label="View">
+      {viewButton('list', 'List')}
+      {viewButton('images', 'Images')}
+    </div>
+  )
+  const undoButton = (
+    <button
+      type="button"
+      title="Undo the last change of the cards (Ctrl+Z)"
+      // Not `disabled`, which would drop the keyboard focus.
+      aria-disabled={!deck.canUndo}
+      onClick={() => deck.canUndo && undo()}
+    >
+      Undo
+    </button>
+  )
+  const extraButtons = (
+    <div className="row">
+      {extraButton('missing', 'Missing')}
+      {extraButton('versions', 'Versions')}
+      {extraButton('export', 'Export')}
+    </div>
+  )
+
   return (
     <section
-      className={dropping ? 'deck-panel dropping' : 'deck-panel'}
+      className={`deck-panel${large ? ' large' : ''}${dropping ? ' dropping' : ''}`}
       aria-label="Deck"
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
@@ -159,65 +261,65 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
       onBlur={onBlur}
       onKeyDown={onEscape}
     >
-      <div className="row deck-title">
-        <h2 title={deck.name}>{deck.name}</h2>
-        <button type="button" onClick={onClose}>
-          Close deck
-        </button>
-      </div>
-      <div className="row deck-title">
-        <span role="status" data-testid="deck-count">
-          {countCards(deck.cards)} of {DECK_SIZE} cards
-        </span>
-        <div className="row" role="group" aria-label="View">
-          {viewButton('list', 'List')}
-          {viewButton('images', 'Images')}
+      {large ? (
+        <div className="deck-title deck-bar">
+          {title}
+          <div className="deck-close">{closeButton}</div>
+          <div className="deck-facts">
+            {count}
+            <CheckButton
+              deck={deck}
+              pressed={extra === 'problems'}
+              onClick={() => setExtra(extra === 'problems' ? undefined : 'problems')}
+            />
+          </div>
+          <DeckPriceSummary deck={deck} />
+          <div className="row deck-tools">
+            {undoButton}
+            {extraButtons}
+            {viewButtons}
+          </div>
         </div>
-      </div>
-      <div className="row deck-title deck-tools">
-        <button
-          type="button"
-          title="Undo the last change of the cards (Ctrl+Z)"
-          // Not `disabled`, which would drop the keyboard focus.
-          aria-disabled={!deck.canUndo}
-          onClick={() => deck.canUndo && undo()}
-        >
-          Undo
-        </button>
-        <div className="row">
-          {insteadButton('missing', 'Missing')}
-          {insteadButton('versions', 'Versions')}
-          {insteadButton('export', 'Export')}
-        </div>
-      </div>
-      <Problems problems={deck.problems} rotation={deck.rotation} />
-      <DeckPriceSummary deck={deck} />
+      ) : (
+        <>
+          <div className="row deck-title">
+            {title}
+            {closeButton}
+          </div>
+          <div className="row deck-title">
+            {count}
+            {viewButtons}
+          </div>
+          <div className="row deck-title deck-tools">
+            {undoButton}
+            {extraButtons}
+          </div>
+          <Problems problems={deck.problems} rotation={deck.rotation} />
+          <DeckPriceSummary deck={deck} />
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
-      <div ref={contents} className="deck-contents" tabIndex={-1}>
-        {instead === 'versions' ? (
-          <DeckVersions
-            deckId={deck.id}
-            onRestore={(versionId) => {
-              editor?.restore(versionId)
-              showCards()
-            }}
-          />
-        ) : instead === 'export' ? (
-          <ExportDeck deck={deck} />
-        ) : instead === 'missing' ? (
-          <MissingCards deck={deck} />
-        ) : swapping ? (
-          <SwapPrinting
-            card={swapping}
-            onSwap={(newCardId) => {
-              editor?.swap(swapping.id, newCardId)
-              showCards()
-            }}
-            onCancel={showCards}
-          />
-        ) : (
-          <>
-            {shown.length === 0 && <p>Add cards with their + button, or drag them here.</p>}
+      <div className="deck-body" onClickCapture={onClickCapture}>
+        <div ref={contents} className="deck-contents" tabIndex={-1} onScroll={savePlace}>
+          {shown.length === 0 &&
+            (layout === 'deck-only' ? (
+              <p>
+                This deck is empty.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    // This button disappears.
+                    contents.current!.focus()
+                    onShowCards()
+                  }}
+                >
+                  Show cards to add
+                </button>
+              </p>
+            ) : (
+              <p>Add cards with their + button, or drag them here.</p>
+            ))}
+          <div ref={groups} className={`deck-groups ${view}`}>
             {groupDeck(shown).map(({ kind, count, cards }) => {
               const title = kind === null ? 'Not in the card data' : kindLabel(kind)
               return (
@@ -227,7 +329,12 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
                   </h3>
                   <ul className={view === 'list' ? 'deck-list' : 'deck-images'}>
                     {cards.map((card) => (
-                      <li key={card.id} data-testid={`deck-${card.id}`}>
+                      <li
+                        key={card.id}
+                        className={card.count === 0 ? 'removed' : undefined}
+                        data-testid={`deck-${card.id}`}
+                        data-swapping={card.id === swapId || undefined}
+                      >
                         <button
                           type="button"
                           className="open-card"
@@ -242,7 +349,7 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
                         <Copies
                           card={card}
                           onRemove={() => removeOne(card)}
-                          onSwap={() => showInstead({ swap: card.id })}
+                          onSwap={() => swap(card)}
                         />
                       </li>
                     ))}
@@ -250,16 +357,72 @@ export function DeckPanel({ deck, error, active, onOpen, onClose }: Props) {
                 </section>
               )
             })}
-          </>
+          </div>
+        </div>
+        {extra && (
+          // The key starts each of them at the top.
+          <div key={typeof extra === 'string' ? extra : extra.swap} className="deck-extra">
+            {extra === 'versions' ? (
+              <DeckVersions
+                deckId={deck.id}
+                onRestore={(versionId) => {
+                  editor?.restore(versionId)
+                  showCards()
+                }}
+              />
+            ) : extra === 'export' ? (
+              <ExportDeck deck={deck} />
+            ) : extra === 'missing' ? (
+              <MissingCards deck={deck} />
+            ) : extra === 'problems' ? (
+              <Problems problems={deck.problems} rotation={deck.rotation} />
+            ) : (
+              swapping && (
+                <SwapPrinting
+                  card={swapping}
+                  onSwap={(newCardId) => {
+                    editor?.swap(swapping.id, newCardId)
+                    showCards()
+                  }}
+                  onCancel={showCards}
+                />
+              )
+            )}
+          </div>
         )}
       </div>
     </section>
   )
 }
 
+interface CheckButtonProps {
+  deck: Deck
+  pressed: boolean
+  onClick: () => void
+}
+
+/** The result of the deck check in a few words. It opens the details. */
+function CheckButton({ deck, pressed, onClick }: CheckButtonProps) {
+  const { problems, rotation } = deck
+  return (
+    <button
+      type="button"
+      className={`deck-check ${problems.length ? 'not-legal' : 'legal'}`}
+      title={
+        rotation.length ? 'Show the deck check and coming rule changes' : 'Show the deck check'
+      }
+      aria-pressed={pressed}
+      onClick={onClick}
+    >
+      {problems.length ? countLabel(problems.length, 'problem') : 'Ready'}
+      {rotation.length > 0 && <span className="not-yet-legal"> · rotation</span>}
+    </button>
+  )
+}
+
 /**
- * Why the deck cannot be played yet, and what coming rule changes take from it. Its height never changes, because the cards below would
- * otherwise move under the pointer between two clicks.
+ * Why the deck cannot be played yet, and what coming rule changes take from it. In the narrow panel its
+ * height never changes, because the cards below would otherwise move under the pointer between two clicks.
  */
 function Problems({
   problems,
@@ -293,6 +456,7 @@ function Problems({
 }
 
 function CardFacts({ card, problems }: { card: DeckCard; problems: DeckProblem[] }) {
+  const removed = card.count === 0
   const { status, reason } = card.legality
   const tooMany = problems.find(
     ({ rule, cardIds }) =>
@@ -302,7 +466,13 @@ function CardFacts({ card, problems }: { card: DeckCard; problems: DeckProblem[]
     <span title={`${card.setName} ${card.number}`}>
       {card.setCode ?? card.setName} {card.number}
       <span className="deck-flags">
-        {status !== 'legal' && !card.missing && (
+        {removed && (
+          <>
+            <span className="dot"> · </span>
+            <strong title="No longer in the deck. + adds it again.">Removed</strong>
+          </>
+        )}
+        {status !== 'legal' && !card.missing && !removed && (
           <>
             <span className="dot"> · </span>
             <span className={status} title={reason}>

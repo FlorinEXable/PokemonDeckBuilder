@@ -1,7 +1,13 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test'
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test'
 
 // Set DECK_BUILDER_EXE to test a packaged build instead of the files in out/.
 const executablePath = process.env['DECK_BUILDER_EXE']
@@ -40,6 +46,7 @@ interface FakeCard {
   regulationMark: string
   rarity?: string
   category?: string
+  energyType?: string
   stage?: string
   evolveFrom?: string
   types?: string[]
@@ -338,6 +345,7 @@ test('builds, copies, renames and deletes decks', async () => {
   await page.keyboard.press('Enter')
   await expect(panel.getByRole('heading', { name: 'Zappy' })).toBeVisible()
   await expect(page.getByTestId('deck-count')).toHaveText('0 of 60 cards')
+  await chooseLayout(page, 'Cards')
 
   // By click, quickly, and by dragging.
   await page
@@ -392,10 +400,22 @@ test('builds, copies, renames and deletes decks', async () => {
   await expect(reopened).toHaveCount(0)
 })
 
-/** Downloads the cards, then creates a deck and opens it beside the card browser. */
+type Layout = 'Cards' | 'Deck' | 'Deck only'
+
+/** Only possible while a deck is open. */
+async function chooseLayout(page: Page, layout: Layout) {
+  const button = page
+    .getByRole('group', { name: 'Layout' })
+    .getByRole('button', { name: layout, exact: true })
+  await button.click()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+}
+
+/** Downloads the cards, then creates a deck and opens it, normally beside the card browser. */
 async function openNewDeck(
   cards: NonNullable<Parameters<typeof fakeInternet>[0]>,
   withCodes = false,
+  layout: Layout = 'Cards',
 ) {
   const page = await launch()
   await expect(page.getByTestId('card-count')).toBeVisible()
@@ -406,6 +426,7 @@ async function openNewDeck(
   await page.getByLabel('New deck name').fill('Zappy')
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('deck-count')).toHaveText('0 of 60 cards')
+  await chooseLayout(page, layout)
   return page
 }
 
@@ -425,6 +446,8 @@ test('removing the last copy never reaches the next card', async () => {
   await expect(page.getByTestId('deck-count')).toHaveText('3 of 60 cards')
   await page.mouse.click(x + 5, y + 5)
   await expect(first.getByTestId('copies')).toHaveText('0')
+  await expect(first).toContainText('Removed')
+  await expect(next).not.toContainText('Removed')
   await expect(next.getByTestId('copies')).toHaveText('3')
 
   // It can be put back, and disappears once the pointer leaves.
@@ -1990,4 +2013,388 @@ test('keeps the interface away from the system', async () => {
   ).rejects.toThrow()
   await expect(page.evaluate(() => window.api.getDeckPrice('1' as never))).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
+})
+
+/** Enough different cards that the card list and the deck both scroll. */
+const MANY: FakeCard[] = Array.from({ length: 120 }, (_, index) => ({
+  localId: String(index + 101),
+  name: `Mon${String.fromCharCode(65 + Math.floor(index / 26), 65 + (index % 26))}`,
+  hp: 50,
+  regulationMark: index % 2 ? 'G' : 'H',
+}))
+
+const setSize = (width: number, height: number) =>
+  app!.evaluate(
+    ({ BrowserWindow }, [width, height]) => {
+      BrowserWindow.getAllWindows()[0]!.setSize(width!, height!)
+    },
+    [width, height],
+  )
+
+test('shows a deck in three layouts, and remembers the last one', async () => {
+  const page = await launch()
+  await expect(page.getByTestId('card-count')).toBeVisible()
+  await fakeInternet(PIKACHU)
+  await page.getByRole('button', { name: 'Download cards' }).click()
+  await expect(page.getByTestId('last-update')).toBeVisible()
+  const tab = (name: string) =>
+    page.getByRole('navigation').getByRole('button', { name, exact: true })
+  const layouts = page.getByRole('group', { name: 'Layout' })
+  const panel = page.getByRole('region', { name: 'Deck', exact: true })
+  const search = page.getByLabel('Search cards')
+  const article = page.getByRole('article', { name: 'Card' })
+  await tab('Browse cards').click()
+  await expect(search).toBeVisible()
+  await expect(layouts).toHaveCount(0)
+
+  // The first deck opens large, on the left.
+  await tab('Decks').click()
+  await page.getByLabel('New deck name').fill('Zappy')
+  await page.keyboard.press('Enter')
+  const pressed = layouts.locator('[aria-pressed="true"]')
+  await expect(pressed).toHaveText('Deck')
+  const place = (await layouts.boundingBox())!
+  const left = async (part: typeof panel) => (await part.boundingBox())!.x
+  expect(await left(panel)).toBeLessThan(await left(search))
+
+  // By click, by dragging and by keyboard.
+  const add = page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' })
+  await add.click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+  const tile = page.getByTestId('sv05-190').getByRole('button', { name: 'Pikachu, Set sv05 190' })
+  await tile.first().dragTo(panel)
+  await expect(page.getByTestId('deck-count')).toHaveText('2 of 60 cards')
+  await add.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('deck-count')).toHaveText('3 of 60 cards')
+  const inDeck = page.getByTestId('deck-sv05-190')
+  await expect(inDeck.locator('img')).toBeVisible()
+  await expect(inDeck.getByTestId('copies')).toHaveText('3')
+
+  // A card page takes the place of the card list.
+  const openCard = inDeck.getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true })
+  await openCard.click()
+  await expect(article).toBeVisible()
+  await expect(search).toBeHidden()
+  await expect(panel).toBeVisible()
+  expect(await left(panel)).toBeLessThan(await left(article))
+  await page.keyboard.press('Escape')
+  await expect(search).toBeVisible()
+
+  // In "Deck only", the side opens for the card page and closes again.
+  await layouts.getByRole('button', { name: 'Deck only' }).click()
+  expect(await layouts.boundingBox()).toEqual(place)
+  await expect(search).toBeHidden()
+  await openCard.click()
+  await expect(article).toBeVisible()
+  await expect(search).toBeHidden()
+  expect(await left(panel)).toBeLessThan(await left(article))
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(article).toHaveCount(0)
+  await expect(search).toBeHidden()
+  await expect(openCard).toBeFocused()
+
+  // It is remembered. Closing the deck leaves the card browser alone.
+  await page.reload()
+  await tab('Decks').click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(pressed).toHaveText('Deck only')
+  await page.getByRole('button', { name: 'Close deck' }).click()
+  await expect(layouts).toHaveCount(0)
+  await expect(search).toBeVisible()
+  await expect(page.getByRole('complementary', { name: 'Filters' })).toBeVisible()
+
+  // Cards chosen on another screen need the card list.
+  await tab('Decks').click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await tab('Sets').click()
+  await page.getByRole('button', { name: /Set me01/ }).click()
+  await expect(pressed).toHaveText('Deck')
+  await expect(page.getByTestId('result-count')).toHaveText('1 card')
+  await expect(page.getByText('1 filter used')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page.getByTestId('result-count')).toHaveText('3 cards')
+})
+
+test('keeps the search, the places and the open card in another layout', async () => {
+  const page = await openNewDeck(MANY)
+  await page.evaluate(async () => {
+    const [deck] = await window.api.listDecks()
+    for (let number = 101; number <= 140; number++)
+      await window.api.changeDeckCard(deck!.id, `sv05-${number}`, 1)
+  })
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('40 of 60 cards')
+  await page.getByLabel('Search cards').fill('mon')
+  await expect(page.getByTestId('result-count')).toHaveText('120 cards')
+
+  const cards = page.getByRole('region', { name: 'Cards' })
+  await cards.evaluate((element) => element.scrollTo(0, element.scrollHeight / 2))
+  const top = () =>
+    cards.evaluate((element) => {
+      const view = element.getBoundingClientRect()
+      return [...element.querySelectorAll('li')].find((item) => {
+        const { top, bottom } = item.getBoundingClientRect()
+        return bottom > view.top + 20 && top < view.bottom
+      })?.dataset['testid']
+    })
+  await expect.poll(top).toMatch(/^sv05-1[4-7]/)
+  const place = (await top())!
+  const contents = page.locator('.deck-contents')
+  const scrolled = () => contents.evaluate((element) => element.scrollTop / element.scrollHeight)
+  await contents.evaluate((element) => element.scrollTo(0, element.scrollHeight / 3))
+
+  for (const layout of ['Deck', 'Cards', 'Deck only', 'Cards', 'Deck'] as const) {
+    await chooseLayout(page, layout)
+    await expect.poll(scrolled).toBeGreaterThan(0.25)
+    await expect.poll(scrolled).toBeLessThan(0.4)
+    if (layout === 'Deck only') continue
+    await expect(page.getByTestId(place)).toBeInViewport()
+    await expect(page.getByLabel('Search cards')).toHaveValue('mon')
+  }
+
+  // The open card stays, and the card list keeps its place behind it.
+  await page.getByTestId(place).getByRole('button', { name: /^Mon/ }).click()
+  const article = page.getByRole('article', { name: 'Card' })
+  for (const layout of ['Cards', 'Deck only', 'Deck'] as const) {
+    await chooseLayout(page, layout)
+    await expect(article).toContainText('50 HP')
+  }
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByTestId(place)).toBeInViewport()
+
+  // Undo belongs to the deck, not to a layout.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('39 of 60 cards')
+})
+
+test('tunes a large deck without moving its cards', async () => {
+  const same = { name: 'Pikachu', hp: 70, regulationMark: 'H' }
+  const page = await openNewDeck(
+    [
+      { ...same, localId: '101' },
+      { ...same, localId: '190' },
+      ...MANY.slice(0, 6).map((card, index) => ({ ...card, localId: String(200 + index) })),
+    ],
+    true,
+    'Deck',
+  )
+  const add = (name: string) =>
+    page.getByRole('button', { name: `Add ${name} to the deck` }).click()
+  await add('Pikachu, Set sv05 101')
+  await add('Mega, Set me01 001')
+  await expect(page.getByTestId('deck-count')).toHaveText('2 of 60 cards')
+  const card = page.getByTestId('deck-sv05-101')
+  const trainer = page.getByTestId('deck-me01-001')
+  const minus = card.getByRole('button', { name: /^Remove one/ })
+  const plus = card.getByRole('button', { name: /^Add one/ })
+  const check = page.getByRole('button', { name: /problem/ })
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+
+  // Small groups share a row, and counts and labels move nothing.
+  const boxes = async () => [
+    await minus.boundingBox(),
+    await plus.boundingBox(),
+    await trainer.boundingBox(),
+    await undo.boundingBox(),
+    await check.boundingBox().then((box) => box && { x: box.x, y: box.y }),
+  ]
+  const before = await boxes()
+  expect((await trainer.boundingBox())!.y).toBe((await card.boundingBox())!.y)
+  for (let copy = 0; copy < 10; copy++) await plus.click()
+  await expect(card.getByTestId('copies')).toHaveText('11')
+  await expect(card).toContainText('Too many')
+  expect(await boxes()).toEqual(before)
+  for (let copy = 0; copy < 11; copy++) await minus.click()
+  await expect(card.getByTestId('copies')).toHaveText('0')
+  await expect(card.getByRole('button', { name: /^Swap/ })).toHaveCount(0)
+  expect((await boxes()).slice(0, 4)).toEqual(before.slice(0, 4))
+  // It says that it is gone, instead of showing a number of copies.
+  await expect(card.getByText('Removed')).toBeVisible()
+  await expect(card.getByTestId('copies')).toBeHidden()
+  await undo.click()
+  await expect(card).not.toContainText('Removed')
+  await expect(card.getByTestId('copies')).toHaveText('1')
+
+  // The details open beside the cards.
+  const details = page.getByRole('region', { name: 'Deck check' })
+  await expect(details).toHaveCount(0)
+  await check.click()
+  await expect(details).toContainText('Add 58 cards.')
+  await expect(card).toBeVisible()
+  await page.getByRole('button', { name: 'Export' }).click()
+  await expect(details).toHaveCount(0)
+  await expect(page.getByLabel('Deck text')).toBeVisible()
+  await expect(card).toBeVisible()
+  await page.getByLabel('Deck text').press('Escape')
+  await expect(page.getByLabel('Deck text')).toHaveCount(0)
+
+  // The last copy can be removed while its printings are shown.
+  await card.getByRole('button', { name: /^Swap printing/ }).dblclick()
+  const swap = page.getByRole('region', { name: 'Swap printing' })
+  const use = swap.getByRole('button', { name: 'Use Pikachu, Set sv05 190' })
+  await expect(use).toBeEnabled()
+  await minus.click()
+  await expect(swap).toContainText('No copies of Pikachu TEF 101 are left')
+  await expect(use).toBeDisabled()
+  await plus.click()
+  await use.click()
+  await expect(page.getByTestId('deck-sv05-190').getByTestId('copies')).toHaveText('1')
+  await expect(card).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'List', exact: true }).click()
+  await expect(trainer.locator('img')).toHaveCount(0)
+  // Each size of the deck has its own view.
+  await chooseLayout(page, 'Cards')
+  await page.getByRole('button', { name: 'Images', exact: true }).click()
+  await chooseLayout(page, 'Deck')
+  await expect(trainer.locator('img')).toHaveCount(0)
+})
+
+test('every layout works in the smallest window', async () => {
+  const page = await openNewDeck(MANY)
+  await setSize(900, 600)
+  const panel = page.getByRole('region', { name: 'Deck', exact: true })
+  await page.getByRole('button', { name: 'Add MonAA, Set sv05 101 to the deck' }).click()
+  const card = page.getByTestId('deck-sv05-101')
+  for (const layout of ['Cards', 'Deck', 'Deck only'] as const) {
+    await chooseLayout(page, layout)
+    await expect(card.getByRole('button', { name: /^Add one/ })).toBeInViewport({ ratio: 1 })
+    const outside = await panel.evaluate((element) => {
+      const { right } = element.getBoundingClientRect()
+      return [...element.querySelectorAll('button')]
+        .filter((button) => button.getBoundingClientRect().right > right)
+        .map((button) => button.textContent)
+    })
+    expect(outside).toEqual([])
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0)
+  }
+
+  // Two cards beside each other at the side. The first card of all is Mega.
+  await chooseLayout(page, 'Deck')
+  const y = async (id: string) => (await page.getByTestId(id).boundingBox())!.y
+  expect(await y('sv05-102')).toBe(await y('sv05-103'))
+  // There is no room beside the cards, so the details take their place.
+  await page.getByRole('button', { name: 'Versions' }).click()
+  await expect(page.getByLabel('Version name')).toBeInViewport()
+  await expect(card).toBeHidden()
+  await page.getByLabel('Version name').press('Escape')
+  await expect(card).toBeVisible()
+})
+
+test('a double click that opens a card in "Deck only" does not reach what moved', async () => {
+  const page = await openNewDeck(MANY)
+  await setSize(1100, 700)
+  await page.getByRole('button', { name: 'Add MonAA, Set sv05 101 to the deck' }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+  await chooseLayout(page, 'Deck only')
+  const picture = page.getByTestId('deck-sv05-101').locator('.picture')
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  const article = page.getByRole('article', { name: 'Card' })
+  const { x, y } = (await picture.boundingBox())!
+
+  await picture.dblclick({ position: { x: 20, y: 10 } })
+  await expect(article).toContainText('50 HP')
+  // The bar became higher, so Undo is now where the picture was.
+  const box = (await undo.boundingBox())!
+  expect(x + 20).toBeGreaterThan(box.x)
+  expect(x + 20).toBeLessThan(box.x + box.width)
+  expect(y + 10).toBeGreaterThan(box.y)
+  expect(y + 10).toBeLessThan(box.y + box.height)
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+  // A click of its own still works.
+  await undo.click()
+  await expect(page.getByTestId('deck-count')).toHaveText('0 of 60 cards')
+})
+
+test('the printings of a removed card do not come back with the card', async () => {
+  const same = { name: 'Pikachu', hp: 70, regulationMark: 'H' }
+  const page = await openNewDeck(
+    [
+      { ...same, localId: '101' },
+      { ...same, localId: '190' },
+    ],
+    false,
+    'Deck',
+  )
+  const add = page.getByRole('button', { name: 'Add Pikachu, Set sv05 101 to the deck' })
+  await add.click()
+  const card = page.getByTestId('deck-sv05-101')
+  const swap = page.getByRole('region', { name: 'Swap printing' })
+  await card.getByRole('button', { name: /^Swap printing/ }).click()
+  await expect(swap).toBeVisible()
+  await card.getByRole('button', { name: /^Remove one/ }).click()
+  await add.hover()
+  await expect(card).toHaveCount(0)
+  await expect(swap).toHaveCount(0)
+  await add.click()
+  await expect(card.getByTestId('copies')).toHaveText('1')
+  await expect(swap).toHaveCount(0)
+  await expect(add).toBeFocused()
+})
+
+test('the deck keeps its place while a detail hides it', async () => {
+  const page = await openNewDeck(MANY, false, 'Deck')
+  await page.evaluate(async () => {
+    const [deck] = await window.api.listDecks()
+    for (let number = 101; number <= 140; number++)
+      await window.api.changeDeckCard(deck!.id, `sv05-${number}`, 1)
+  })
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('40 of 60 cards')
+  const contents = page.locator('.deck-contents')
+  const scrolled = () =>
+    contents.evaluate((element) => element.scrollTop / (element.scrollHeight || 1))
+  const missing = page.getByRole('button', { name: 'Missing', exact: true })
+  await missing.click()
+  await contents.evaluate((element) => element.scrollTo(0, element.scrollHeight / 3))
+  await expect.poll(scrolled).toBeGreaterThan(0.3)
+
+  // Hidden by the change of the layout.
+  await chooseLayout(page, 'Cards')
+  await expect(contents).toBeHidden()
+  await missing.click()
+  await expect.poll(scrolled).toBeGreaterThan(0.25)
+  await expect.poll(scrolled).toBeLessThan(0.4)
+  // Hidden before it.
+  await missing.click()
+  await expect(contents).toBeHidden()
+  await chooseLayout(page, 'Deck')
+  await expect.poll(scrolled).toBeGreaterThan(0.25)
+  await expect.poll(scrolled).toBeLessThan(0.4)
+})
+
+test('an empty deck in "Deck only" offers the card list', async () => {
+  const page = await openNewDeck(PIKACHU, false, 'Deck only')
+  const add = page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' })
+  await expect(add).toBeHidden()
+  await page.getByRole('button', { name: 'Show cards to add' }).click()
+  await add.click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+})
+
+test('a tenth Energy does not move the next group in a low window', async () => {
+  const energy = { category: 'Energy', regulationMark: 'H' }
+  const page = await openNewDeck(
+    [
+      { ...energy, localId: '101', name: 'Basic Fire Energy', energyType: 'Basic' },
+      { ...energy, localId: '102', name: 'Mist Energy', energyType: 'Special' },
+    ],
+    false,
+    'Deck',
+  )
+  await setSize(900, 600)
+  await page.getByRole('button', { name: 'Add Mist Energy, Set sv05 102 to the deck' }).click()
+  const add = page.getByRole('button', { name: 'Add Basic Fire Energy, Set sv05 101 to the deck' })
+  for (let copy = 0; copy < 9; copy++) await add.click()
+  await expect(page.getByRole('heading', { name: 'Basic Energy (9)' })).toBeVisible()
+  const special = page.getByTestId('deck-sv05-102')
+  const before = await special.boundingBox()
+  await add.click()
+  await expect(page.getByRole('heading', { name: 'Basic Energy (10)' })).toBeVisible()
+  expect(await special.boundingBox()).toEqual(before)
 })

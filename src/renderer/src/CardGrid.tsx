@@ -10,6 +10,7 @@ import {
 import type { CardListItem, GroupedCard } from '../../shared/browse'
 import { CardTile } from './CardTile'
 import { CollectionContext } from './collectionContext'
+import type { DeckLayout } from './deckLayout'
 
 const MIN_TILE_WIDTH = 170
 const GAP = 16
@@ -28,22 +29,29 @@ interface Props {
   grouped: boolean
   /** Different for every search. Pictures that failed are tried again when it changes. */
   search: number
+  /** The grid can lose its scroll position when this changes. */
+  layout: DeckLayout
   /** Must stay the same function, or every tile is drawn again. */
   onOpen: (id: string) => void
 }
 
 /** Draws only the rows near the visible part, so thousands of cards scroll smoothly. */
-export function CardGrid({ cards, grouped, search, onOpen }: Props) {
+export function CardGrid({ cards, grouped, search, layout, onOpen }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
   /** The first card of the top row, and how much of that row is scrolled past. */
   const [place, setPlace] = useState({ card: 0, part: 0 })
+  /** Increases when the grid is on screen again. */
+  const [shown, setShown] = useState(0)
 
   useEffect(() => {
+    let hidden = false
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry!.contentRect
-      // Zero while another screen is open.
+      // Zero while something else is on screen.
       if (width > 0) setSize({ width, height })
+      if (width > 0 && hidden) setShown((last) => last + 1)
+      hidden = width === 0
     })
     observer.observe(scroller.current!)
     return () => observer.disconnect()
@@ -71,11 +79,12 @@ export function CardGrid({ cards, grouped, search, onOpen }: Props) {
   const first = firstRow * columns
   const visible = size.width > 0 ? cards.slice(first, endRow * columns) : []
 
-  // A new window size moves every card, so scroll to where the same ones are now.
+  // A new size moves every card, so scroll to where the same ones are now. Another layout can move the
+  // grid in the page, which scrolls it to the top, and a hidden grid cannot be scrolled back.
   const keepPlace = useEffectEvent(() => {
     scroller.current!.scrollTop = top
   })
-  useLayoutEffect(() => keepPlace(), [columns, rowHeight])
+  useLayoutEffect(() => keepPlace(), [columns, rowHeight, layout, shown])
 
   function onScroll(scrollTop: number) {
     // Not a move by the user. Browsers round the position.

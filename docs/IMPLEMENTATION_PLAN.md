@@ -16,7 +16,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
-| 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Not started |
+| 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Session A done, 2026-12-23. Session B not started |
 | 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
@@ -720,6 +720,26 @@ large with all cards, search and filters at the side.
 - A deck can be built from empty to 60 cards in "Cards" and in "Deck", by click and by dragging, and by keyboard.
 - Changing the layout keeps the search, the scroll position and the open card.
 - End-to-end tests cover the three layouts, the card page in each, and the smallest window.
+
+Decided in session A:
+
+- The owner decided: small groups of cards share a row; a detail replaces the deck's cards when there is no room
+  beside them; and choosing a Pokémon or a set in "Deck only" switches to "Deck".
+- The owner decided: until session B, the card list at the side has no filters. Those chosen in "Cards" still
+  apply, and a line says how many are used, with a button to clear them. Session B replaces that line.
+- The layout control is a thin row above the workspace. The layout is one setting, `deckLayout`, for all decks.
+- The bar of the large deck shows all three price lines, so that a total never hides that a price is unknown. It is
+  two or three rows high, depending on its width, but never changes because of the deck.
+- The check is a button, "Ready" or "3 problems", that opens the details. It adds "rotation" when a coming rule
+  change takes cards.
+- The large deck and the narrow panel each remember their own view, pictures or list, while the deck is open.
+- The number of copies is in the lower corner of the picture, where it hides neither the name nor the HP.
+- Pictures are 9.25rem wide, so five fit beside each other in a window of the usual size. They are smaller in a low
+  window, so that a whole card with its buttons is visible at 900 × 600.
+- The owner decided: a card reduced to 0 is faded and labelled "Removed" until it disappears, in every view.
+- When the last copy of a card is removed while its printings are shown, they stay until the pointer leaves the
+  deck, because closing them would move the cards.
+- The card grid scrolls back to its own position. The card page and the deck return to the same part of their height.
 
 ### Phase 11: Board and damage (4 sessions)
 

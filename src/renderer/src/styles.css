@@ -77,7 +77,42 @@ nav [aria-current] {
 .workspace {
   display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
+}
+
+.workspace-columns {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.layout-bar {
+  flex: none;
+  gap: 1rem;
+  justify-content: end;
+  padding: 0.25rem 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.layout-bar button {
+  padding-block: 0.15rem;
+}
+
+/* Not bold, which would make the names move. */
+.layout-bar [aria-pressed='true'] {
+  outline: 2px solid var(--bar);
+  outline-offset: -1px;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* The cards beside a large deck. */
+.workspace-columns > .side {
+  box-sizing: border-box;
+  flex: none;
+  width: 26rem;
+  border-left: 1px solid var(--line);
 }
 
 .browse-screen {
@@ -89,6 +124,26 @@ nav [aria-current] {
   display: grid;
   grid-template-columns: 16rem minmax(0, 1fr);
   height: 100%;
+}
+
+.browser.narrow {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Leaves room for two cards beside each other. */
+.narrow .toolbar,
+.narrow .card-scroller {
+  padding-inline: 0.75rem;
+}
+
+.narrow .toolbar input[type='search'] {
+  flex-basis: 100%;
+}
+
+.filters-used {
+  flex: none;
+  justify-content: space-between;
+  padding: 0 0.75rem 0.5rem;
 }
 
 aside {
@@ -697,6 +752,7 @@ fieldset select {
 }
 
 section.deck-panel {
+  container: deck / inline-size;
   display: flex;
   flex-direction: column;
   padding-bottom: 0;
@@ -720,14 +776,142 @@ section.deck-panel {
   padding-left: 1.1rem;
 }
 
+.deck-panel.large {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border-left: 0;
+}
+
+/* Every part has a fixed place and height, so that nothing moves under the pointer. */
+.deck-bar {
+  display: grid;
+  flex: none;
+  grid-template:
+    'name close' 2rem
+    'facts price' 3.75rem
+    'tools tools' 2rem / 11.5rem minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+.deck-bar button {
+  padding-block: 0.1rem;
+}
+
+.deck-bar h2 {
+  grid-area: name;
+}
+
+.deck-close {
+  grid-area: close;
+  justify-self: end;
+}
+
+.deck-facts {
+  display: flex;
+  grid-area: facts;
+  flex-direction: column;
+  gap: 0.2rem;
+  align-items: start;
+}
+
+.deck-facts > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deck-bar .deck-price {
+  grid-area: price;
+  margin: 0;
+}
+
+.deck-bar .deck-tools {
+  grid-area: tools;
+  gap: 1rem;
+}
+
+@container deck (min-width: 44rem) {
+  .deck-bar {
+    grid-template:
+      'name price close' 2rem
+      'facts price .' 2rem
+      'tools tools tools' 2rem / minmax(0, 1fr) 20rem max-content;
+    column-gap: 1.5rem;
+  }
+
+  .deck-facts {
+    flex-direction: row;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  /* A longer number must not move the check. */
+  .deck-facts [role='status'] {
+    flex: none;
+    width: 7.5rem;
+  }
+}
+
+@container deck (min-width: 64rem) {
+  .deck-bar {
+    grid-template:
+      'name price close' 2rem
+      'facts price tools' 2rem / minmax(0, 1fr) 24rem max-content;
+  }
+}
+
+.deck-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.deck-extra {
+  box-sizing: border-box;
+  flex: none;
+  width: 21rem;
+  margin-right: -1rem;
+  padding: 0 1rem 1.5rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+}
+
+/* Too little room for both, as always in the narrow panel. */
+@container deck (max-width: 44rem) {
+  .deck-contents:has(+ .deck-extra) {
+    display: none;
+  }
+
+  .deck-extra {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.deck-extra .deck-problems {
+  height: auto;
+  margin-top: 0.75rem;
+}
+
 .deck-contents {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   /* The scroll bar uses the space beside the cards. */
   margin-right: -1rem;
   padding: 0 1rem 1.5rem 0;
   overflow-y: auto;
   outline: none;
+}
+
+.deck-contents:has(+ .deck-extra) {
+  margin-right: 0;
 }
 
 .deck-panel input[type='text'] {
@@ -882,6 +1066,7 @@ section.deck-panel {
 }
 
 .swap-choices {
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
   margin-top: 0.75rem;
 }
 
@@ -892,6 +1077,126 @@ section.deck-panel {
 
 .deck-images .dot {
   display: none;
+}
+
+/* The last copy was removed. The card stays until the pointer leaves, and its label is not faded. */
+.removed .picture,
+.removed .open-card > strong {
+  opacity: 0.35;
+}
+
+/* The large deck. Small groups share a row. */
+.large .deck-groups.images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  align-content: start;
+}
+
+/* Wide enough for "Special Energy (10)", so that a longer count does not move the next group. */
+.large .deck-groups.images > section {
+  min-width: min(100%, 9.25rem);
+  max-width: 100%;
+}
+
+.large .deck-contents .deck-images {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* Five beside each other in a window of the usual size, with the cards at the side. */
+.large .deck-contents .deck-images > li {
+  --tile: 9.25rem;
+  width: var(--tile);
+}
+
+/* The smallest window, with the cards at the side. */
+@container deck (max-width: 32rem) {
+  .large .deck-contents .deck-images > li {
+    --tile: 8.25rem;
+  }
+}
+
+/* In a low window, a whole card with its buttons still fits below the bar. */
+@media (max-height: 44rem) {
+  section.deck-panel.large {
+    padding-top: 0.25rem;
+  }
+
+  .deck-bar {
+    row-gap: 0;
+    margin-bottom: 0;
+  }
+
+  .layout-bar {
+    padding-block: 0.1rem;
+  }
+
+  .large .deck-contents h3 {
+    margin-top: 0.25rem;
+  }
+
+  .large .deck-contents .deck-images > li {
+    --tile: 7.5rem;
+  }
+}
+
+.large .deck-contents .deck-images .open-card {
+  font-size: 0.85rem;
+}
+
+.large .deck-images .deck-copies {
+  justify-content: end;
+  margin-top: 0.2rem;
+}
+
+.large .deck-images .deck-copies button {
+  min-width: 2.2rem;
+  padding: 0.2rem 0.4rem;
+  font-weight: 700;
+}
+
+/* It is not there for every card, so it must not move the other two. */
+.large .deck-images .swap {
+  position: static;
+  margin-right: auto;
+}
+
+/* In the corner of the picture, where it hides neither the name nor the HP. */
+.large .deck-images .deck-copies span {
+  position: absolute;
+  top: calc(var(--tile) * 88 / 63 - 2.3rem);
+  right: 0.3rem;
+  min-width: 2rem;
+  border-radius: 1rem;
+  background: light-dark(#17692f, #7fd996);
+  color: light-dark(#fff, #111);
+  font-size: 1.2rem;
+  line-height: 2rem;
+}
+
+/* The label says it, and a number would look like copies that are still there. */
+.large .deck-images .removed .deck-copies span {
+  visibility: hidden;
+}
+
+/* The card whose printings are shown beside the deck. */
+.large .deck-images [data-swapping] .picture {
+  outline: 3px solid var(--bar);
+  outline-offset: -3px;
+}
+
+.large .deck-groups.list {
+  columns: 20rem;
+  column-gap: 2.5rem;
+}
+
+.large .deck-list li {
+  break-inside: avoid;
+}
+
+.large .deck-contents h3 {
+  break-after: avoid;
 }
 
 .import-deck {

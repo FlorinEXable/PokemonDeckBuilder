@@ -1,14 +1,17 @@
 import { useContext, useEffect, useState } from 'react'
-import type {
-  CardListItem,
-  CardQuery,
-  CardSort,
-  FilterOptions,
-  GroupedCard,
+import {
+  countFilters,
+  NO_FILTERS,
+  type CardListItem,
+  type CardQuery,
+  type CardSort,
+  type FilterOptions,
+  type GroupedCard,
 } from '../../shared/browse'
 import { CardFilters } from './CardFilters'
 import { CardGrid } from './CardGrid'
 import { CollectionContext } from './collectionContext'
+import type { DeckLayout } from './deckLayout'
 import { countLabel } from './labels'
 import { LostCopies } from './OwnedCounts'
 
@@ -32,12 +35,14 @@ interface Props {
   /** Changes when the stored cards do. */
   dataVersion: string
   query: CardQuery
+  /** It is at the side, and narrow, unless this is 'cards'. */
+  layout: DeckLayout
   onQuery: (change: (last: CardQuery) => CardQuery) => void
   onOpen: (id: string) => void
 }
 
 /** Searches the stored cards as you type. */
-export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
+export function CardBrowser({ dataVersion, query, layout, onQuery, onOpen }: Props) {
   const collection = useContext(CollectionContext)
   const [options, setOptions] = useState<FilterOptions>()
   const [results, setResults] = useState<Results>()
@@ -93,10 +98,12 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
 
   const change = (changes: Partial<CardQuery>) => onQuery((last) => ({ ...last, ...changes }))
   const count = results?.cards.length ?? 0
+  const narrow = layout !== 'cards'
+  const filters = countFilters(query)
 
   return (
-    <div className="browser">
-      <aside aria-label="Filters">
+    <div className={narrow ? 'browser narrow' : 'browser'}>
+      <aside aria-label="Filters" hidden={narrow}>
         {options && <CardFilters options={options} query={query} onChange={change} />}
       </aside>
       <div className="results">
@@ -157,6 +164,16 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
             {results?.matching !== undefined && ` (${countLabel(results.matching, 'printing')})`}
           </span>
         </div>
+        {narrow && filters > 0 && (
+          <div className="row filters-used">
+            <span title="Filters can be changed in the layout “Cards”">
+              {countLabel(filters, 'filter')} used
+            </span>
+            <button type="button" onClick={() => change(NO_FILTERS)}>
+              Clear filters
+            </button>
+          </div>
+        )}
         {error && <p role="alert">{error}</p>}
         {settingError && (
           <p role="alert">“One per card” could not be read or saved. {settingError}</p>
@@ -168,6 +185,7 @@ export function CardBrowser({ dataVersion, query, onQuery, onOpen }: Props) {
             cards={results.cards}
             grouped={results.matching !== undefined}
             search={results.search}
+            layout={layout}
             onOpen={onOpen}
           />
         )}

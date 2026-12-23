@@ -3,7 +3,7 @@ import type { Deck } from '../../shared/decks'
 import type { DeckExport } from '../../shared/deckText'
 import { CopyText } from './CopyText'
 
-/** The open deck as text for Pokémon TCG Live, in place of its cards. */
+/** The open deck as text for Pokémon TCG Live, beside its cards or in place of them. */
 export function ExportDeck({ deck }: { deck: Deck }) {
   const [result, setResult] = useState<DeckExport>()
   const [error, setError] = useState<string>()

@@ -70,6 +70,15 @@ export const NO_FILTERS: CardFilters = {
   pokemon: null,
 }
 
+/** How many filters are used. The lowest and highest HP are one filter. */
+export function countFilters(filters: CardFilters): number {
+  const { hpMin, hpMax, pokemon, ...lists } = filters
+  const used = (Object.keys(NO_FILTERS) as (keyof CardFilters)[]).filter(
+    (key) => key in lists && (filters[key] as unknown[]).length > 0,
+  ).length
+  return used + (hpMin !== null || hpMax !== null ? 1 : 0) + (pokemon !== null ? 1 : 0)
+}
+
 export const EMPTY_QUERY: CardQuery = {
   ...NO_FILTERS,
   text: '',

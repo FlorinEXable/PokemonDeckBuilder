@@ -7,7 +7,7 @@ interface Props {
   onRestore: (versionId: number) => void
 }
 
-/** Saved versions of the open deck, in place of its cards. */
+/** Saved versions of the open deck, beside its cards or in place of them. */
 export function DeckVersions({ deckId, onRestore }: Props) {
   const [versions, setVersions] = useState<DeckVersion[]>()
   const [error, setError] = useState<string>()

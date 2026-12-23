@@ -5,12 +5,13 @@ import { CardPicture } from './CardPicture'
 import { LEGALITY_LABELS } from './labels'
 
 interface Props {
+  /** Its count is 0 when the last copy was removed while this is shown beside the cards. */
   card: DeckCard
   onSwap: (newCardId: string) => void
   onCancel: () => void
 }
 
-/** The other printings of a card in the deck, in place of the deck's cards. */
+/** The other printings of a card in the deck, beside the deck's cards or in place of them. */
 export function SwapPrinting({ card, onSwap, onCancel }: Props) {
   const [printings, setPrintings] = useState<CardListItem[]>()
   const [error, setError] = useState<string>()
@@ -29,10 +30,17 @@ export function SwapPrinting({ card, onSwap, onCancel }: Props) {
 
   return (
     <section aria-label="Swap printing">
-      <p>
-        Choose a printing to replace {card.count === 1 ? 'the copy' : `all ${card.count} copies`} of{' '}
-        <strong>{card.name}</strong> {card.setCode ?? card.setName} {card.number}.
-      </p>
+      {card.count > 0 ? (
+        <p>
+          Choose a printing to replace {card.count === 1 ? 'the copy' : `all ${card.count} copies`}{' '}
+          of <strong>{card.name}</strong> {card.setCode ?? card.setName} {card.number}.
+        </p>
+      ) : (
+        <p>
+          No copies of <strong>{card.name}</strong> {card.setCode ?? card.setName} {card.number} are
+          left to replace.
+        </p>
+      )}
       <button type="button" autoFocus onClick={onCancel}>
         Cancel
       </button>
@@ -45,6 +53,7 @@ export function SwapPrinting({ card, onSwap, onCancel }: Props) {
               type="button"
               className="open-card"
               aria-label={`Use ${other.name}, ${other.setName} ${other.number}`}
+              disabled={card.count === 0}
               onClick={() => onSwap(other.id)}
             >
               <CardPicture card={other} />
