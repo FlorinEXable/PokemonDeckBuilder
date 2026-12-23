@@ -17,7 +17,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
 | 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Done, 2026-12-23 |
-| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Not started |
+| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Session A done, 2026-12-23 |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -874,6 +874,31 @@ names, and also work for new sets.
   Full Metal Lab, Gravity Mountain, Lillie's Clefairy ex, Maximum Belt, Team Rocket's Watchtower, and a coin flip.
 - No board shows a finished number while a text in play is neither recognised nor entered by hand. A test checks this
   for every stored card.
+
+Decided in session A:
+
+- Board is a screen of its own, beside Damage. The state is in `src/core/board/state.ts`, Undo in `history.ts`, the
+  list of texts in `texts.ts` and the results in `attacks.ts`. The state holds only what JSON can hold, and every card
+  in it has its name, set and number, for session B.
+- The Active Spot is beside the Bench instead of above it, so that both sides fit in a window. The details of a Pokémon
+  open at the right, above the results. Both columns scroll apart.
+- The texts are listed once per Active Pokémon, not with each attack, because they are the same for all its attacks. Each
+  gets a choice of what it does: nothing, damage before Weakness or after Resistance, HP or Weakness of the target, or
+  preventing all damage. "Never changes damage" counts for that text on the whole board.
+- What is entered counts for one attacker, one target and one number of copies. With another one, the text is not
+  counted again, so that an old amount is never used unnoticed. An amount does not follow other changes of the board,
+  such as another Energy, and the screen says so.
+- For the text of an attack, the user enters the base damage, damage counters on the target and what the attack ignores,
+  and then ticks that this is all. Until then the number has a question mark.
+- Already counted without an entry: no damage to a Tera Pokémon on the Bench, and the text of an Antique Fossil, which
+  only makes it a Pokémon. Snorlax Doll and Fossils can be placed as Pokémon.
+- An attack that a Tool gives, such as Core Memory, is listed with those of the Pokémon.
+- The warning about Energy compares only Basic Energy with the printed cost, and says so when there is Special Energy.
+  The turn is only a marker. A warning for the first turn, and costs that cards change, are for session C.
+- A board keeps a copy of each card list. When the deck changes, a button offers the new list. Changing or removing a
+  deck leaves the cards on the board.
+- Several Tools on one Pokémon are allowed, with a note, because of cards such as Rotom ex.
+- Moving with a button is there. Dragging comes in session B. Until then, a board is lost when the app closes.
 
 ### Choices to confirm for phases 9 to 11
 

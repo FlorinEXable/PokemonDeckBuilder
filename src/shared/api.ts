@@ -6,7 +6,7 @@ import type {
   FilterOptions,
   GroupedResults,
 } from './browse'
-import type { CardIssue } from './cards'
+import type { Card, CardIssue } from './cards'
 import type { Collection, DeckNeeds, OwnedCopies } from './collection'
 import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from './decks'
 import type { DeckExport, ImportCard, ImportPreview } from './deckText'
@@ -38,6 +38,8 @@ export interface AppApi {
   getFilterOptions(): Promise<FilterOptions>
   /** Null when the card is not stored. */
   getCard(id: string): Promise<CardDetails | null>
+  /** What is stored about these cards, at most MAX_CARDS_AT_ONCE. Those not stored are left out. */
+  getCards(ids: string[]): Promise<Card[]>
   getCatalog(): Promise<Catalog>
   getFormatRules(): Promise<FormatRules>
   /** The decks that would lose cards. Changes nothing. */
@@ -191,6 +193,9 @@ export type UpdateResult =
   | { status: 'cancelled' }
   | { status: 'failed'; message: string }
 
+/** More than two decks can have. */
+export const MAX_CARDS_AT_ONCE = 500
+
 /** Address of a card's picture. The main process answers it from disk or downloads it. */
 export const IMAGE_SCHEME = 'card-image'
 export function cardImageUrl(cardId: string): string {
@@ -212,6 +217,7 @@ export const CHANNELS = {
   searchGroups: 'cards:search-groups',
   getFilterOptions: 'cards:get-filter-options',
   getCard: 'cards:get',
+  getCards: 'cards:get-several',
   getCatalog: 'cards:get-catalog',
   getFormatRules: 'formats:get-rules',
   previewRuleChange: 'formats:preview-change',

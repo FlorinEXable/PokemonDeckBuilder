@@ -81,8 +81,10 @@ export function drawForTurn(game: PracticeGame): PracticeGame {
   return { ...game, drawn: [...game.drawn, next], left }
 }
 
+type Copies = Pick<DeckCard, 'id' | 'count'>
+
 /** Whether two decks have the same copies of the same printings, in any order. */
-export function sameCards(a: readonly DeckCard[], b: readonly DeckCard[]): boolean {
+export function sameCards(a: readonly Copies[], b: readonly Copies[]): boolean {
   const counts = new Map(a.map(({ id, count }) => [id, count]))
   return a.length === b.length && b.every(({ id, count }) => counts.get(id) === count)
 }

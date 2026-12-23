@@ -22,9 +22,11 @@ import type { CardDetails } from '../../shared/browse'
 import type { Attack, Card } from '../../shared/cards'
 import type { Deck, DeckCard } from '../../shared/decks'
 import type { Opponent } from '../../shared/matchups'
+import { AmountField, Check } from './AmountField'
+import { CardPicker, type CardGroup } from './CardPicker'
 import { CardPicture } from './CardPicture'
 import { CardText, EnergyIcon } from './CardText'
-import { PokemonPicker, type PokemonGroup } from './PokemonPicker'
+import { DamageSteps } from './DamageSteps'
 import { TypeModifiers } from './TypeModifiers'
 
 /** What the user enters for one attack. Amounts are kept as typed. */
@@ -339,8 +341,9 @@ export function DamageScreen({ active, deck, dataVersion }: Props) {
               : changeWeakness(attackerTypes, against.weakness),
           resistances,
           baseDamage: base,
-          attackerEffects: fromAttacker,
-          targetEffects: fromTarget,
+          attackerEffects: asEffects(fromAttacker),
+          targetEffects: asEffects(fromTarget),
+          preventedBy: null,
           onBench: against.onBench,
           ignoresWeakness: move.ignoresWeakness,
           ignoresResistance: move.ignoresResistance,
@@ -356,6 +359,9 @@ export function DamageScreen({ active, deck, dataVersion }: Props) {
     )
   }
 }
+
+/** The user enters the sum of all effects. */
+const asEffects = (amount: number) => (amount === 0 ? [] : [{ source: null, amount }])
 
 interface OutcomeProps {
   damage: number
@@ -392,25 +398,7 @@ function Outcome({ damage, steps, remainingHp }: OutcomeProps) {
         </p>
       )}
       {steps.length > 0 ? (
-        <table className="damage-steps">
-          <caption>How it is calculated</caption>
-          <thead>
-            <tr>
-              <th scope="col">Step</th>
-              <th scope="col">Change</th>
-              <th scope="col">Damage</th>
-            </tr>
-          </thead>
-          <tbody>
-            {steps.map(({ name, change, damage }) => (
-              <tr key={name}>
-                <th scope="row">{name}</th>
-                <td>{change}</td>
-                <td>{damage}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DamageSteps steps={steps} />
       ) : (
         <p className="hint">
           Weakness, Resistance and effects on damage do not count for damage counters that an attack
@@ -425,7 +413,7 @@ function Outcome({ damage, steps, remainingHp }: OutcomeProps) {
 }
 
 /** The Pokémon of a deck as one group, or nothing when it has none. */
-function getPokemon(deck: string, cards: readonly DeckCard[] = []): PokemonGroup[] {
+function getPokemon(deck: string, cards: readonly DeckCard[] = []): CardGroup[] {
   const pokemon = groupDeck(cards).find(({ kind }) => kind === 'Pokemon')?.cards
   return pokemon ? [{ deck, cards: pokemon }] : []
 }
@@ -479,7 +467,7 @@ function useCard(choice: Choice | undefined, dataVersion: string): ChosenCard {
 interface SideProps {
   title: 'Attacker' | 'Target'
   chosen: ChosenCard
-  groups: readonly PokemonGroup[]
+  groups: readonly CardGroup[]
   dataVersion: string
   onChoose: (id: string) => void
   /** Shown below the chosen card. */
@@ -504,12 +492,14 @@ function Side({ title, chosen, groups, dataVersion, onChoose, children }: SidePr
       {gone && <p>This card is no longer in the card data.</p>}
       {choosing || gone || error ? (
         <>
-          <PokemonPicker
+          <CardPicker
             label={`Find the ${title.toLowerCase()}`}
+            thing="Pokémon"
+            filters={{ kinds: ['Pokemon'] }}
             groups={groups}
             dataVersion={dataVersion}
             focus={choosing && details != null}
-            onChoose={(id) => {
+            onChoose={({ id }) => {
               onChoose(id)
               show(false)
             }}
@@ -673,62 +663,5 @@ function WeaknessChoice({ value, onChange }: WeaknessChoiceProps) {
         ))}
       </select>
     </div>
-  )
-}
-
-interface AmountFieldProps {
-  label: string
-  value: string
-  /** The amount must be a multiple of this. */
-  step?: number
-  /** Whether it can be below 0. */
-  signed?: boolean
-  onChange: (value: string) => void
-}
-
-function AmountField({ label, value, step, signed, onChange }: AmountFieldProps) {
-  const field = useId()
-  const wrong = parseAmount(value, { step, signed }) === null
-  return (
-    <>
-      <div className="damage-field">
-        <label htmlFor={field}>{label}</label>
-        <input
-          id={field}
-          type="text"
-          maxLength={5}
-          autoComplete="off"
-          value={value}
-          aria-invalid={wrong}
-          aria-describedby={wrong ? `${field}-error` : undefined}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      </div>
-      {wrong && (
-        <p id={`${field}-error`} className="hint not-legal">
-          {step === 1 ? 'Enter a whole number.' : 'Enter a multiple of 10, such as 30'}
-          {step !== 1 && (signed ? ' or −30.' : '.')}
-        </p>
-      )}
-    </>
-  )
-}
-
-interface CheckProps {
-  label: string
-  checked: boolean
-  onChange: (checked: boolean) => void
-}
-
-function Check({ label, checked, onChange }: CheckProps) {
-  return (
-    <label className="damage-check">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      {label}
-    </label>
   )
 }

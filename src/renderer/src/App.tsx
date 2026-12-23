@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { AppStatus, CardStatus } from '../../shared/api'
 import { EMPTY_QUERY, type CardFilters } from '../../shared/browse'
+import { BoardScreen } from './BoardScreen'
 import { CardBrowser } from './CardBrowser'
 import { CardPage } from './CardPage'
 import { CardUpdate } from './CardUpdate'
@@ -27,6 +28,7 @@ type Screen =
   | 'odds'
   | 'practice'
   | 'matchups'
+  | 'board'
   | 'damage'
   | 'format'
   | 'data'
@@ -211,6 +213,7 @@ export function App() {
           {tab('odds', 'Odds', !hasCards)}
           {tab('practice', 'Practice', !hasCards)}
           {tab('matchups', 'Matchups', !hasCards)}
+          {tab('board', 'Board', !hasCards)}
           {tab('damage', 'Damage', !hasCards)}
           {tab('format', 'Rotation', !hasCards)}
           {tab('data', 'Card data')}
@@ -290,6 +293,9 @@ export function App() {
               dataVersion={dataVersion}
               onChooseDeck={() => setChosen('decks')}
             />
+          </main>
+          <main className="board-main" hidden={screen !== 'board'}>
+            <BoardScreen active={screen === 'board'} dataVersion={dataVersion} />
           </main>
           <main className="catalog-screen" hidden={screen !== 'damage'}>
             <DamageScreen active={screen === 'damage'} deck={deck.deck} dataVersion={dataVersion} />

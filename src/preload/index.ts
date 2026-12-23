@@ -19,6 +19,7 @@ const api: AppApi = {
   searchGroups: (query) => ipcRenderer.invoke(CHANNELS.searchGroups, query),
   getFilterOptions: () => ipcRenderer.invoke(CHANNELS.getFilterOptions),
   getCard: (id) => ipcRenderer.invoke(CHANNELS.getCard, id),
+  getCards: (ids) => ipcRenderer.invoke(CHANNELS.getCards, ids),
   getCatalog: () => ipcRenderer.invoke(CHANNELS.getCatalog),
   getFormatRules: () => ipcRenderer.invoke(CHANNELS.getFormatRules),
   previewRuleChange: (change) => ipcRenderer.invoke(CHANNELS.previewRuleChange, change),

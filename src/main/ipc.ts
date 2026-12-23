@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
 import {
   CHANNELS,
+  MAX_CARDS_AT_ONCE,
   SETTING_KEYS,
   type AppStatus,
   type CardStatus,
@@ -75,6 +76,7 @@ const cardQuery: z.ZodType<CardQuery> = z.strictObject({
   pokemon: z.string().max(100).nullable(),
 })
 const cardId = z.string().max(100)
+const cardIds = z.array(cardId).max(MAX_CARDS_AT_ONCE)
 const deckId = z.number().int().positive()
 const versionId = z.number().int().positive()
 const opponentId = z.number().int().positive()
@@ -145,6 +147,9 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     browser.searchGroups(cardQuery.parse(query)),
   )
   ipcMain.handle(CHANNELS.getCard, (_event, id: unknown) => browser.getDetails(cardId.parse(id)))
+  ipcMain.handle(CHANNELS.getCards, (_event, ids: unknown) =>
+    cardIds.parse(ids).flatMap((id) => getCard(databases.cards, id)?.card ?? []),
+  )
   ipcMain.handle(CHANNELS.getCatalog, () => browser.getCatalog())
   ipcMain.handle(CHANNELS.getFilterOptions, () => getFilterOptions(databases.cards))
   const decks = createDeckStore(databases.user, browser.listForDeck, browser.getComingRules)

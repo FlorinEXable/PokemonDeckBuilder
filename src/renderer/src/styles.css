@@ -1518,7 +1518,7 @@ section.deck-panel {
   width: 100%;
 }
 
-.found-pokemon {
+.found-cards {
   max-height: 22rem;
   margin: 0.5rem 0;
   padding: 0;
@@ -1526,14 +1526,14 @@ section.deck-panel {
   list-style: none;
 }
 
-.found-pokemon button {
+.found-cards button {
   display: flex;
   flex-direction: column;
   width: 100%;
   text-align: start;
 }
 
-.found-pokemon span {
+.found-cards span {
   font-size: 0.85rem;
 }
 
@@ -1621,6 +1621,386 @@ section.deck-panel {
 .damage-opponent {
   flex-wrap: wrap;
   margin-top: 0.75rem;
+}
+
+/* The board */
+
+.board-main {
+  flex: 1;
+  min-height: 0;
+}
+
+/* The board and the results scroll apart, so that the damage stays in sight. */
+.board-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 32%, 28rem);
+  height: 100%;
+}
+
+.board,
+.board-column {
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem 1rem 1.5rem;
+  overflow-y: auto;
+}
+
+.board:focus {
+  outline: none;
+}
+
+.board-column {
+  border-left: 1px solid var(--line);
+}
+
+.board-bar {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.board button,
+.board select {
+  padding: 0.15rem 0.5rem;
+}
+
+.board [aria-disabled='true'],
+.board-column [aria-disabled='true'] {
+  opacity: 0.4;
+}
+
+.board-bar [aria-pressed='true'] {
+  outline: 2px solid var(--bar);
+  outline-offset: -1px;
+}
+
+.board-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.4rem 0;
+}
+
+.board-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+  font-size: 0.85rem;
+}
+
+.board-facts p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.board-facts input {
+  width: 3rem;
+}
+
+.board-deck {
+  display: flex;
+  flex: 1 1 10rem;
+  gap: 0.4rem;
+  align-items: center;
+  font-weight: 600;
+}
+
+.board-deck select {
+  flex: 1;
+  min-width: 0;
+  max-width: 18rem;
+}
+
+.board-places {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.board-bench {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-active {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 7.5rem;
+}
+
+.board-active > span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.board-active > :last-child {
+  flex: 1;
+}
+
+.board-empty {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 9.5rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.5rem;
+  background: none;
+  color: inherit;
+}
+
+.board-empty:hover {
+  border-color: currentColor;
+}
+
+.board-pokemon {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 9.5rem;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.board-pokemon[data-open] {
+  outline: 2px solid var(--bar);
+}
+
+.board .board-pokemon .open-card {
+  align-items: center;
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+.board-pokemon .picture {
+  width: 4.2rem;
+}
+
+.board-active .picture {
+  width: 5.2rem;
+}
+
+.board-pokemon .open-card strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One line is always there, so that the first Energy moves nothing. */
+.board-attached {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  justify-content: center;
+  min-height: 1.4rem;
+  margin-bottom: auto;
+}
+
+.board-chip {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-chip.condition {
+  border-color: currentColor;
+  color: light-dark(#7a5200, #f0c060);
+  font-weight: 600;
+}
+
+.board-damage {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.board .board-damage button {
+  padding: 0 0.45rem;
+}
+
+/* The smallest window still has five Bench places beside the Active Spot. */
+@media (max-width: 64rem) {
+  .board {
+    padding-inline: 0.5rem;
+  }
+
+  .board-places {
+    gap: 0.4rem;
+  }
+
+  .board-bench {
+    gap: 0.3rem;
+  }
+
+  .board-active {
+    width: 6.6rem;
+  }
+}
+
+/* Leaves room for "120/320" in the smallest window. */
+@media (max-width: 64rem) {
+  .board-pokemon {
+    padding: 0.2rem 0.1rem;
+  }
+
+  .board-damage {
+    font-size: 0.7rem;
+  }
+
+  .board .board-damage button {
+    padding: 0 0.25rem;
+  }
+}
+
+.board-stadium {
+  justify-content: center;
+  min-height: 3.5rem;
+}
+
+.board-stadium .picture {
+  width: 2.5rem;
+  border-radius: 0.2rem;
+}
+
+.board-panel {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid var(--line);
+}
+
+.board-column h2 {
+  margin: 0.5rem 0;
+}
+
+.board-column h2:focus {
+  outline: none;
+}
+
+.board-column h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.board-list-title {
+  justify-content: space-between;
+}
+
+.board-actions {
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+.board-conditions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+}
+
+.board-column input[type='search'] {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.board-column .damage-field input {
+  flex: none;
+  width: 4rem;
+}
+
+.board-column .damage-field select {
+  min-width: 0;
+}
+
+.board-copies {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-copies li {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.15rem 0;
+}
+
+.board-copies span {
+  flex: 1;
+  min-width: 0;
+}
+
+.board-copies button {
+  padding: 0 0.5rem;
+}
+
+.board-copies strong {
+  min-width: 1.2rem;
+  text-align: center;
+}
+
+.board-attack {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.board-attack p,
+.board-texts p {
+  margin: 0.25rem 0;
+}
+
+.board-attack-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  align-items: center;
+}
+
+.board-attack-title output {
+  margin-left: auto;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.board-texts ul {
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  list-style: none;
+}
+
+.board-texts li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.board-texts li > .hint {
+  display: block;
+  margin: 0;
+}
+
+.board-texts li > select {
+  display: block;
+  width: 100%;
 }
 
 /* Matchups */
