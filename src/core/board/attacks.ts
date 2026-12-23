@@ -25,6 +25,7 @@ import {
   type Question,
 } from './attackTexts'
 import {
+  applyDamage,
   findPokemon,
   findTarget,
   NEW_ATTACK_ENTRY,
@@ -203,8 +204,8 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
   if (
     applying(view, 'attacks of the Bench').some(({ effect, place }) => effect.by(attacking, place))
   ) {
-    for (const benched of view.pokemon) {
-      if (benched.side !== side || benched.isActive) continue
+    const bench = view.pokemon.filter((shown) => shown.side === side && !shown.isActive)
+    for (const benched of withOtherAttacks(bench)) {
       for (const attack of benched.card?.attacks ?? []) {
         all.push({ attack, from: benched.name, toolProblem: null })
       }
@@ -213,7 +214,8 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
   // An attack such as "Night Joker" does what another one does, for its own cost.
   for (const { attack, toolProblem } of [...all]) {
     const read = readAttack(attack)
-    for (const other of copiesFrom(read, placeOf(view, attacking, attack)) ?? []) {
+    const others = copiesFrom(read, placeOf(view, attacking, attack)) ?? []
+    for (const other of withOtherAttacks(others)) {
       for (const copied of other.card?.attacks ?? []) {
         if (copiesFrom(readAttack(copied), placeOf(view, attacking, copied))) continue
         all.push({
@@ -254,9 +256,20 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
         : stored
     const { cost, anyLess, changes } = costs[index]!
     const duel = beforeDamage(now, read, cards)
-    const { outcome, highest, unlimited, questions } = answer(entry, (ask) =>
-      workOut(attack, read, entry, texts, duel, cost, ask),
-    )
+    const { outcome, highest, unlimited, questions } = answer(entry, (ask) => {
+      /** The next hits have the same answers, and ask nothing. */
+      const given = new Map<string, number>()
+      const first = workOut(attack, read, entry, texts, duel, cost, (question) => {
+        const value = ask(question)
+        given.set(question.key, value)
+        return value
+      })
+      // Other attacks do the same damage every time.
+      if (!first.known || !/damage counter/.test(attack.effect ?? '')) return first
+      const again = (next: Duel) =>
+        workOut(attack, read, entry, texts, next, cost, ({ key, min }) => given.get(key) ?? min)
+      return { ...first, hits: countHits(first, duel, cards, again) }
+    })
     return {
       key,
       attack,
@@ -359,6 +372,44 @@ function beforeDamage(now: Duel, read: AttackText, cards: Cards): Duel {
     switchedIn: onBench && isActive,
     effects: findPairEffects(changed, attacking, hit, !isActive, () => {}),
   }
+}
+
+/** One of each, because copies of a Pokémon have the same attacks. */
+const withOtherAttacks = (pokemon: readonly PokemonView[]): PokemonView[] => [
+  ...new Map(
+    pokemon.map((shown) => [JSON.stringify([shown.name, shown.card?.attacks]), shown]),
+  ).values(),
+]
+
+/** The hits to Knock Out when each one can change the damage of the next, by its damage counters. */
+function countHits(
+  first: KnownOutcome,
+  duel: Duel,
+  cards: Cards,
+  hitAgain: (duel: Duel) => AttackOutcome,
+): number | null {
+  if (!first.hits) return first.hits
+  let last = first
+  let now = duel
+  let hits = 1
+  while (last.hits !== 1) {
+    const { target, view, attacker, onBench } = now
+    // Without more damage, it never Knocks Out.
+    if (!target || !last.applied) return null
+    const board = applyDamage(view.board, target.key, last.applied)
+    if (board === view.board) return null
+    const changed = viewBoard(board, cards)
+    const attacking = viewOf(changed, findPokemon(board, attacker.pokemon.key)!.pokemon)!
+    const { pokemon } = findPokemon(board, target.key)!
+    const hit = viewOf(changed, pokemon)
+    const effects = findPairEffects(changed, attacking, hit, onBench, () => {})
+    now = { ...now, view: changed, attacker: attacking, target: pokemon, hit, effects }
+    const next = hitAgain(now)
+    if (!next.known) return null
+    last = next
+    hits++
+  }
+  return hits
 }
 
 /** Tries every possible answer to the questions that the user has not answered. */

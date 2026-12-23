@@ -980,7 +980,10 @@ Decided in session D:
   its remaining HP is 50", counts the damage counters for that.
 - An attack that changes the board before its damage is calculated on the changed board: without the discarded Tools, or
   with the chosen Benched Pokémon as the Active one. The board on the screen stays as it is.
-- An attack that uses another one, such as Night Joker, lists the attacks it can use, for its own cost.
+- An attack that uses another one, such as Night Joker, lists the attacks it can use, for its own cost. Copies of a
+  Pokémon are listed once.
+- The hits to Knock Out of an attack that mentions damage counters are counted one by one, because each hit can change the
+  next. The answers stay the same for every hit. Other attacks do the same damage every time.
 - **What an attack of the last turn still does is not in the number.** An example is "During your next turn, attacks used
   by this Pokémon do 100 more damage". The board does not know which attack was used, so a note says so and the user can
   enter the effect under "Attacks of the last turn". The number has no question mark without it. Only the

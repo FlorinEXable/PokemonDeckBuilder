@@ -2655,7 +2655,6 @@ test('works out attacks from their texts, and asks what the board does not hold'
   await last.getByLabel('What it does').selectOption('Changes the damage, before Weakness')
   await last.getByLabel('Amount, + or −').fill('50')
   await expect(damage).toHaveText('110')
-  if (process.env['SHOT']) await page.screenshot({ path: process.env['SHOT'] })
 
   await setSize(900, 600)
   for (const name of ['.board', '.board-column']) {

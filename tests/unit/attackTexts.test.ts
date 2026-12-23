@@ -183,6 +183,61 @@ const CARDS = [
       'If you go first, you can use this attack during your first turn. Discard your hand and draw 5 cards.',
     ],
   ]),
+  pokemon('Ursaluna', 'Fighting', 150, [
+    [
+      '100+',
+      "This attack does 30 more damage for each damage counter on your opponent's Active Pokémon.",
+    ],
+    [
+      '260',
+      "If your opponent's Active Pokémon already has any damage counters on it, this attack's base damage is 30.",
+    ],
+    ['', "Double the number of damage counters on each of your opponent's Pokémon."],
+    [
+      '',
+      "Move all damage counters from 1 of your Benched Pokémon to your opponent's Active Pokémon.",
+    ],
+  ]),
+  pokemon('Krookodile', 'Fighting', 170, [
+    [
+      '120+',
+      'If your opponent has 3 or fewer cards in their hand, this attack does 120 more damage.',
+    ],
+    [
+      '90+',
+      'If your opponent has 4 or fewer Prize cards remaining, this attack does 90 more damage.',
+    ],
+    ['40+', 'If you have exactly 6 Prize cards remaining, this attack does 200 more damage.'],
+    ['230', "Discard a Stadium in play. If you can't, this attack does nothing."],
+    [
+      '150',
+      "This attack's damage isn't affected by Weakness or Resistance, or by any effects on your opponent's Active Pokémon.",
+    ],
+    [
+      '100+',
+      'If you played a Future Supporter card from your hand during this turn, this attack does 100 more damage.',
+    ],
+    [
+      '30×',
+      "This attack does 30 damage for each {C} in your opponent's Active Pokémon's Retreat Cost.",
+    ],
+    [
+      '200+',
+      "If this Pokémon has at least 2 extra Energy attached (in addition to this attack's cost), this attack does 130 more damage.",
+      ['Fire', 'Fire', 'Fire'],
+    ],
+    [
+      '130',
+      'If this Pokémon has any damage counters on it, this attack can be used for {D}.',
+      ['Darkness', 'Darkness', 'Colorless'],
+    ],
+  ]),
+  card("Professor Turo's Scenario", {
+    category: 'Trainer',
+    trainerType: 'Supporter',
+    tags: ['Future'],
+    effect: 'Put 1 of your Pokémon in play into your hand.',
+  }),
   card('Brave Bangle', {
     category: 'Trainer',
     trainerType: 'Tool',
@@ -369,7 +424,89 @@ describe('the target', () => {
   })
 })
 
+describe('the hits to Knock Out', () => {
+  const hits = (board: Board, name: string) => {
+    const { outcome } = find(board, name)
+    return outcome.known && outcome.hits
+  }
+
+  it('count that damage counters change the next hit', () => {
+    const board = duel('Ursaluna', 'Dragapult ex')
+    // 100 and 400, on 320 HP.
+    expect(range(board, 'Ursaluna 1')).toEqual([100])
+    expect(hits(board, 'Ursaluna 1')).toBe(2)
+    // 260, 30 and 30.
+    expect(range(board, 'Ursaluna 2')).toEqual([260])
+    expect(hits(board, 'Ursaluna 2')).toBe(3)
+    // 40, 80 and 160 more, on the 40 that are there.
+    expect(hits(setCounters(board, 2, 4), 'Ursaluna 3')).toBe(3)
+    expect(hits(board, 'Ursaluna 3')).toBeNull()
+  })
+
+  it('stay the same for other attacks', () => {
+    expect(hits(duel('Greninja', 'Dragapult ex'), 'Greninja 1')).toBe(3)
+  })
+})
+
+describe('a condition or an amount', () => {
+  const board = duel('Krookodile', 'Dragapult ex')
+
+  it('compares the numbers of the right player', () => {
+    const hand = (cards: number) => setNumber(board, 'opponent', 'hand', cards)
+    expect(range(hand(3), 'Krookodile 1')).toEqual([240])
+    expect(range(hand(4), 'Krookodile 1')).toEqual([120])
+    expect(range(setNumber(board, 'opponent', 'prizes', 4), 'Krookodile 2')).toEqual([180])
+    expect(range(setNumber(board, 'you', 'prizes', 4), 'Krookodile 2')).toEqual([90])
+    expect(range(setNumber(board, 'opponent', 'prizes', 4), 'Krookodile 3')).toEqual([240])
+    expect(range(setNumber(board, 'you', 'prizes', 4), 'Krookodile 3')).toEqual([40])
+  })
+
+  it('makes the attack do nothing when it cannot be done', () => {
+    expect(range(board, 'Krookodile 4')).toEqual([0])
+    expect(range(setStadium(board, ref('Community Center')), 'Krookodile 4')).toEqual([230])
+  })
+
+  it('can ignore effects on the target', () => {
+    const armed = attach(board, 2, 'tools', ref('Brave Bangle'))
+    expect(range(armed, 'Krookodile 5')).toEqual([150])
+    expect(range(armed, 'Krookodile 1')).toEqual([90])
+  })
+
+  it('looks at the Trainers played this turn', () => {
+    const scenario = ref("Professor Turo's Scenario")
+    expect(range(board, 'Krookodile 6')).toEqual([100])
+    expect(range(addToPile(board, 'you', 'played', scenario), 'Krookodile 6')).toEqual([200])
+    expect(range(addToPile(board, 'opponent', 'played', scenario), 'Krookodile 6')).toEqual([100])
+  })
+
+  it('counts the Retreat Cost, extra Energy and damage counters', () => {
+    expect(range(board, 'Krookodile 7')).toEqual([30])
+    expect(range(withEnergy(board, 1, 'Basic Fire Energy', 4), 'Krookodile 8')).toEqual([200])
+    expect(range(withEnergy(board, 1, 'Basic Fire Energy', 5), 'Krookodile 8')).toEqual([330])
+    const hurt = setCounters(duel('Ursaluna', 'Dragapult ex'), 2, 4)
+    expect(range(hurt, 'Ursaluna 2')).toEqual([30])
+    expect(range(hurt, 'Ursaluna 3')).toEqual([40])
+    const benched = add(duel('Ursaluna', 'Dragapult ex'), 'you', 'bench', 'Tangela')
+    expect(range(setCounters(benched, 3, 5), 'Ursaluna 4')).toEqual([50])
+  })
+
+  it('can change the cost', () => {
+    expect(find(board, 'Krookodile 9').cost).toEqual(['Darkness', 'Darkness', 'Colorless'])
+    expect(find(setCounters(board, 1, 1), 'Krookodile 9').cost).toEqual(['Darkness'])
+  })
+})
+
 describe('other attacks', () => {
+  it('are listed once for copies of a Pokémon', () => {
+    const one = add(duel("N's Zoroark ex"), 'you', 'bench', "N's Reshiram")
+    const { attacks } = findAttacks(add(one, 'you', 'bench', "N's Reshiram"), 'you', cards)
+    expect(attacks.map(({ attack }) => attack.name)).toEqual([
+      "N's Zoroark ex 1",
+      "N's Reshiram 1",
+      "N's Reshiram 2",
+    ])
+  })
+
   it('can be used by an attack that copies them, for its own cost', () => {
     const board = add(duel("N's Zoroark ex"), 'you', 'bench', "N's Reshiram")
     expect(find(board, "N's Zoroark ex 1").outcome).toMatchObject({ known: false })
