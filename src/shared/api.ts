@@ -14,6 +14,7 @@ import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from '.
 import type { DeckExport, ImportCard, ImportPreview } from './deckText'
 import type { FormatRules, RuleChange } from './legality'
 import type { Matchup, MatchupSummary, MatchupText, NewGame, Opponent } from './matchups'
+import type { BanEntry, RuleSet } from './ruleSets'
 import type {
   DeckPrice,
   PriceDownloadResult,
@@ -50,6 +51,17 @@ export interface AppApi {
   saveRuleChange(change: RuleChange): Promise<void>
   /** Removes a change the user entered. */
   deleteRuleChange(from: string): Promise<void>
+  /** The user's own tournament rules, by name. */
+  listRuleSets(): Promise<RuleSet[]>
+  /** Tells what a banlist bans. Saves nothing. */
+  previewBanlist(banlist: string): Promise<BanEntry[]>
+  /** Returns the id of the new rules. */
+  createRuleSet(name: string, banlist: string): Promise<number>
+  updateRuleSet(id: number, name: string, banlist: string): Promise<void>
+  /** Returns to Standard if these rules were in use. */
+  deleteRuleSet(id: number): Promise<void>
+  /** Makes the whole app follow these rules. Null returns to Standard. */
+  chooseRuleSet(id: number | null): Promise<void>
   /** Last changed first. */
   listDecks(): Promise<DeckSummary[]>
   /** Null when the deck does not exist. */
@@ -237,6 +249,12 @@ export const CHANNELS = {
   previewRuleChange: 'formats:preview-change',
   saveRuleChange: 'formats:save-change',
   deleteRuleChange: 'formats:delete-change',
+  listRuleSets: 'rule-sets:list',
+  previewBanlist: 'rule-sets:preview-banlist',
+  createRuleSet: 'rule-sets:create',
+  updateRuleSet: 'rule-sets:update',
+  deleteRuleSet: 'rule-sets:delete',
+  chooseRuleSet: 'rule-sets:choose',
   listDecks: 'decks:list',
   getDeck: 'decks:get',
   createDeck: 'decks:create',

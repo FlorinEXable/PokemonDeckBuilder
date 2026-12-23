@@ -25,6 +25,13 @@ const api: AppApi = {
   previewRuleChange: (change) => ipcRenderer.invoke(CHANNELS.previewRuleChange, change),
   saveRuleChange: (change) => ipcRenderer.invoke(CHANNELS.saveRuleChange, change),
   deleteRuleChange: (from) => ipcRenderer.invoke(CHANNELS.deleteRuleChange, from),
+  listRuleSets: () => ipcRenderer.invoke(CHANNELS.listRuleSets),
+  previewBanlist: (banlist) => ipcRenderer.invoke(CHANNELS.previewBanlist, banlist),
+  createRuleSet: (name, banlist) => ipcRenderer.invoke(CHANNELS.createRuleSet, name, banlist),
+  updateRuleSet: (id, name, banlist) =>
+    ipcRenderer.invoke(CHANNELS.updateRuleSet, id, name, banlist),
+  deleteRuleSet: (id) => ipcRenderer.invoke(CHANNELS.deleteRuleSet, id),
+  chooseRuleSet: (id) => ipcRenderer.invoke(CHANNELS.chooseRuleSet, id),
   listDecks: () => ipcRenderer.invoke(CHANNELS.listDecks),
   getDeck: (id) => ipcRenderer.invoke(CHANNELS.getDeck, id),
   createDeck: (name) => ipcRenderer.invoke(CHANNELS.createDeck, name),

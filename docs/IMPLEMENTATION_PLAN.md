@@ -18,6 +18,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
 | 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Done, 2026-12-23 |
 | 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Done, 2026-12-23 |
+| 12. Custom rules | Tournaments with their own banlist, followed by the whole app | Done, 2026-12-23 |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -139,6 +140,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
   stays readable even if a card id changes
 - `deck_versions`, `deck_version_cards`: saved snapshots of a deck, with the same card columns
 - `format_overrides`: the user's own rule changes: format, date and legal marks
+- `rule_sets`: the user's own tournament rules: name, banlist as it was written, and whether it is in use
 - `opponents`, `opponent_cards`: opposing decks, with an optional card list in the same columns
 - `matchups`: the plan and notes of one deck against one opposing deck
 - `games`: deck, opposing deck, date, result, who went first if entered, and a note
@@ -993,6 +995,25 @@ Decided in session D:
 - An attack that counts the Retreat Cost of the target asks for it when a card in play may change it.
 - The live test checks every stored attack: a text that is not recognised always marks the number, and a sentence that
   the reader calls harmless must not have wording that changes damage.
+
+### Phase 12: Custom rules (1 session)
+
+Asked for by the owner on 2026-12-23, for a local tournament that bans the strongest cards of Standard.
+
+- The Custom rules screen keeps any number of rule sets. Each one is Standard with a banlist on top. One of them, or
+  Standard, is in use, and every screen follows it. The header then has a menu to switch.
+- "Show legal cards" uses the rules and opens the card list with only the legal cards.
+- The banlist is the text that the organisers wrote, one card per line. It is saved as it is and read again after each
+  card update, so new printings of a banned card are banned too.
+- A name bans every card with exactly that name. "Latias" does not ban Latias ex. The screen points out an "ex" that is
+  still allowed, and offers to ban it.
+- An Ability or attack in brackets bans only the cards that have it, as in "Banette (Hide 'n' Sneak)". When a name bans
+  several different cards, the screen offers this for each of them that has a move of its own among the playable ones.
+- A name that is not found bans nothing. The app suggests names with an owner, such as Marnie's Grimmsnarl ex, and names
+  with a typing error. It never bans a suggestion by itself.
+- Bans of a rule set do not change which printings count as owned, or are offered as missing cards.
+- The Rotation screen shows the official rules without the rule set. Its preview of decks does take the bans into account.
+- Only bans can be entered. Other marks, extra allowed cards and other limits on copies are not possible yet.
 
 ### Choices to confirm for phases 9 to 11
 

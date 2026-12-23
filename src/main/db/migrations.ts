@@ -224,4 +224,12 @@ export const userMigrations: Migrations = [
      version    INTEGER NOT NULL, -- which form the state has
      state      TEXT NOT NULL -- Board as JSON, with a copy of both card lists
    ) STRICT;`,
+  // The banlist stays as it was written, so that it also bans printings that are released later.
+  `CREATE TABLE rule_sets (
+     id         INTEGER PRIMARY KEY,
+     name       TEXT NOT NULL,
+     banlist    TEXT NOT NULL,
+     active     INTEGER NOT NULL CHECK (active IN (0, 1)), -- 1 for the one in use
+     created_at TEXT NOT NULL
+   ) STRICT;`,
 ]

@@ -25,6 +25,7 @@ import type { DeckLayout } from './deckLayout'
 import { DeckPriceSummary } from './DeckPriceSummary'
 import { DeckVersions } from './DeckVersions'
 import { ExportDeck } from './ExportDeck'
+import { FormatContext } from './formatContext'
 import { countLabel, formatDate, kindLabel, LEGALITY_LABELS } from './labels'
 import { MissingCards } from './MissingCards'
 import { SwapPrinting } from './SwapPrinting'
@@ -413,14 +414,15 @@ function Problems({
   problems: DeckProblem[]
   rotation: RotationWarning[]
 }) {
+  const format = useContext(FormatContext)
   return (
     // The keyboard can scroll it.
     <section className="deck-problems" aria-label="Deck check" tabIndex={0}>
       {problems.length === 0 ? (
-        <strong className="legal">Ready to play in Standard</strong>
+        <strong className="legal">Ready to play in {format}</strong>
       ) : (
         <>
-          <strong className="not-legal">Not ready to play in Standard</strong>
+          <strong className="not-legal">Not ready to play in {format}</strong>
           <ul>
             {problems.map(({ message }) => (
               <li key={message}>{message}</li>

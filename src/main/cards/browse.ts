@@ -67,7 +67,7 @@ export function createCardBrowser(
   function prepare(): Prepared {
     const date = today()
     const format = getFormat()
-    const key = `${date} ${getDataVersion(db)} ${JSON.stringify(format.periods)}`
+    const key = `${date} ${getDataVersion(db)} ${JSON.stringify(format)}`
     if (cached?.key === key) return cached
 
     const data = getLegalityData(db)

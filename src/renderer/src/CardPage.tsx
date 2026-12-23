@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { sortVariants } from '../../core/collection'
 import { formatDamage } from '../../core/damage'
 import type { CardDetails, CardListItem, EvolutionStep } from '../../shared/browse'
@@ -8,6 +8,7 @@ import { CardPicture } from './CardPicture'
 import { CardPrices } from './CardPrices'
 import { CardText, EnergyIcon } from './CardText'
 import { CardTile } from './CardTile'
+import { FormatContext } from './formatContext'
 import { capitalize, formatDate, kindLabel, LEGALITY_LABELS, variantLabel } from './labels'
 import { OwnedCounts } from './OwnedCounts'
 import { TypeModifiers } from './TypeModifiers'
@@ -77,6 +78,7 @@ interface DetailsProps extends Pick<Props, 'onOpen' | 'onReplace'> {
 }
 
 function Details({ details, onOpen, onReplace }: DetailsProps) {
+  const format = useContext(FormatContext)
   const { card, set, legality, printings, sameName, evolution } = details
   return (
     <>
@@ -116,7 +118,7 @@ function Details({ details, onOpen, onReplace }: DetailsProps) {
                 <Fact label="Retreat Cost">{card.retreat ?? 'Unknown'}</Fact>
               </>
             )}
-            <Fact label="Standard">
+            <Fact label={format}>
               <span className={legality.status}>{LEGALITY_LABELS[legality.status]}</span>.{' '}
               {legality.reason}.
             </Fact>

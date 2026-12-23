@@ -4,13 +4,23 @@ import type { Format, FormatRules, RuleChange } from '../shared/legality'
 import type { Databases } from './db/databases'
 import { deleteRuleChange, listRuleChanges, saveRuleChange } from './db/formatOverrides'
 
-/** Joins the rules that come with the app and the user's own changes to them. */
-export function createFormatRules(user: Databases['user'], base: Format, today: () => string) {
-  const getFormat = () => addRuleChanges(base, listRuleChanges(user, base.id))
+/**
+ * Joins the rules that come with the app and the user's own changes to them. `applyRuleSet` adds the
+ * tournament rules in use.
+ */
+export function createFormatRules(
+  user: Databases['user'],
+  base: Format,
+  today: () => string,
+  applyRuleSet: (format: Format) => Format = (format) => format,
+) {
+  /** Without the tournament rules in use. */
+  const getOfficial = () => addRuleChanges(base, listRuleChanges(user, base.id))
+  const getFormat = () => applyRuleSet(getOfficial())
 
   /** `storedMarks` are the marks on the stored cards. */
   function describe(storedMarks: readonly string[]): FormatRules {
-    const { name, periods } = getFormat()
+    const { name, periods } = getOfficial()
     const own = new Set(listRuleChanges(user, base.id).map(({ from }) => from))
     const date = today()
     const current = periodOn({ periods }, date)
@@ -42,7 +52,7 @@ export function createFormatRules(user: Databases['user'], base: Format, today: 
   function tryChange(change: RuleChange): { format: Format; date: string } {
     const others = listRuleChanges(user, base.id).filter(({ from }) => from !== change.from)
     return {
-      format: addRuleChanges(base, [...others, change]),
+      format: applyRuleSet(addRuleChanges(base, [...others, change])),
       // A change in the past matters for today.
       date: change.from > today() ? change.from : today(),
     }
@@ -50,6 +60,7 @@ export function createFormatRules(user: Databases['user'], base: Format, today: 
 
   return {
     getFormat,
+    getOfficial,
     describe,
     tryChange,
     save: (change: RuleChange) => saveRuleChange(user, base.id, change),

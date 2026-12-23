@@ -57,7 +57,8 @@ If `node_modules/electron/dist` is missing after `npm install`, run `node node_m
   `reason`.
 - `data/formats.json` holds the legal marks by date, bans and other format rules. Rotation is a change
   there, not in code. The user's own changes are in `format_overrides` in `user.db`; get the rules
-  through `src/main/formatRules.ts`, which joins both.
+  through `src/main/formatRules.ts`, which joins both, and adds the banlist of the tournament rules in
+  use (`rule_sets` in `user.db`).
 - Do not commit or bundle downloaded card data or images, apart from small test samples.
 
 ## Environment
