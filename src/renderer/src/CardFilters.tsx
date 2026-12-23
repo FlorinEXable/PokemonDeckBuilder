@@ -1,4 +1,5 @@
 import {
+  countFilters,
   NO_FILTERS,
   NO_VALUE,
   OWNED_CHOICES,
@@ -19,16 +20,15 @@ const LEGALITY = Object.entries(LEGALITY_LABELS).map(([value, label]) => ({
 }))
 
 export function CardFilters({ options, query, onChange }: Props) {
-  const filtered = (Object.keys(NO_FILTERS) as (keyof Filters)[]).some((key) => {
-    const value = query[key]
-    return Array.isArray(value) ? value.length > 0 : value !== null
-  })
-
   return (
     <>
       <div className="row filters-title">
         <h2>Filters</h2>
-        <button type="button" disabled={!filtered} onClick={() => onChange(NO_FILTERS)}>
+        <button
+          type="button"
+          disabled={countFilters(query) === 0}
+          onClick={() => onChange(NO_FILTERS)}
+        >
           Clear
         </button>
       </div>

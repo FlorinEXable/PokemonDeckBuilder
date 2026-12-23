@@ -9,7 +9,7 @@ import { countLabel } from './labels'
 import { PriceContext } from './priceContext'
 import { describeUnknown, formatCents, formatDates, formatTotal, joinDates } from './priceLabels'
 
-/** What the user lacks for the open deck, in place of its cards. */
+/** What the user lacks for the open deck, beside its cards or in place of them. */
 export function MissingCards({ deck }: { deck: Deck }) {
   const owned = useContext(CollectionContext)?.owned
   const priceVersion = useContext(PriceContext)

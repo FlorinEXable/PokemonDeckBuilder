@@ -197,7 +197,7 @@ export function cardImageUrl(cardId: string): string {
   return `${IMAGE_SCHEME}://card/${encodeURIComponent(cardId)}`
 }
 
-export const SETTING_KEYS = ['testValue', 'onePerCard'] as const
+export const SETTING_KEYS = ['testValue', 'onePerCard', 'deckLayout'] as const
 export type SettingKey = (typeof SETTING_KEYS)[number]
 
 export const CHANNELS = {

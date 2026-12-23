@@ -8,7 +8,7 @@ import { saveCards } from '../../src/main/db/cards'
 import { openDatabases, type Databases } from '../../src/main/db/databases'
 import { getFormat } from '../../src/main/formats'
 import type { UpdateSummary } from '../../src/shared/api'
-import { EMPTY_QUERY, NO_VALUE, type CardQuery } from '../../src/shared/browse'
+import { countFilters, EMPTY_QUERY, NO_VALUE, type CardQuery } from '../../src/shared/browse'
 import type { Card, CardSet } from '../../src/shared/cards'
 
 const set = (id: string, releaseDate: string | null): CardSet => ({
@@ -526,5 +526,23 @@ describe('filter options', () => {
       retreats: [0, 1, 2],
       hp: [30, 60, 70, 80, 90, 260],
     })
+  })
+})
+
+describe('countFilters', () => {
+  it('counts each used filter once, and HP as one', () => {
+    expect(countFilters(EMPTY_QUERY)).toBe(0)
+    const searched: CardQuery = { ...EMPTY_QUERY, text: 'pika', sort: 'name' }
+    expect(countFilters(searched)).toBe(0)
+    expect(
+      countFilters({
+        ...EMPTY_QUERY,
+        sets: ['sv05', 'sv06'],
+        retreats: [0],
+        hpMin: 50,
+        hpMax: 90,
+        pokemon: 'Pikachu',
+      }),
+    ).toBe(4)
   })
 })
