@@ -3,8 +3,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { findAttacks } from '../../src/core/board/attacks'
+import { readAttack } from '../../src/core/board/attackTexts'
 import { readText, type TextKind } from '../../src/core/board/effects'
-import { addPokemon, addToPile, attach, NEW_BOARD, setStadium } from '../../src/core/board/state'
+import {
+  addPokemon,
+  addToPile,
+  attach,
+  NEW_BOARD,
+  setAttackEntry,
+  setStadium,
+  setTarget,
+} from '../../src/core/board/state'
 import { formatDeckText, matchDeckText } from '../../src/core/deckText'
 import { createLegalityChecker } from '../../src/core/legality'
 import { EMPTY_QUERY } from '../../src/shared/browse'
@@ -56,6 +65,13 @@ const CHANGES_DAMAGE =
   /[+-]\d+ HP|(?<!heal )\b\d+ (?:more|less) damage(?! counters?\b)|prevent (?:all|that) damage|not Knocked Out|(?:have|has|lose) (?:no|all|any) (?:Abilit|Weakness)|Weakness .*\bnow\b/
 /** Cards with such wording that were read by hand, and change nothing. Salvatore searches for a card without Abilities. */
 const REVIEWED = ['Salvatore']
+
+/** The same for the text of an attack, in one sentence. */
+const CHANGES_ATTACK =
+  /\bthis attack\b|\b(?:more|less) damage\b|damage (?:to|counters? on)|Knocked? Out|affected by/i
+/** Read by hand: about the own Pokémon, a later turn, Prize cards or a Special Condition. */
+const NOT_THIS_DAMAGE =
+  /damage to itself|to (?:1|each) of your (?!opponent)|damage counters on this Pokémon\.$|next turn\b|^During Pokémon Checkup|^If your opponent's Pokémon is Knocked Out by damage from this attack|you win this game|affected by that Special Condition/
 
 describe('the real card download', () => {
   it('has at least the H, I and J cards that existed in December 2026', () => {
@@ -239,6 +255,81 @@ describe('the real card download', () => {
     for (const [text, name] of unread) console.log(`  ${name}: ${text}`)
     expect(unread.size).toBeLessThan(texts.size * 0.05)
     // The reader says that these never change damage, but their wording says otherwise.
+    expect([...suspects]).toEqual([])
+  })
+
+  it('recognises the texts of attacks, or marks the damage as incomplete', () => {
+    const cards = new Map(download.cards.map((card) => [card.id, card]))
+    const ref = ({ id, name }: { id: string; name: string }) => ({
+      id,
+      name,
+      kind: '',
+      setName: '',
+      number: '',
+    })
+    const plain = download.cards.find(
+      ({ category, hp, abilities, tags, attacks }) =>
+        category === 'Pokemon' && hp && !abilities.length && !tags.length && attacks.length,
+    )!
+    const targets = addPokemon(
+      addPokemon(NEW_BOARD, 'opponent', 'active', ref(plain)),
+      'opponent',
+      'bench',
+      ref(plain),
+    )
+    const texts = new Set<string>()
+    const unread = new Map<string, string>()
+    const suspects = new Set<string>()
+    const wrong = new Set<string>()
+    for (const card of download.cards) {
+      if (!card.attacks.length || card.category !== 'Pokemon') continue
+      const isCurrent = ['H', 'I', 'J'].includes(card.mark ?? '')
+      const active = addPokemon(targets, 'you', 'active', ref(card))
+      for (const board of [active, setTarget(active, 'you', 2)]) {
+        for (const result of findAttacks(board, 'you', cards).attacks) {
+          const { attack, rest, notCounted, outcome, highest, key } = result
+          const name = `${card.id} ${attack.name}`
+          if (rest !== null && notCounted === 0) wrong.add(`${name}: not marked`)
+          // Printed damage such as "30+" needs something that counts.
+          if (attack.damageSymbol && rest === null && !readAttack(attack).parts.length) {
+            wrong.add(`${name}: nothing is counted`)
+          }
+          if (highest && outcome.known && !highest.knocksOut && highest.total <= outcome.total) {
+            wrong.add(`${name}: the highest damage is not higher`)
+          }
+          if (rest === null) continue
+          const entered = findAttacks(setAttackEntry(board, key, { complete: true }), 'you', cards)
+          const { notCounted: left } = entered.attacks.find((other) => other.key === key)!
+          if (left >= notCounted) wrong.add(`${name}: still marked`)
+        }
+      }
+      for (const attack of card.attacks) {
+        const { effect } = attack
+        if (!effect) continue
+        const { rest } = readAttack(attack)
+        if (isCurrent) texts.add(effect)
+        if (isCurrent && rest !== null) unread.set(effect, `${card.name}: ${rest}`)
+        for (const sentence of effect.replaceAll('’', "'").split(/(?<=\.) (?=[A-Z])/)) {
+          const alone = readAttack({
+            ...attack,
+            damage: null,
+            damageSymbol: null,
+            effect: sentence,
+          })
+          const harmless = alone.rest === null && !alone.parts.length
+          if (harmless && CHANGES_ATTACK.test(sentence) && !NOT_THIS_DAMAGE.test(sentence)) {
+            suspects.add(`${card.name}: ${sentence}`)
+          }
+        }
+      }
+    }
+    console.log(
+      `${texts.size - unread.size} of ${texts.size} texts of attacks are recognised. Not:`,
+    )
+    for (const text of unread.values()) console.log(`  ${text}`)
+    expect(unread.size).toBeLessThan(texts.size * 0.05)
+    expect([...wrong]).toEqual([])
+    // The reader says that these sentences change nothing, but their wording says otherwise.
     expect([...suspects]).toEqual([])
   })
 

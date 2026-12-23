@@ -20,6 +20,8 @@ export interface DamageInput {
   resistances: readonly TypeModifier[]
   /** With everything that the attack's own text adds or multiplies. */
   baseDamage: number
+  /** How the base damage is worked out, such as "30 + 30 × 6". Left out when the number says it all. */
+  baseText?: string
   /** Such as those of its Tool. The amounts are added up. */
   attackerEffects: readonly NamedChange[]
   targetEffects: readonly NamedChange[]
@@ -59,7 +61,7 @@ export function calculateDamage(input: DamageInput): DamageResult {
   const steps: DamageStep[] = []
   let damage = input.baseDamage
   const add = (name: DamageStep['name'], change: string) => steps.push({ name, change, damage })
-  add('Base damage', String(damage))
+  add('Base damage', input.baseText ?? String(damage))
 
   const applyEffects = (name: DamageStep['name'], effects: readonly NamedChange[]) => {
     if (effects.length === 0) return add(name, 'None')
@@ -169,38 +171,6 @@ export const printedDamage = (attack: Attack) =>
 /** As printed, such as "30×". Empty when the card prints no damage. */
 export const formatDamage = ({ damage, damageSymbol }: Attack) =>
   `${damage ?? ''}${damageSymbol ?? ''}`
-
-/**
- * How the damage of an attack that counts something is worked out: from `start`, an amount is added or
- * taken away for each thing counted. With "×", the card prints that amount, so nothing comes before it.
- */
-export function countingStart({ damage, damageSymbol }: Attack) {
-  return {
-    start: damageSymbol === '×' ? 0 : (damage ?? 0),
-    less: damageSymbol === '-',
-    each: damageSymbol === '×' ? damage : null,
-  }
-}
-
-/** Null while an amount is missing or cannot be read. */
-export function workOutDamage(attack: Attack, each: string, count: string): number | null {
-  const amount = each.trim() ? parseAmount(each) : null
-  const times = count.trim() ? parseAmount(count, { step: 1 }) : null
-  if (amount === null || times === null) return null
-  const { start, less } = countingStart(attack)
-  return Math.max(0, start + (less ? -1 : 1) * amount * times)
-}
-
-/** Whether the text counts Energy, and not Energy cards. One card can provide more than one Energy. */
-export const countsEnergy = (attack: Attack) =>
-  /for each (?:\{\w\} )?Energy (?:and each \{\w\} Energy )?attached/i.test(attack.effect ?? '')
-
-/** Whether coins are flipped for the things counted, so that the damage counts the heads. */
-export const flipsForEach = (attack: Attack) => /flip a coin for each/i.test(attack.effect ?? '')
-
-/** Whether the text says that Weakness, Resistance or effects do not count for this attack. */
-export const mentionsIgnoring = (attack: Attack) =>
-  /damage isn['’]t affected by/i.test(attack.effect ?? '')
 
 /** The card data lacks the printed rule that Tera Pokémon take no damage from attacks on the Bench. */
 export const isTera = (card: Pick<Card, 'tags'>) => card.tags.includes('Tera')

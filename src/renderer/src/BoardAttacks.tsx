@@ -1,5 +1,11 @@
 import { useId } from 'react'
-import type { AttackOutcome, AttackResult, SideAttacks } from '../../core/board/attacks'
+import type {
+  AttackOutcome,
+  AttackResult,
+  KnownOutcome,
+  SideAttacks,
+} from '../../core/board/attacks'
+import type { Question } from '../../core/board/attackTexts'
 import {
   applyDamage,
   setAttackEntry,
@@ -36,7 +42,8 @@ export function BoardAttacks({ side, board, result, current, onChange }: Props) 
   const { attacker, target, onBench, texts, attacks, problem, notes } = result
   const { active, bench } = board.sides[side === 'you' ? 'opponent' : 'you']
   const open = countTexts(texts)
-  const unread = texts.filter(({ rest }) => rest !== null)
+  const lastTurn = texts.filter((text) => text.lastTurn)
+  const unread = texts.filter(({ rest, lastTurn }) => rest !== null && !lastTurn)
   const read = texts.filter(({ rest }) => rest === null)
   const counted = read.filter((text) => text.counted !== null)
   const harmless = read.filter((text) => text.counted === null)
@@ -89,7 +96,7 @@ export function BoardAttacks({ side, board, result, current, onChange }: Props) 
           <summary>
             Other texts in play:{' '}
             <span className={open ? 'not-yet-legal' : 'legal'}>
-              {open ? `${open} of ${texts.length} not counted` : 'all counted'}
+              {open ? `${open} of ${texts.length - lastTurn.length} not counted` : 'all counted'}
             </span>
           </summary>
           {unread.length > 0 && (
@@ -101,6 +108,20 @@ export function BoardAttacks({ side, board, result, current, onChange }: Props) 
               </p>
               <ul>
                 {unread.map((text) => (
+                  <TextEntry key={text.key} text={text} side={side} onChange={onChange} />
+                ))}
+              </ul>
+            </section>
+          )}
+          {lastTurn.length > 0 && (
+            <section aria-label="Attacks of the last turn">
+              <h3>Attacks of the last turn</h3>
+              <p className="hint">
+                These count only when you say what they do now, because the board does not know
+                which attack was used.
+              </p>
+              <ul>
+                {lastTurn.map((text) => (
                   <TextEntry key={text.key} text={text} side={side} onChange={onChange} />
                 ))}
               </ul>
@@ -152,9 +173,12 @@ interface AttackCardProps {
 
 function AttackCard({ result, onChange, onApply }: AttackCardProps) {
   const { key, attack, from, cost, costChanges, entry, outcome, notCounted, warnings } = result
+  const { highest, unlimited, questions, rest } = result
   const change = (changes: Partial<AttackEntry>, field?: string) =>
     onChange((board) => setAttackEntry(board, key, changes), field && `${key} ${field}`)
-  const printed = printedDamage(attack)
+  const printed = attack.effect && rest === null ? null : printedDamage(attack)
+  /** Whether the app counts a part of the text, so that the user enters only the other part. */
+  const isPart = rest !== null && rest.length < (attack.effect?.length ?? 0)
   return (
     <article className="board-attack" aria-label={attack.name}>
       <div className="board-attack-title">
@@ -166,7 +190,8 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
         <strong>{attack.name}</strong>
         <span>{formatDamage(attack)}</span>
         <output data-testid="attack-damage" className={notCounted ? 'not-yet-legal' : undefined}>
-          {outcome.known ? outcome.total : ''}
+          {outcome.known ? damageOf(outcome) : ''}
+          {highest && (unlimited ? ' or more' : `–${damageOf(highest)}`)}
           {(!outcome.known || notCounted > 0) && '?'}
         </output>
       </div>
@@ -176,8 +201,25 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
           Cost changed by {costChanges.join(', ')}.
         </p>
       )}
-      <p data-testid="attack-outcome">{describe(outcome)}</p>
-      {outcome.known && outcome.applied > 0 && (
+      <p data-testid="attack-outcome">
+        {highest && 'At least: '}
+        {describe(outcome)}
+      </p>
+      {highest && !unlimited && <p data-testid="attack-highest">At most: {describe(highest)}</p>}
+      {questions.map((question) => (
+        <Answer
+          key={question.key}
+          question={question}
+          value={entry.answers[question.key] ?? ''}
+          onChange={(answer) =>
+            change(
+              { answers: { ...entry.answers, [question.key]: answer } },
+              question.kind === 'number' ? `answer ${question.key}` : undefined,
+            )
+          }
+        />
+      ))}
+      {outcome.known && !highest && outcome.applied > 0 && (
         <button
           type="button"
           className="board-apply"
@@ -198,7 +240,7 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
           ! Incomplete: {countLabel(notCounted, 'text')} not counted
         </p>
       )}
-      {(entry.complete || entry.baseDamage !== null) && (
+      {(entry.complete || !!entry.baseDamage?.trim()) && (
         <p className="hint" data-testid="attack-entered">
           Uses what you entered for this attack. Check it again when the board changes.
         </p>
@@ -214,10 +256,19 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
         <AmountField
           label="Base damage"
           value={entry.baseDamage ?? (printed === null ? '' : String(printed))}
+          placeholder={outcome.known && !highest ? String(outcome.steps[0]?.damage ?? '') : ''}
           onChange={(baseDamage) => change({ baseDamage }, 'base')}
         />
-        {attack.effect && (
+        {rest !== null && (
           <>
+            {isPart && (
+              <>
+                <p className="hint">
+                  The app counts a part of the text. Enter only what this does:
+                </p>
+                <CardText text={rest} />
+              </>
+            )}
             <AmountField
               label="Damage counters it also puts on the target"
               value={entry.counters}
@@ -246,6 +297,7 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
             />
           </>
         )}
+        {highest && <p className="hint">These are the steps of the least damage.</p>}
         {outcome.known && <DamageSteps steps={outcome.steps} />}
         {outcome.known && outcome.counters > 0 && (
           <p className="hint">
@@ -255,7 +307,7 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
         )}
         {outcome.known && outcome.countersPreventedBy && (
           <p className="hint">
-            The damage counters are prevented by {outcome.countersPreventedBy}.
+            What the text does to the target is prevented by {outcome.countersPreventedBy}.
           </p>
         )}
       </details>
@@ -263,11 +315,44 @@ function AttackCard({ result, onChange, onApply }: AttackCardProps) {
   )
 }
 
+const damageOf = ({ knocksOut, total }: KnownOutcome) => (knocksOut ? 'KO' : total)
+
+interface AnswerProps {
+  question: Question
+  /** As typed or chosen. Empty when it is not answered. */
+  value: string
+  onChange: (value: string) => void
+}
+
+/** Something that the board does not hold. Without an answer, the attack shows a range. */
+function Answer({ question, value, onChange }: AnswerProps) {
+  const field = useId()
+  const { label, kind, min, max, step } = question
+  if (kind === 'number') {
+    const limits = max === null ? `${min} or more` : `${min} to ${max}`
+    return (
+      <AmountField label={`${label} (${limits})`} value={value} step={step} onChange={onChange} />
+    )
+  }
+  return (
+    <div className="damage-field">
+      <label htmlFor={field}>{label}</label>
+      <select id={field} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">Not answered</option>
+        <option value="1">Yes</option>
+        <option value="0">No</option>
+      </select>
+    </div>
+  )
+}
+
 function describe(outcome: AttackOutcome): string {
   if (!outcome.known) return outcome.problem
-  const { remainingHp, hits, total, survivesBy } = outcome
+  const { remainingHp, hits, total, survivesBy, knocksOut } = outcome
+  if (knocksOut && hits !== 0) return 'Its text Knocks Out the target'
   if (remainingHp === null) return 'The card data has no HP for the target.'
   if (hits === 0) return 'The target has no HP left before this attack.'
+  if (hits === null && total > 0) return `${remainingHp - total} of ${remainingHp} HP left`
   if (hits === null) return `No damage. The target has ${remainingHp} HP left.`
   if (survivesBy) return `10 HP left, because of ${survivesBy} · ${hits} hits to Knock Out`
   if (hits === 1) return `Knocks Out (${remainingHp} HP left before the attack)`
@@ -310,7 +395,7 @@ function TextTitle({ text, side }: { text: BoardText; side: SideName }) {
 /** One text that the app does not recognise, and the choice of what it does. */
 function TextEntry({ text, side, onChange }: TextEntryProps) {
   const field = useId()
-  const { key, copies, rest, counted, harmless, effect } = text
+  const { key, copies, rest, counted, harmless, effect, lastTurn } = text
   const choice = harmless
     ? 'never'
     : effect?.kind === 'weakness'
@@ -339,9 +424,9 @@ function TextEntry({ text, side, onChange }: TextEntryProps) {
         value={choice}
         onChange={(event) => set(readChoice(event.target.value))}
       >
-        <option value="">Not counted yet</option>
+        <option value="">{lastTurn ? 'Not used last turn' : 'Not counted yet'}</option>
         <option value="none">Nothing to these attacks</option>
-        <option value="never">Never changes damage</option>
+        {!lastTurn && <option value="never">Never changes damage</option>}
         <option value="attacker">Changes the damage, before Weakness</option>
         <option value="target">Changes the damage, after Resistance</option>
         <option value="hp">Changes the HP of the target</option>

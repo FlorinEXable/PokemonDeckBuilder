@@ -85,6 +85,12 @@ const CARDS = [
       attack('Ember', '60', ['Fire', 'Colorless']),
       attack('Flare', '30×', ['Fire'], 'Flip 3 coins. This attack does 30 damage for each heads.'),
       attack('Call', '', [], 'Draw a card.'),
+      attack(
+        'Seek',
+        '30×',
+        [],
+        'Discard the top card of your deck, and if that card is a Supporter card, use the effect of that card as the effect of this attack.',
+      ),
       attack('Snipe', '60', [], "This attack does 60 damage to 1 of your opponent's Pokémon."),
     ],
   }),
@@ -344,23 +350,23 @@ describe('the attacks', () => {
       known: false,
       problem: 'This attack can only hit the Active Pokémon.',
     })
-    const warnings = (board: Board) => find(board, 'Snipe').warnings.join(' ')
+    const warnings = (board: Board) => find(board, 'Seek').warnings.join(' ')
     expect(warnings(board)).toContain('only for the Active Pokémon')
     expect(warnings(DUEL)).not.toContain('only for the Active Pokémon')
-    const entered = setAttackEntry(board, find(board, 'Snipe').key, { baseDamage: '60' })
+    const entered = setAttackEntry(board, find(board, 'Seek').key, { baseDamage: '60' })
     expect(warnings(entered)).not.toContain('only for the Active Pokémon')
   })
 
   it('keep what was entered for one target apart from another', () => {
     const entry = { baseDamage: '60', complete: true }
-    const board = setAttackEntry(DUEL, find(DUEL, 'Flare').key, entry)
-    expect(find(board, 'Flare')).toMatchObject({ notCounted: 0, entry })
+    const board = setAttackEntry(DUEL, find(DUEL, 'Seek').key, entry)
+    expect(find(board, 'Seek')).toMatchObject({ notCounted: 0, entry })
     const empty = { notCounted: 1, entry: { baseDamage: null, complete: false } }
     const evolved = evolvePokemon(board, 2, ref('Dragapult ex'))
-    expect(find(evolved, 'Flare')).toMatchObject(empty)
+    expect(find(evolved, 'Seek')).toMatchObject(empty)
     // The same card on the Bench is another target too.
     const benched = setTarget(place(board, 'opponent', 'bench', 'Tangela'), 'you', 3)
-    expect(find(benched, 'Flare')).toMatchObject(empty)
+    expect(find(benched, 'Seek')).toMatchObject(empty)
   })
 
   it('do no damage to a Benched Tera Pokémon', () => {
@@ -370,20 +376,20 @@ describe('the attacks', () => {
   })
 
   it('ask for damage that depends on the text, and mark it until the text is counted', () => {
-    const { key, notCounted, outcome: before } = find(DUEL, 'Flare')
+    const { key, notCounted, outcome: before } = find(DUEL, 'Seek')
     expect(before).toEqual({ known: false, problem: expect.stringContaining('30×') as string })
     expect(notCounted).toBe(1)
     let board = setAttackEntry(DUEL, key, { baseDamage: '60' })
-    expect(find(board, 'Flare')).toMatchObject({ notCounted: 1, outcome: { total: 90 } })
+    expect(find(board, 'Seek')).toMatchObject({ notCounted: 1, outcome: { total: 90 } })
     board = setAttackEntry(board, key, { ignoresWeakness: true, counters: '2', complete: true })
     // 60 − 30, and 2 damage counters.
-    expect(find(board, 'Flare')).toMatchObject({ notCounted: 0, outcome: { total: 50 } })
+    expect(find(board, 'Seek')).toMatchObject({ notCounted: 0, outcome: { total: 50 } })
     board = setAttackEntry(board, key, { baseDamage: '65' })
-    expect(find(board, 'Flare').outcome.known).toBe(false)
+    expect(find(board, 'Seek').outcome.known).toBe(false)
   })
 
-  it('do no damage when the card prints none, but the text still counts', () => {
-    expect(find(DUEL, 'Call')).toMatchObject({ notCounted: 1, outcome: { total: 0 } })
+  it('do no damage when the card prints none', () => {
+    expect(find(DUEL, 'Call')).toMatchObject({ notCounted: 0, rest: null, outcome: { total: 0 } })
   })
 
   it('include that of a Tool, and an Item played as a Pokémon', () => {

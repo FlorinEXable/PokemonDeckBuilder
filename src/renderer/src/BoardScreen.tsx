@@ -11,7 +11,7 @@ import { findAttacks } from '../../core/board/attacks'
 import { changeBoard, NEW_HISTORY, openHistory, undoBoard } from '../../core/board/history'
 import {
   addPokemon,
-  cardsInPlay,
+  cardsOnBoard,
   findPokemon,
   isSameBoard,
   NEW_BOARD,
@@ -55,7 +55,7 @@ export function BoardScreen({ active, dataVersion, decks }: Props) {
     setHistory((last) => changeBoard(last, next, field ?? null))
   const choices = useDeckChoices(active, dataVersion)
 
-  const inPlay = cardsInPlay(board).map(({ id }) => id)
+  const inPlay = cardsOnBoard(board).map(({ id }) => id)
   const inDecks = SIDES.flatMap((side) => board.sides[side].deck?.cards.map(({ id }) => id) ?? [])
   const { cards, ready, error, retry } = useCards([...inPlay, ...inDecks], inPlay, dataVersion)
   /** The last board whose cards are all loaded, so that a new card does not empty the results. */

@@ -1,6 +1,7 @@
 import { parseAmount } from '../damage'
 import type { BoardPokemon, SideName, TextEffect } from './state'
-import type { BoardView, Source } from './view'
+import { findLasting } from './attackTexts'
+import type { BoardView, PokemonView, Source } from './view'
 
 /** One text in play that can matter to the attacks of one side. */
 export interface BoardText {
@@ -28,6 +29,13 @@ export interface BoardText {
   harmless: boolean
   /** What the user entered for the rest. */
   effect: TextEffect | null
+  /**
+   * Whether it is of an attack that may have been used last turn. It counts only when the user says what
+   * it does now.
+   */
+  lastTurn: boolean
+  /** The only attack that it changes. Null for all of them. */
+  onlyFor: string | null
 }
 
 export type TextPlace =
@@ -59,7 +67,10 @@ export function findTexts(
   /** Stands for the attacker and the target. */
   pair: string,
 ): BoardText[] {
-  const found = new Map<string, Omit<BoardText, 'key' | 'harmless' | 'effect'>>()
+  const found = new Map<
+    string,
+    Omit<BoardText, 'key' | 'harmless' | 'effect' | 'lastTurn' | 'onlyFor'>
+  >()
   const placeOf = ({ kind, side: owner, holder }: Source): TextPlace => {
     if (kind === 'stadium') return 'stadium'
     if (!holder) return owner === side ? 'own played' : 'other played'
@@ -98,14 +109,51 @@ export function findTexts(
       const key = JSON.stringify([pair, text.place, text.copies, text.textKey])
       const harmless = text.rest !== null && board.harmless.includes(text.textKey)
       const effect = text.rest === null || harmless ? null : (board.effects[key] ?? null)
-      return { ...text, key, harmless, effect }
+      return { ...text, key, harmless, effect, lastTurn: false, onlyFor: null }
     })
 }
 
+/**
+ * What the attacks of the last turn can still do to those of now: what the attacker did in its own last
+ * turn, and the target in the turn before this one. The board does not know which attack was used.
+ */
+export function findLastTurn(
+  { board }: BoardView,
+  attacker: PokemonView,
+  /** Null when it is on the Bench, where these effects end. */
+  target: PokemonView | null,
+  pair: string,
+): BoardText[] {
+  const textsOf = ({ card, name }: PokemonView, place: 'attacker' | 'target') =>
+    (card?.attacks ?? []).flatMap((attack) =>
+      findLasting(attack, place === 'attacker').map((text): BoardText => {
+        const textKey = JSON.stringify([name, attack.name, text])
+        const key = JSON.stringify([pair, place, 'last turn', textKey])
+        return {
+          key,
+          textKey,
+          place,
+          source: name,
+          title: attack.name,
+          text,
+          copies: 1,
+          rest: text,
+          counted: null,
+          harmless: false,
+          effect: board.effects[key] ?? null,
+          lastTurn: true,
+          onlyFor:
+            /\bthis Pokémon's (.+?) attack(?:'s base damage| does)\b/.exec(text)?.[1] ?? null,
+        }
+      }),
+    )
+  return [...textsOf(attacker, 'attacker'), ...(target ? textsOf(target, 'target') : [])]
+}
+
 /** Whether the app recognises the text, or the user entered what it does in a way that can be used. */
-export function isCounted({ rest, harmless, effect }: BoardText): boolean {
+export function isCounted({ rest, harmless, effect, lastTurn }: BoardText): boolean {
   if (rest === null || harmless) return true
-  if (!effect) return false
+  if (!effect) return lastTurn
   return !('amount' in effect) || isAmount(effect.amount)
 }
 

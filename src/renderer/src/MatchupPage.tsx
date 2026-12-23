@@ -188,8 +188,7 @@ function CardList({ opponent: { cards }, onSave, onRemove }: CardListProps) {
       <h3>Card list</h3>
       {total === 0 ? (
         <p>
-          Optional. With a list, the Board and the Damage screen offer the cards of this deck. All
-          your decks share it.
+          Optional. With a list, the Board offers the cards of this deck. All your decks share it.
         </p>
       ) : (
         <details>

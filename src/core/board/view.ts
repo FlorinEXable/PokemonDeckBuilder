@@ -29,6 +29,8 @@ export interface PokemonView {
   abilities: Ability[]
   /** The Energy provided, each with the types it can be. */
   energy: string[][]
+  /** The attached Energy cards, each with what it provides. */
+  energyCards: { card: BoardCard; provides: string[][] }[]
   /** Whether a card is attached of which nobody knows what it provides. */
   energyUnknown: boolean
   hasSpecialEnergy: boolean
@@ -57,6 +59,7 @@ export interface Source {
 
 export interface BoardView {
   board: Board
+  cards: Cards
   pokemon: PokemonView[]
   sources: Source[]
   /** The Abilities that remove each other, so that nobody knows which ones work. */
@@ -81,13 +84,14 @@ export function viewBoard(board: Board, cards: Cards): BoardView {
         tags: card?.tags ?? [],
         abilities: card?.abilities ?? [],
         energy: [],
+        energyCards: [],
         energyUnknown: false,
         hasSpecialEnergy: shown.energy.some(({ name }) => !basicEnergyType(name)),
         hp: card ? pokemonHp(card) : null,
       }
     }),
   )
-  const view: BoardView = { board, pokemon, sources: [], conflict: [] }
+  const view: BoardView = { board, cards, pokemon, sources: [], conflict: [] }
   view.sources = findSources(view, cards)
 
   for (const { source } of applying(view, 'no tools')) {
@@ -214,19 +218,21 @@ function addEnergy(view: BoardView): void {
   for (const { source, effect } of applying(view, 'provides')) source.energy = effect.energy
   const doubled = applying(view, 'double energy')
   for (const shown of view.pokemon) {
-    shown.energy = shown.pokemon.energy.flatMap(({ name }): string[][] => {
-      const type = basicEnergyType(name)
-      if (!type) return []
+    const special = view.sources.filter(({ kind, holder }) => kind === 'energy' && holder === shown)
+    shown.energyCards = shown.pokemon.energy.map((card) => {
+      const type = basicEnergyType(card.name)
+      if (!type) {
+        // Copies of a card on the same Pokémon provide the same.
+        const source = special.find((other) => other.card.id === card.id)
+        return { card, provides: source?.energy ?? [] }
+      }
       const twice = doubled.some(
         ({ effect, place }) => effect.type === type && effect.on(shown, place),
       )
-      return twice ? [[type], [type]] : [[type]]
+      return { card, provides: twice ? [[type], [type]] : [[type]] }
     })
-    for (const source of view.sources) {
-      if (source.kind !== 'energy' || source.holder !== shown) continue
-      shown.energy.push(...(source.energy ?? []))
-      if (source.read.rest !== null) shown.energyUnknown = true
-    }
+    shown.energy = shown.energyCards.flatMap(({ provides }) => provides)
+    shown.energyUnknown = special.some(({ read }) => read.rest !== null)
   }
 }
 

@@ -1484,40 +1484,6 @@ section.deck-panel {
 
 /* Damage */
 
-.damage {
-  max-width: 90rem;
-}
-
-.damage > .notice {
-  max-width: 70rem;
-  margin-top: 0.5rem;
-}
-
-.damage dl {
-  margin-top: 0.75rem;
-}
-
-.damage-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(21rem, 100%), 1fr));
-  gap: 0 2.5rem;
-  align-items: start;
-}
-
-.damage section h2 {
-  margin-top: 1rem;
-}
-
-.damage h3 {
-  margin: 1rem 0 0.25rem;
-  font-size: 1rem;
-}
-
-.damage input[type='search'] {
-  box-sizing: border-box;
-  width: 100%;
-}
-
 .found-cards {
   max-height: 22rem;
   margin: 0.5rem 0;
@@ -1537,53 +1503,12 @@ section.deck-panel {
   font-size: 0.85rem;
 }
 
-.chosen-pokemon {
-  display: flex;
-  gap: 1rem;
-  align-items: start;
-}
-
-.chosen-pokemon .picture {
-  width: 8rem;
-}
-
-.chosen-pokemon h3 {
-  margin-top: 0;
-}
-
-.chosen-pokemon .row {
-  flex-wrap: wrap;
-}
-
-.attack-choice {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.15rem 0;
-}
-
 .damage-field {
   display: flex;
   gap: 0.25rem 0.75rem;
   align-items: center;
   justify-content: space-between;
   margin-top: 0.5rem;
-}
-
-.damage .damage-field input {
-  flex: none;
-  width: 5rem;
-}
-
-.work-it-out {
-  padding: 0 0.75rem 0.25rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-}
-
-.work-it-out .notice {
-  margin: 0.5rem 0;
-  font-size: 0.85rem;
 }
 
 .damage-check {
@@ -1616,11 +1541,6 @@ section.deck-panel {
 .damage-steps :is(th, td):last-child {
   padding-right: 0;
   text-align: end;
-}
-
-.damage-opponent {
-  flex-wrap: wrap;
-  margin-top: 0.75rem;
 }
 
 /* The board */

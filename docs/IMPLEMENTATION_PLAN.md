@@ -17,7 +17,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
 | 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Done, 2026-12-23 |
-| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Sessions A, B and C done, 2026-12-23 |
+| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Done, 2026-12-23 |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -31,7 +31,7 @@ Phases 9 to 11 were added on 2026-12-23. Do them before phase 8, so that friends
 | Topic | Decision |
 |---|---|
 | Format | Standard first; the model allows Expanded later |
-| Strategy | Odds, test hands, matchups, damage and notes. A board that calculates damage is phase 11. Full games are a future idea |
+| Strategy | Odds, test hands, matchups, damage and notes. Damage is calculated on a board. Full games are a future idea |
 | Collection | Owned copies per printing and variant. They count for every deck, and Basic Energy is always owned |
 | Import/export | Pokémon TCG Live text format |
 | Prices | Euros, from the Cardmarket price trend supplied by TCGdex. Downloaded only with a button |
@@ -475,6 +475,9 @@ Decided in session B:
 Card effects are written as text, so the calculator uses printed damage plus modifiers you enter.
 It does not work out effects automatically.
 
+*Phase 11 replaced the Damage screen of session A with the board.* Only the order of the calculation stays, in
+`src/core/damage.ts`. What follows says how the old screen worked.
+
 Decided in session A:
 
 - Damage is a screen of its own. The calculation is in `src/core/damage.ts`. Nothing is saved.
@@ -862,7 +865,7 @@ names, and also work for new sets.
 | C. Cards in play | Abilities, Tools, Stadiums, Special Energy and Trainers played this turn: more or less damage, HP, Weakness, prevented damage, removed Abilities, Energy provided, attack costs |
 | D. Attack texts | Attacks that count Energy, damage counters, Pokémon, Prizes, cards in hand or the discard pile; coin flips; conditions such as "if a Stadium is in play"; ignoring Weakness or effects; placed damage counters. Then the old Damage screen is removed |
 
-- The old Damage screen stays until session D, because the board does not cover its work before that.
+- The old Damage screen stayed until session D, which removed it.
 - A board is saved only with the Save button, unlike a deck: it is a snapshot, and trying something out must not
   change it. Opening another board asks first when there are unsaved changes.
 - Sessions C and D start by listing the real texts from the card data, grouped by wording, and take the most common
@@ -957,6 +960,39 @@ Decided in session C:
 - Mew ex lists the attacks of its Bench. Relicanth only shows a note, because the board does not know the earlier stages.
 - The HP on a Pokémon on the board includes what the cards in play change, but not what the user entered.
 - Two Abilities that remove each other give no damage. No H, I or J cards do this; Klefki (G) and Flutter Mane do.
+
+Decided in session D:
+
+- The texts of attacks are read in `src/core/board/attackTexts.ts`, in the same way as those of the cards in play. Of the
+  942 different texts of H, I and J cards, 935 are recognised.
+- The seven others use the attack or effect of a card that the board does not know (Slowking, Ninetales, Mr. Mime, Team
+  Rocket's Persian ex), use another attack only under a condition (Thievul, Ethan's Sudowoodo), or Knock Out the
+  Pokémon with the least HP (Inteleon). The user enters what they do, as before.
+- What the board does not hold is asked at the attack, above "Text and steps": heads, cards discarded or revealed, damage
+  counters moved, what happened last turn, and choices such as "You may do 120 more damage". Until every question that
+  matters is answered, the attack shows the lowest and the highest damage, such as "30–120", and has no "Apply".
+- Coins flipped until tails have no highest damage, so the result says "10 or more".
+- The answers are saved with the board, which has version 3 now. Older boards still open. Like the other entries, they
+  count for one attacker and one target.
+- For a recognised text, only the base damage can still be entered. Older entries of damage counters, or of what the
+  attack ignores, do not count.
+- An attack that Knocks Out by its text shows "KO". One that brings the target down to an amount of HP, such as "until
+  its remaining HP is 50", counts the damage counters for that.
+- An attack that changes the board before its damage is calculated on the changed board: without the discarded Tools, or
+  with the chosen Benched Pokémon as the Active one. The board on the screen stays as it is.
+- An attack that uses another one, such as Night Joker, lists the attacks it can use, for its own cost. Copies of a
+  Pokémon are listed once.
+- The hits to Knock Out of an attack that mentions damage counters are counted one by one, because each hit can change the
+  next. The answers stay the same for every hit. Other attacks do the same damage every time.
+- **What an attack of the last turn still does is not in the number.** An example is "During your next turn, attacks used
+  by this Pokémon do 100 more damage". The board does not know which attack was used, so a note says so and the user can
+  enter the effect under "Attacks of the last turn". The number has no question mark without it. Only the
+  attacks of the two Pokémon in the calculation are looked at.
+- "Special Energy attached" counts cards, because the text means the card. "Basic Energy attached" counts the Energy
+  provided, like other Energy. *Assumed, not confirmed by a ruling.*
+- An attack that counts the Retreat Cost of the target asks for it when a card in play may change it.
+- The live test checks every stored attack: a text that is not recognised always marks the number, and a sentence that
+  the reader calls harmless must not have wording that changes damage.
 
 ### Choices to confirm for phases 9 to 11
 
