@@ -5,7 +5,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type DragEvent,
   type FocusEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
@@ -19,8 +18,9 @@ import {
   type DeckProblem,
   type RotationWarning,
 } from '../../shared/decks'
+import { CARD_DRAG, DECK_CARD_DRAG, startDrag, useCardDrop } from './cardDrop'
 import { CardPicture } from './CardPicture'
-import { DeckContext, DRAG_TYPE } from './deckContext'
+import { DeckContext } from './deckContext'
 import type { DeckLayout } from './deckLayout'
 import { DeckPriceSummary } from './DeckPriceSummary'
 import { DeckVersions } from './DeckVersions'
@@ -58,7 +58,7 @@ export function DeckPanel({ deck, error, layout, active, onOpen, onShowCards, on
   const view = views[size]
   /** Shown beside the cards, or in place of them when the styles find too little room. */
   const [chosenExtra, setExtra] = useState<Extra>()
-  const [dropping, setDropping] = useState(false)
+  const { dropping, handlers } = useCardDrop(CARD_DRAG, (id) => editor?.change(id, 1))
   const contents = useRef<HTMLDivElement>(null)
   const groups = useRef<HTMLDivElement>(null)
   /** How far the cards are scrolled, as a part of their height. Kept while they are hidden. */
@@ -176,25 +176,6 @@ export function DeckPanel({ deck, error, layout, active, onOpen, onShowCards, on
     if (!panel.contains(event.relatedTarget) && !panel.matches(':hover')) setReduced(new Map())
   }
 
-  function onDragOver(event: DragEvent) {
-    if (!event.dataTransfer.types.includes(DRAG_TYPE)) return
-    // Allows dropping here.
-    event.preventDefault()
-    event.dataTransfer.dropEffect = 'copy'
-    setDropping(true)
-  }
-  function onDragLeave(event: DragEvent) {
-    // Also fires when moving to something inside the panel.
-    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false)
-  }
-  function onDrop(event: DragEvent) {
-    setDropping(false)
-    const id = event.dataTransfer.getData(DRAG_TYPE)
-    if (!id) return
-    event.preventDefault()
-    editor?.change(id, 1)
-  }
-
   const viewButton = (name: View, label: string) => (
     <button
       type="button"
@@ -254,9 +235,7 @@ export function DeckPanel({ deck, error, layout, active, onOpen, onShowCards, on
     <section
       className={`deck-panel${large ? ' large' : ''}${dropping ? ' dropping' : ''}`}
       aria-label="Deck"
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
+      {...handlers}
       onPointerLeave={onPointerLeave}
       onBlur={onBlur}
       onKeyDown={onEscape}
@@ -340,6 +319,9 @@ export function DeckPanel({ deck, error, layout, active, onOpen, onShowCards, on
                           className="open-card"
                           aria-label={`${card.name}, ${card.setName} ${card.number}`}
                           disabled={card.missing}
+                          // Dropping it on the card list removes a copy.
+                          draggable={card.count > 0}
+                          onDragStart={(event) => startDrag(event, DECK_CARD_DRAG, card.id)}
                           onClick={() => onOpen(card.id)}
                         >
                           {view === 'images' && <CardPicture card={card} />}

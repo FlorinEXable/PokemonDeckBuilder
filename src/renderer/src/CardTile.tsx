@@ -1,9 +1,10 @@
 import { useContext } from 'react'
 import type { CardListItem, GroupedCard } from '../../shared/browse'
 import { AddToDeck } from './AddToDeck'
+import { CARD_DRAG, startDrag } from './cardDrop'
 import { CardPicture } from './CardPicture'
 import { CollectionContext } from './collectionContext'
-import { DeckContext, DRAG_TYPE } from './deckContext'
+import { DeckContext } from './deckContext'
 import { capitalize, countLabel, LEGALITY_LABELS } from './labels'
 import { OwnedCounts } from './OwnedCounts'
 
@@ -32,10 +33,7 @@ export function CardTile({ card, showRarity, attempt, onOpen }: Props) {
         className="open-card"
         aria-label={`${card.name}, ${card.setName} ${card.number}`}
         draggable={deckOpen}
-        onDragStart={(event) => {
-          event.dataTransfer.setData(DRAG_TYPE, card.id)
-          event.dataTransfer.effectAllowed = 'copy'
-        }}
+        onDragStart={(event) => startDrag(event, CARD_DRAG, card.id)}
         onClick={() => onOpen(card.id)}
       >
         <CardPicture card={card} attempt={attempt} />

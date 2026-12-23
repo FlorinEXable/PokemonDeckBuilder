@@ -140,10 +140,18 @@ nav [aria-current] {
   flex-basis: 100%;
 }
 
-.filters-used {
-  flex: none;
-  justify-content: space-between;
-  padding: 0 0.75rem 0.5rem;
+/* On a line of its own, so that a longer number moves nothing. */
+.narrow .toolbar [role='status'] {
+  flex-basis: 100%;
+}
+
+.filters-button {
+  margin-left: auto;
+}
+
+.filters-button[aria-expanded='true'] {
+  outline: 2px solid var(--bar);
+  outline-offset: -1px;
 }
 
 aside {
@@ -152,6 +160,26 @@ aside {
   padding: 0.75rem 1rem 1.5rem 1.5rem;
   overflow-y: auto;
   border-right: 1px solid var(--line);
+  container: filters / inline-size;
+}
+
+/* Over the narrow card list. */
+.card-area > aside {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  padding: 0.75rem;
+  border-top: 1px solid var(--line);
+  border-right: 0;
+  background: Canvas;
+}
+
+.card-area > aside > label {
+  display: block;
+}
+
+.card-area .filters-title {
+  margin-top: 0.75rem;
 }
 
 .filters-title {
@@ -191,6 +219,15 @@ fieldset select {
   align-items: baseline;
 }
 
+/* Beside a wide card list there is only room for one column. */
+@container filters (min-width: 20rem) {
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+}
+
 .results {
   display: flex;
   flex-direction: column;
@@ -223,8 +260,21 @@ fieldset select {
   opacity: 0.5;
 }
 
-.results > p {
+.results > p,
+.card-list > p {
   margin: 1rem 1.5rem;
+}
+
+.card-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
 .card-scroller {
@@ -669,6 +719,20 @@ fieldset select {
   width: 9rem;
 }
 
+/* The steps do not fit beside each other. */
+@container (max-width: 38rem) {
+  .evolution {
+    flex-direction: column;
+    gap: 2.25rem;
+  }
+
+  .evolution > li + li::before {
+    content: '↓';
+    top: -2rem;
+    left: 4rem;
+  }
+}
+
 /* Pokémon and sets */
 
 .catalog-screen .toolbar {
@@ -937,6 +1001,20 @@ section.deck-panel {
 .deck-panel.dropping {
   outline: 3px dashed Highlight;
   outline-offset: -5px;
+}
+
+/* Not an outline, which the cards and the open filters would cover. */
+.browser.dropping {
+  position: relative;
+}
+
+.browser.dropping::after {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  inset: 2px;
+  border: 3px dashed Highlight;
+  pointer-events: none;
 }
 
 .deck-title {

@@ -1,16 +1,17 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
 import {
   countFilters,
-  NO_FILTERS,
   type CardListItem,
   type CardQuery,
   type CardSort,
   type FilterOptions,
   type GroupedCard,
 } from '../../shared/browse'
+import { DECK_CARD_DRAG, useCardDrop } from './cardDrop'
 import { CardFilters } from './CardFilters'
 import { CardGrid } from './CardGrid'
 import { CollectionContext } from './collectionContext'
+import { DeckContext } from './deckContext'
 import type { DeckLayout } from './deckLayout'
 import { countLabel } from './labels'
 import { LostCopies } from './OwnedCounts'
@@ -37,13 +38,31 @@ interface Props {
   query: CardQuery
   /** It is at the side, and narrow, unless this is 'cards'. */
   layout: DeckLayout
+  /** Whether it is on screen. */
+  active: boolean
+  /** Whether the filters cover the cards. Only possible when it is narrow. */
+  filtersOpen: boolean
+  onFiltersOpen: (open: boolean) => void
   onQuery: (change: (last: CardQuery) => CardQuery) => void
   onOpen: (id: string) => void
 }
 
-/** Searches the stored cards as you type. */
-export function CardBrowser({ dataVersion, query, layout, onQuery, onOpen }: Props) {
+/** Searches the stored cards as you type. A card of the deck that is dropped here loses a copy. */
+export function CardBrowser({
+  dataVersion,
+  query,
+  layout,
+  active,
+  filtersOpen,
+  onFiltersOpen,
+  onQuery,
+  onOpen,
+}: Props) {
   const collection = useContext(CollectionContext)
+  const deck = useContext(DeckContext)
+  const { dropping, handlers } = useCardDrop(DECK_CARD_DRAG, (id) => deck?.change(id, -1))
+  const filtersButton = useRef<HTMLButtonElement>(null)
+  const filtersPanel = useRef<HTMLElement>(null)
   const [options, setOptions] = useState<FilterOptions>()
   const [results, setResults] = useState<Results>()
   const [error, setError] = useState<string>()
@@ -96,34 +115,65 @@ export function CardBrowser({ dataVersion, query, layout, onQuery, onOpen }: Pro
     }
   }, [query, dataVersion, grouped])
 
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !active || !filtersOpen || event.defaultPrevented) return
+    // The search field would lose its text, and a card page would close.
+    event.preventDefault()
+    // The focus would disappear with the filters.
+    if (filtersPanel.current?.contains(document.activeElement)) filtersButton.current?.focus()
+    onFiltersOpen(false)
+  })
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
+
   const change = (changes: Partial<CardQuery>) => onQuery((last) => ({ ...last, ...changes }))
   const count = results?.cards.length ?? 0
   const narrow = layout !== 'cards'
   const filters = countFilters(query)
 
+  const cardFilters = options && <CardFilters options={options} query={query} onChange={change} />
+  const searchTextBox = (
+    <label>
+      <input
+        type="checkbox"
+        checked={query.searchCardText}
+        onChange={(event) => change({ searchCardText: event.target.checked })}
+      />
+      Attacks and text too
+    </label>
+  )
+  const countingBox = (
+    <label title="Count the cards you own, below each card">
+      <input
+        type="checkbox"
+        checked={counting}
+        disabled={!collection}
+        onChange={(event) => collection?.setCounting(event.target.checked)}
+      />
+      Count my cards
+    </label>
+  )
+
   return (
-    <div className={narrow ? 'browser narrow' : 'browser'}>
-      <aside aria-label="Filters" hidden={narrow}>
-        {options && <CardFilters options={options} query={query} onChange={change} />}
-      </aside>
+    <div
+      className={`browser${narrow ? ' narrow' : ''}${dropping ? ' dropping' : ''}`}
+      {...handlers}
+    >
+      {!narrow && <aside aria-label="Filters">{cardFilters}</aside>}
       <div className="results">
         <div className="row toolbar">
           <input
             type="search"
             aria-label="Search cards"
-            placeholder="Search cards"
+            placeholder={query.searchCardText ? 'Search cards and their text' : 'Search cards'}
             value={query.text}
             maxLength={200}
             onChange={(event) => change({ text: event.target.value })}
           />
-          <label>
-            <input
-              type="checkbox"
-              checked={query.searchCardText}
-              onChange={(event) => change({ searchCardText: event.target.checked })}
-            />
-            Attacks and text too
-          </label>
+          {!narrow && searchTextBox}
           <label
             title={
               counting
@@ -139,15 +189,7 @@ export function CardBrowser({ dataVersion, query, layout, onQuery, onOpen }: Pro
             />
             One per card
           </label>
-          <label title="Count the cards you own, below each card">
-            <input
-              type="checkbox"
-              checked={counting}
-              disabled={!collection}
-              onChange={(event) => collection?.setCounting(event.target.checked)}
-            />
-            Count my cards
-          </label>
+          {!narrow && countingBox}
           <select
             aria-label="Sort by"
             value={query.sort}
@@ -159,36 +201,49 @@ export function CardBrowser({ dataVersion, query, layout, onQuery, onOpen }: Pro
               </option>
             ))}
           </select>
+          {narrow && (
+            <button
+              ref={filtersButton}
+              type="button"
+              className="filters-button"
+              aria-expanded={filtersOpen}
+              onClick={() => onFiltersOpen(!filtersOpen)}
+            >
+              Filters{filters > 0 && ` (${filters})`}
+            </button>
+          )}
           <span role="status" data-testid="result-count">
             {results && countLabel(count, 'card')}
             {results?.matching !== undefined && ` (${countLabel(results.matching, 'printing')})`}
           </span>
         </div>
-        {narrow && filters > 0 && (
-          <div className="row filters-used">
-            <span title="Filters can be changed in the layout “Cards”">
-              {countLabel(filters, 'filter')} used
-            </span>
-            <button type="button" onClick={() => change(NO_FILTERS)}>
-              Clear filters
-            </button>
-          </div>
-        )}
         {error && <p role="alert">{error}</p>}
         {settingError && (
           <p role="alert">“One per card” could not be read or saved. {settingError}</p>
         )}
-        {counting && <LostCopies key={dataVersion} />}
-        {results && count === 0 && <p>No cards match. Try removing a filter.</p>}
-        {results && count > 0 && (
-          <CardGrid
-            cards={results.cards}
-            grouped={results.matching !== undefined}
-            search={results.search}
-            layout={layout}
-            onOpen={onOpen}
-          />
-        )}
+        <div className="card-area">
+          {narrow && filtersOpen && (
+            <aside ref={filtersPanel} aria-label="Filters">
+              {searchTextBox}
+              {countingBox}
+              {cardFilters}
+            </aside>
+          )}
+          {/* Not hidden below the filters, which would lose the scroll position. */}
+          <div className="card-list" inert={narrow && filtersOpen}>
+            {counting && <LostCopies key={dataVersion} />}
+            {results && count === 0 && <p>No cards match. Try removing a filter.</p>}
+            {results && count > 0 && (
+              <CardGrid
+                cards={results.cards}
+                grouped={results.matching !== undefined}
+                search={results.search}
+                layout={layout}
+                onOpen={onOpen}
+              />
+            )}
+          </div>
+        </div>
       </div>
     </div>
   )
