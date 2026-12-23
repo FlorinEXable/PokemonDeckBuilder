@@ -16,7 +16,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 6. Matchups and notes | Damage calculator, matchup plans, notes | Done, 2026-12-23 |
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
-| 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Session A done, 2026-12-23. Session B not started |
+| 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Done, 2026-12-23 |
 | 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Not started |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
@@ -725,8 +725,6 @@ Decided in session A:
 
 - The owner decided: small groups of cards share a row; a detail replaces the deck's cards when there is no room
   beside them; and choosing a Pokémon or a set in "Deck only" switches to "Deck".
-- The owner decided: until session B, the card list at the side has no filters. Those chosen in "Cards" still
-  apply, and a line says how many are used, with a button to clear them. Session B replaces that line.
 - The layout control is a thin row above the workspace. The layout is one setting, `deckLayout`, for all decks.
 - The bar of the large deck shows all three price lines, so that a total never hides that a price is unknown. It is
   two or three rows high, depending on its width, but never changes because of the deck.
@@ -740,6 +738,21 @@ Decided in session A:
 - When the last copy of a card is removed while its printings are shown, they stay until the pointer leaves the
   deck, because closing them would move the cards.
 - The card grid scrolls back to its own position. The card page and the deck return to the same part of their height.
+
+Decided in session B:
+
+- "Attacks and text too" and "Count my cards" are at the top of the open filters, because the narrow toolbar has no
+  room for them. While the first is on, the empty search field says "Search cards and their text".
+- The number of cards stays visible above the open filters, and has a line of its own, so that nothing moves when it
+  changes.
+- Escape closes one thing at a time: what is open in the deck when the focus is there, then the card page, then the
+  filters. In the search field it closes open filters and keeps the text.
+- Changing the layout, or choosing a Pokémon or a set on another screen, closes the filters, so that they never cover
+  the cards the user asked for.
+- Dragging a card out of the deck removes a copy in "Cards" too. It works on the whole card browser, also on open
+  filters, but not on a card page. A card dragged from the deck and dropped on the deck changes nothing.
+- A card without card data cannot be dragged, only removed with −.
+- In a narrow card page, the evolution line goes from top to bottom.
 
 ### Phase 11: Board and damage (4 sessions)
 

@@ -49,7 +49,10 @@ export function CardPage({ id, dataVersion, active, onOpen, onReplace, onBack }:
   useEffect(() => back.current?.focus(), [])
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === 'Escape' && active) onBack()
+    // Used already when it closed the filters.
+    if (event.key !== 'Escape' || !active || event.defaultPrevented) return
+    event.preventDefault()
+    onBack()
   })
   useEffect(() => {
     const listener = (event: KeyboardEvent) => onKey(event)

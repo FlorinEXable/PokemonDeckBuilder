@@ -2111,8 +2111,8 @@ test('shows a deck in three layouts, and remembers the last one', async () => {
   await page.getByRole('button', { name: /Set me01/ }).click()
   await expect(pressed).toHaveText('Deck')
   await expect(page.getByTestId('result-count')).toHaveText('1 card')
-  await expect(page.getByText('1 filter used')).toBeVisible()
-  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await page.getByRole('button', { name: 'Filters (1)' }).click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(page.getByTestId('result-count')).toHaveText('3 cards')
 })
 
@@ -2291,7 +2291,8 @@ test('a double click that opens a card in "Deck only" does not reach what moved'
   await page.getByRole('button', { name: 'Add MonAA, Set sv05 101 to the deck' }).click()
   await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
   await chooseLayout(page, 'Deck only')
-  const picture = page.getByTestId('deck-sv05-101').locator('.picture')
+  // Not the empty box that is there until the picture is requested.
+  const picture = page.getByTestId('deck-sv05-101').locator('img.picture')
   const undo = page.getByRole('button', { name: 'Undo', exact: true })
   const article = page.getByRole('article', { name: 'Card' })
   const { x, y } = (await picture.boundingBox())!
@@ -2397,4 +2398,198 @@ test('a tenth Energy does not move the next group in a low window', async () => 
   await add.click()
   await expect(page.getByRole('heading', { name: 'Basic Energy (10)' })).toBeVisible()
   expect(await special.boundingBox()).toEqual(before)
+})
+
+test('filters the narrow card list, and Escape closes one thing at a time', async () => {
+  const page = await openNewDeck(MANY, false, 'Deck')
+  await setSize(900, 600)
+  const count = page.getByTestId('result-count')
+  const cards = page.getByRole('region', { name: 'Cards' })
+  const filters = page.getByRole('complementary', { name: 'Filters' })
+  const button = page.getByRole('button', { name: /^Filters/ })
+  const search = page.getByLabel('Search cards')
+  const article = page.getByRole('article', { name: 'Card' })
+  await expect(count).toHaveText('121 cards')
+  for (const control of [search, page.getByLabel('One per card'), page.getByLabel('Sort by')])
+    await expect(control).toBeInViewport({ ratio: 1 })
+  await cards.evaluate((element) => element.scrollTo(0, 900))
+  const scrolled = () => cards.evaluate((element) => element.scrollTop)
+
+  // The covered cards cannot be reached, and keep their place.
+  await expect(filters).toHaveCount(0)
+  await expect(button).toHaveText('Filters')
+  await button.press('Enter')
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  await expect(filters).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Tab')
+  await expect(page.getByLabel('Attacks and text too')).toBeFocused()
+  await cards.evaluate((element) => element.focus())
+  await expect(cards).not.toBeFocused()
+  await page.getByLabel('Attacks and text too').focus()
+  await page.keyboard.press('Escape')
+  await expect(filters).toHaveCount(0)
+  await expect(button).toBeFocused()
+  expect(await scrolled()).toBe(900)
+
+  // The filters keep their place too, also below a card page.
+  const filtersScrolled = () => filters.evaluate((element) => element.scrollTop)
+  await button.click()
+  await filters.evaluate((element) => element.scrollTo(0, 200))
+  await button.click()
+  await expect(filters).toHaveCount(0)
+  await button.click()
+  expect(await filtersScrolled()).toBe(200)
+
+  // Escape in the search field closes the filters and keeps the text.
+  await filters.getByRole('checkbox', { name: 'H', exact: true }).check()
+  await filters.getByRole('checkbox', { name: 'Pokémon', exact: true }).check()
+  await expect(button).toHaveText('Filters (2)')
+  // Half of the 120, without 149, which corrections.json gives another mark.
+  await expect(count).toHaveText('59 cards')
+  await search.fill('monaa')
+  await expect(count).toHaveText('1 card')
+  await search.press('Escape')
+  await expect(filters).toHaveCount(0)
+  await expect(search).toHaveValue('monaa')
+  await expect(search).toBeFocused()
+
+  // A card page covers the open filters. The first Escape closes only the page.
+  await page.getByRole('button', { name: 'Add MonAA, Set sv05 101 to the deck' }).click()
+  await button.click()
+  await filters.evaluate((element) => element.scrollTo(0, 150))
+  await page
+    .getByTestId('deck-sv05-101')
+    .getByRole('button', { name: 'MonAA, Set sv05 101', exact: true })
+    .click()
+  await expect(article).toBeVisible()
+  await expect(filters).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(article).toHaveCount(0)
+  await expect(filters).toBeVisible()
+  expect(await filtersScrolled()).toBe(150)
+  await page.keyboard.press('Escape')
+  await expect(filters).toHaveCount(0)
+
+  // Cards chosen on another screen are not covered.
+  await button.click()
+  await page.getByRole('button', { name: 'Sets', exact: true }).click()
+  await page.getByRole('button', { name: /Set me01/ }).click()
+  await expect(page.getByTestId('me01-001')).toBeInViewport()
+  await expect(filters).toHaveCount(0)
+
+  // In "Cards" the same filters are beside the list, and do not cover it after that.
+  await button.click()
+  await chooseLayout(page, 'Cards')
+  await expect(button).toHaveCount(0)
+  await expect(filters.getByRole('checkbox', { name: 'Set me01' })).toBeChecked()
+  await chooseLayout(page, 'Deck')
+  await expect(button).toHaveText('Filters (1)')
+  await expect(filters).toHaveCount(0)
+})
+
+test('dragging a card out of the deck removes one copy', async () => {
+  const page = await openNewDeck(PIKACHU)
+  const count = page.getByTestId('deck-count')
+  const list = page.getByRole('region', { name: 'Cards' })
+  const panel = page.getByRole('region', { name: 'Deck', exact: true })
+  const inDeck = page.getByTestId('deck-sv05-190')
+  const card = inDeck.getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true })
+  const add = page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' })
+  await add.click({ clickCount: 3 })
+  await expect(count).toHaveText('3 of 60 cards')
+
+  await card.dragTo(list)
+  await expect(count).toHaveText('2 of 60 cards')
+  await chooseLayout(page, 'Deck')
+  // Neither the deck itself nor a card of the list changes anything.
+  await card.dragTo(page.getByRole('heading', { name: 'Zappy' }))
+  await page
+    .getByTestId('sv05-190')
+    .getByRole('button', { name: 'Pikachu, Set sv05 190', exact: true })
+    .dragTo(page.getByTestId('sv05-101'))
+  await expect(count).toHaveText('2 of 60 cards')
+  // The open filters are part of the card list.
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await card.dragTo(page.getByRole('complementary', { name: 'Filters' }))
+  await expect(count).toHaveText('1 of 60 cards')
+  await page.keyboard.press('Escape')
+  await card.dragTo(list)
+  await expect(count).toHaveText('0 of 60 cards')
+  await expect(inDeck).toHaveCount(0)
+  await expect(page.locator('.dropping')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(count).toHaveText('1 of 60 cards')
+  await expect(panel).toBeVisible()
+})
+
+for (const layout of ['Cards', 'Deck'] as const)
+  test(`builds a deck of 60 cards in "${layout}"`, async () => {
+    const page = await openNewDeck(MANY, false, layout)
+    const count = page.getByTestId('deck-count')
+    const panel = page.getByRole('region', { name: 'Deck', exact: true })
+    const search = page.getByLabel('Search cards')
+    for (let index = 0; index < 15; index++) {
+      const { name, localId } = MANY[index * 2]!
+      const label = `${name}, Set sv05 ${localId}`
+      const add = page.getByRole('button', { name: `Add ${label} to the deck` })
+      await search.fill(name)
+      await expect(page.getByTestId('result-count')).toHaveText('1 card')
+      // By dragging, by keyboard and by click.
+      await page
+        .getByTestId(`sv05-${localId}`)
+        .getByRole('button', { name: label, exact: true })
+        .dragTo(panel)
+      await expect(count).toHaveText(`${index * 4 + 1} of 60 cards`)
+      await add.press('Enter')
+      await add.click({ clickCount: 2 })
+      await expect(count).toHaveText(`${index * 4 + 4} of 60 cards`)
+    }
+    if (layout === 'Deck')
+      await expect(page.getByRole('button', { name: 'Ready', exact: true })).toBeVisible()
+    else await expect(page.getByText('Ready to play in Standard')).toBeVisible()
+  })
+
+test('the card page and the toolbar fit in the narrow side', async () => {
+  const step = (localId: string, name: string, stage: string, evolveFrom?: string) => ({
+    localId,
+    name,
+    stage,
+    evolveFrom,
+    hp: 60,
+    regulationMark: 'H',
+  })
+  const page = await openNewDeck(
+    [
+      step('101', 'Charmander', 'Basic'),
+      step('102', 'Charmeleon', 'Stage1', 'Charmander'),
+      step('103', 'Charizard', 'Stage2', 'Charmeleon'),
+    ],
+    false,
+    'Deck',
+  )
+  await setSize(900, 600)
+  const overflow = (selector: string) =>
+    page.locator(selector).evaluate((element) => element.scrollWidth - element.clientWidth)
+  const list = page.locator('.card-area')
+  const before = await list.boundingBox()
+  await page.getByLabel('Search cards').fill('charizard')
+  await expect(page.getByTestId('result-count')).toHaveText('1 card')
+  await page.getByLabel('One per card').check()
+  await expect(page.getByTestId('result-count')).toHaveText('1 card (1 printing)')
+  expect(await list.boundingBox()).toEqual(before)
+  expect(await overflow('.results')).toBe(0)
+  await page.getByRole('button', { name: 'Filters' }).click()
+  expect(await overflow('.card-area aside')).toBe(0)
+  await page.keyboard.press('Escape')
+
+  await page
+    .getByTestId('sv05-103')
+    .getByRole('button', { name: 'Charizard, Set sv05 103', exact: true })
+    .click()
+  const steps = page.locator('.evolution > li')
+  await expect(steps).toHaveCount(3)
+  expect(await overflow('.card-screen')).toBe(0)
+  const boxes = await Promise.all([0, 1].map((index) => steps.nth(index).boundingBox()))
+  expect(boxes[1]!.x).toBe(boxes[0]!.x)
+  expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y)
 })

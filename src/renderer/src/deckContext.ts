@@ -15,9 +15,6 @@ export interface DeckEditor {
 /** Null when no deck is open. */
 export const DeckContext = createContext<DeckEditor | null>(null)
 
-/** Marks a dragged card, so that nothing else can be dropped on a deck. */
-export const DRAG_TYPE = 'application/x-pokemon-card'
-
 /** Keeps the open deck up to date. `dataVersion` changes when the stored cards do. */
 export function useDeck(dataVersion: string) {
   const [openId, setOpenId] = useState<number>()

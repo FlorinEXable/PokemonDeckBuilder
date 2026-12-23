@@ -50,6 +50,10 @@ export function App() {
   const collection = useCollection(dataVersion)
   const deckLayout = useDeckLayout()
   const layout = deck.deck ? deckLayout.layout : 'cards'
+  /** Whether the filters cover the narrow card list. Beside a wide list they are always visible. */
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  // Otherwise they would cover the list when it returns.
+  if (filtersOpen && layout !== 'deck') setFiltersOpen(false)
   const columns = useRef<HTMLDivElement>(null)
   /** How far the card page was scrolled before the layout changed, as a part of its height. */
   const cardPlace = useRef<number>(undefined)
@@ -116,6 +120,7 @@ export function App() {
     setOpenCards([])
     setChosen('browse')
     // Otherwise the chosen cards would not be on screen.
+    setFiltersOpen(false)
     if (layout === 'deck-only') changeLayout('deck')
   }
 
@@ -152,6 +157,9 @@ export function App() {
         dataVersion={dataVersion}
         query={query}
         layout={layout}
+        active={screen === 'browse' && card === undefined}
+        filtersOpen={filtersOpen}
+        onFiltersOpen={setFiltersOpen}
         onQuery={setQuery}
         onOpen={openFirst}
       />
