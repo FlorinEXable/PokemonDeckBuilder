@@ -216,4 +216,12 @@ export const userMigrations: Migrations = [
      number   TEXT NOT NULL,
      PRIMARY KEY (card_id, variant)
    ) STRICT, WITHOUT ROWID;`,
+  `CREATE TABLE boards (
+     id         INTEGER PRIMARY KEY,
+     name       TEXT NOT NULL,
+     created_at TEXT NOT NULL,
+     updated_at TEXT NOT NULL,
+     version    INTEGER NOT NULL, -- which form the state has
+     state      TEXT NOT NULL -- Board as JSON, with a copy of both card lists
+   ) STRICT;`,
 ]

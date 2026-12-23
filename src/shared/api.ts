@@ -1,3 +1,5 @@
+import type { Board } from '../core/board/state'
+import type { BoardSummary, SavedBoard } from './boards'
 import type {
   CardDetails,
   CardListItem,
@@ -99,6 +101,18 @@ export interface AppApi {
   addGame(deckId: number, opponentId: number, game: NewGame): Promise<void>
   updateGame(id: number, game: NewGame): Promise<void>
   deleteGame(id: number): Promise<void>
+  /** Last changed first. */
+  listBoards(): Promise<BoardSummary[]>
+  /** Null when the board does not exist. Fails when it cannot be read. */
+  getBoard(id: number): Promise<SavedBoard | null>
+  /** Returns the id of the new board. */
+  createBoard(name: string, board: Board): Promise<number>
+  /** Replaces what is saved. */
+  saveBoard(id: number, board: Board): Promise<void>
+  /** Returns the id of the copy. */
+  copyBoard(id: number): Promise<number>
+  renameBoard(id: number, name: string): Promise<void>
+  deleteBoard(id: number): Promise<void>
   getPictureStatus(): Promise<PictureStatus>
   /** Lets the user pick the folder for card pictures, then moves the saved ones there. */
   chooseImageFolder(): Promise<ImageFolderResult>
@@ -253,6 +267,13 @@ export const CHANNELS = {
   addGame: 'matchups:add-game',
   updateGame: 'matchups:update-game',
   deleteGame: 'matchups:delete-game',
+  listBoards: 'boards:list',
+  getBoard: 'boards:get',
+  createBoard: 'boards:create',
+  saveBoard: 'boards:save',
+  copyBoard: 'boards:copy',
+  renameBoard: 'boards:rename',
+  deleteBoard: 'boards:delete',
   getPictureStatus: 'images:get-status',
   chooseImageFolder: 'images:choose-folder',
   downloadPictures: 'images:download-all',

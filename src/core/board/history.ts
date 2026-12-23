@@ -12,6 +12,9 @@ export interface BoardHistory {
 
 export const NEW_HISTORY: BoardHistory = { board: NEW_BOARD, past: [], field: null }
 
+/** Starts with another board. The changes before it cannot be undone any more. */
+export const openHistory = (board: Board): BoardHistory => ({ ...NEW_HISTORY, board })
+
 /** Changes in a row to the same `field`, such as the keys typed in it, are undone together. */
 export function changeBoard(
   history: BoardHistory,

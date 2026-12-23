@@ -13,6 +13,7 @@ import {
   type NewGame,
   type Opponent,
 } from '../../shared/matchups'
+import { copyMatchup, type MatchupDecks } from './boardDecks'
 import { ImportDeck } from './ImportDeck'
 import { formatDate, kindLabel } from './labels'
 import { RecordText } from './MatchupsScreen'
@@ -23,10 +24,12 @@ interface Props {
   /** Changes when the stored cards do. */
   dataVersion: string
   onBack: () => void
+  /** Puts both decks on the board, and shows it. */
+  onBoard: (decks: MatchupDecks) => void
 }
 
 /** The plan, notes and games of one deck against one opposing deck. */
-export function MatchupPage({ deck, opponentId, dataVersion, onBack }: Props) {
+export function MatchupPage({ deck, opponentId, dataVersion, onBack, onBoard }: Props) {
   /** Null when the opposing deck does not exist. */
   const [matchup, setMatchup] = useState<Matchup | null>()
   const [error, setError] = useState<string>()
@@ -69,6 +72,19 @@ export function MatchupPage({ deck, opponentId, dataVersion, onBack }: Props) {
           <h2>
             {deck.name} against {matchup.opponent.name}
           </h2>
+          {deck.cards.length > 0 && matchup.opponent.cards.length > 0 ? (
+            <button
+              type="button"
+              title="Chooses both decks on the Board. Pokémon that are there stay."
+              onClick={() => onBoard(copyMatchup(deck, matchup.opponent))}
+            >
+              Put both decks on the board
+            </button>
+          ) : (
+            <p className="hint">
+              Once both decks have cards, you can put them on the board from here.
+            </p>
+          )}
           <div className="matchup-columns">
             <div>
               <PlanAndNotes
@@ -172,8 +188,8 @@ function CardList({ opponent: { cards }, onSave, onRemove }: CardListProps) {
       <h3>Card list</h3>
       {total === 0 ? (
         <p>
-          Optional. With a list, the Damage screen offers the Pokémon of this deck. All your decks
-          share it.
+          Optional. With a list, the Board and the Damage screen offer the cards of this deck. All
+          your decks share it.
         </p>
       ) : (
         <details>

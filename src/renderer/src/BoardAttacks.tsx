@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import type { AttackOutcome, AttackResult, SideAttacks } from '../../core/board/attacks'
 import {
+  applyDamage,
   setAttackEntry,
   setTarget,
   setTextEffect,
@@ -23,11 +24,13 @@ interface Props {
   side: SideName
   board: Board
   result: SideAttacks
+  /** Whether the results are those of the board on screen, so that they can be applied to it. */
+  current: boolean
   onChange: ChangeBoard
 }
 
 /** What every attack of one Active Pokémon does on this board. */
-export function BoardAttacks({ side, board, result, onChange }: Props) {
+export function BoardAttacks({ side, board, result, current, onChange }: Props) {
   const field = useId()
   const owner = side === 'you' ? 'your' : 'the opponent’s'
   const { attacker, target, onBench, texts, attacks, problem } = result
@@ -61,7 +64,16 @@ export function BoardAttacks({ side, board, result, onChange }: Props) {
       )}
       {problem && <p>{problem}</p>}
       {attacks.map((attack) => (
-        <AttackCard key={attack.key} result={attack} onChange={onChange} />
+        <AttackCard
+          key={attack.key}
+          result={attack}
+          onChange={onChange}
+          onApply={
+            current && target
+              ? (damage) => onChange((last) => applyDamage(last, target.key, damage))
+              : undefined
+          }
+        />
       ))}
       {attacks.length > 0 && texts.length > 0 && (
         <details className="board-texts">
@@ -87,7 +99,14 @@ export function BoardAttacks({ side, board, result, onChange }: Props) {
   )
 }
 
-function AttackCard({ result, onChange }: { result: AttackResult; onChange: ChangeBoard }) {
+interface AttackCardProps {
+  result: AttackResult
+  onChange: ChangeBoard
+  /** Puts damage on the target. Left out when that is not possible now. */
+  onApply: ((damage: number) => void) | undefined
+}
+
+function AttackCard({ result, onChange, onApply }: AttackCardProps) {
   const { key, attack, from, entry, outcome, notCounted, warnings } = result
   const change = (changes: Partial<AttackEntry>, field?: string) =>
     onChange((board) => setAttackEntry(board, key, changes), field && `${key} ${field}`)
@@ -109,6 +128,22 @@ function AttackCard({ result, onChange }: { result: AttackResult; onChange: Chan
       </div>
       {from && <p className="hint">From {from}.</p>}
       <p data-testid="attack-outcome">{describe(outcome)}</p>
+      {outcome.known && outcome.total > 0 && (
+        <button
+          type="button"
+          className="board-apply"
+          aria-label={`Apply ${outcome.total} damage of ${attack.name}`}
+          title={
+            'Puts this damage on the target, and changes nothing else.' +
+            (notCounted ? ' Texts that are not counted can make it wrong.' : '')
+          }
+          aria-disabled={!onApply}
+          // The second click of a double click would put it there twice.
+          onClick={(event) => event.detail <= 1 && onApply?.(outcome.total)}
+        >
+          Apply
+        </button>
+      )}
       {notCounted > 0 && (
         <p className="not-yet-legal" data-testid="attack-incomplete">
           ! Incomplete: {countLabel(notCounted, 'text')} not counted

@@ -3,6 +3,7 @@ import { formatChance } from '../../core/odds'
 import { addRecords, formatRecord, totalGames, winRate } from '../../core/record'
 import type { Deck } from '../../shared/decks'
 import type { GameRecord, MatchupSummary } from '../../shared/matchups'
+import type { MatchupDecks } from './boardDecks'
 import { countLabel } from './labels'
 import { MatchupPage } from './MatchupPage'
 import { NameForm } from './NameForm'
@@ -16,10 +17,12 @@ interface Props {
   /** Changes when the stored cards do. */
   dataVersion: string
   onChooseDeck: () => void
+  onBoard: (decks: MatchupDecks) => void
 }
 
 /** The opposing decks, with the plans, notes and games of the open deck against them. */
-export function MatchupsScreen({ active, deck, error, dataVersion, onChooseDeck }: Props) {
+export function MatchupsScreen(props: Props) {
+  const { active, deck, error, dataVersion, onChooseDeck, onBoard } = props
   /** The opposing deck on screen. It stays when another deck is opened, to compare them. */
   const [opponentId, setOpponentId] = useState<number>()
   return (
@@ -41,6 +44,7 @@ export function MatchupsScreen({ active, deck, error, dataVersion, onChooseDeck 
           opponentId={opponentId}
           dataVersion={dataVersion}
           onBack={() => setOpponentId(undefined)}
+          onBoard={onBoard}
         />
       )}
     </div>

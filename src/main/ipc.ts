@@ -24,12 +24,14 @@ import {
   type NewGame,
 } from '../shared/matchups'
 import type { PriceStatus } from '../shared/prices'
+import { boardState, createBoardStore } from './boards'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
 import { createPictureDownloader } from './cards/pictureDownload'
 import { createPriceDownloader } from './cards/priceDownload'
 import { createCardUpdater } from './cards/update'
 import { createCollectionStore } from './collection'
+import { deleteBoard, listBoards, renameBoard } from './db/boards'
 import { getFilterOptions, getVariants } from './db/browseQueries'
 import { getCard, getCardCounts, getCardIds, getCardVersions } from './db/cardQueries'
 import { getDatabaseInfo, type Databases } from './db/databases'
@@ -81,7 +83,8 @@ const deckId = z.number().int().positive()
 const versionId = z.number().int().positive()
 const opponentId = z.number().int().positive()
 const gameId = z.number().int().positive()
-/** Also for versions and opposing decks. */
+const boardId = z.number().int().positive()
+/** Also for versions, opposing decks and boards. */
 const deckName = z.string().trim().min(1).max(MAX_DECK_NAME)
 const ruleDate = z.iso.date()
 const ruleChange: z.ZodType<RuleChange> = z.strictObject({
@@ -279,6 +282,22 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   )
   ipcMain.handle(CHANNELS.deleteGame, (_event, id: unknown) =>
     deleteGame(databases.user, gameId.parse(id)),
+  )
+  const boards = createBoardStore(databases.user)
+  ipcMain.handle(CHANNELS.listBoards, () => listBoards(databases.user))
+  ipcMain.handle(CHANNELS.getBoard, (_event, id: unknown) => boards.get(boardId.parse(id)))
+  ipcMain.handle(CHANNELS.createBoard, (_event, name: unknown, board: unknown) =>
+    boards.create(deckName.parse(name), boardState.parse(board)),
+  )
+  ipcMain.handle(CHANNELS.saveBoard, (_event, id: unknown, board: unknown) =>
+    boards.save(boardId.parse(id), boardState.parse(board)),
+  )
+  ipcMain.handle(CHANNELS.copyBoard, (_event, id: unknown) => boards.copy(boardId.parse(id)))
+  ipcMain.handle(CHANNELS.renameBoard, (_event, id: unknown, name: unknown) =>
+    renameBoard(databases.user, boardId.parse(id), deckName.parse(name)),
+  )
+  ipcMain.handle(CHANNELS.deleteBoard, (_event, id: unknown) =>
+    deleteBoard(databases.user, boardId.parse(id)),
   )
   ipcMain.handle(CHANNELS.getPictureStatus, (): PictureStatus => ({
     folder: images.getFolder(),

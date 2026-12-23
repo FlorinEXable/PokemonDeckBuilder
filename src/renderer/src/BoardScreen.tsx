@@ -8,35 +8,44 @@ import {
   type MouseEvent,
 } from 'react'
 import { findAttacks } from '../../core/board/attacks'
-import { changeBoard, NEW_HISTORY, undoBoard } from '../../core/board/history'
+import { changeBoard, NEW_HISTORY, openHistory, undoBoard } from '../../core/board/history'
 import {
   addPokemon,
   cardsInPlay,
   findPokemon,
+  isSameBoard,
   NEW_BOARD,
+  setDeck,
   setStadium,
   setTurn,
   SIDES,
+  swapSides,
   type BoardCard,
   type SideName,
 } from '../../core/board/state'
 import { MAX_CARDS_AT_ONCE } from '../../shared/api'
+import type { SavedBoard } from '../../shared/boards'
 import type { Card } from '../../shared/cards'
+import { MAX_DECK_NAME } from '../../shared/decks'
 import { BoardAttacks, type ChangeBoard } from './BoardAttacks'
 import { BoardPanel, type OpenPanel } from './BoardPanel'
 import { BoardSideView } from './BoardSideView'
-import { useDeckChoices } from './boardDecks'
+import { useDeckChoices, type MatchupDecks } from './boardDecks'
 import { CardPicture } from './CardPicture'
+import { NameForm } from './NameForm'
+import { SavedBoards } from './SavedBoards'
 
 interface Props {
   /** Whether this screen is shown. */
   active: boolean
   /** Changes when the stored cards do. */
   dataVersion: string
+  /** The decks of a matchup. Another object puts them on the board. */
+  decks: MatchupDecks | undefined
 }
 
-/** Two decks on a board, with the damage of every attack. Nothing is saved. */
-export function BoardScreen({ active, dataVersion }: Props) {
+/** Two decks on a board, with the damage of every attack. It is saved only with the button. */
+export function BoardScreen({ active, dataVersion, decks }: Props) {
   const [history, setHistory] = useState(NEW_HISTORY)
   const { board } = history
   const change: ChangeBoard = (next, field) =>
@@ -50,7 +59,57 @@ export function BoardScreen({ active, dataVersion }: Props) {
   const [counted, setCounted] = useState(board)
   if (ready && counted !== board) setCounted(board)
 
-  const [chosen, setChosen] = useState<OpenPanel>()
+  const [filled, setFilled] = useState(decks)
+  if (decks && filled !== decks) {
+    setFilled(decks)
+    change((last) => SIDES.reduce((next, side) => setDeck(next, side, decks[side]), last))
+  }
+
+  /** The saved board that is open, as it was saved last. */
+  const [saved, setSaved] = useState<SavedBoard | null>(null)
+  const unsaved = !isSameBoard(board, saved?.board ?? NEW_BOARD)
+  const [asking, setAsking] = useState<'name' | 'new'>()
+  const [saveError, setSaveError] = useState<string>()
+  /** Increases with every other board, so that an answer about the one before it is not used. */
+  const boardNumber = useRef(0)
+
+  function openBoard(next: SavedBoard | null) {
+    boardNumber.current++
+    setHistory(openHistory(next?.board ?? NEW_BOARD))
+    setSaved(next)
+    setAsking(undefined)
+    setSaveError(undefined)
+    // The keys of its Pokémon can be the same.
+    if (open) close()
+  }
+
+  /** Returns whether it succeeded. */
+  async function save(target: { id: number } | { name: string }): Promise<boolean> {
+    const number = boardNumber.current
+    try {
+      let update: (last: SavedBoard | null) => SavedBoard | null
+      if ('id' in target) {
+        await window.api.saveBoard(target.id, board)
+        // It can have another name by now, or be deleted.
+        update = (last) => (last?.id === target.id ? { ...last, board } : last)
+      } else {
+        const name = target.name.trim()
+        const id = await window.api.createBoard(name, board)
+        update = () => ({ id, name, board })
+      }
+      if (number === boardNumber.current) {
+        setSaved(update)
+        setAsking(undefined)
+        setSaveError(undefined)
+      }
+      return true
+    } catch (reason) {
+      if (number === boardNumber.current) setSaveError(String(reason))
+      return false
+    }
+  }
+
+  const [chosen, setChosen] = useState<OpenPanel | { kind: 'boards' }>()
   // Undo can take away the Pokémon that is open.
   const open = chosen?.kind === 'pokemon' && !findPokemon(board, chosen.key) ? undefined : chosen
   /** What opened the panel, to return the keyboard focus there. */
@@ -60,7 +119,7 @@ export function BoardScreen({ active, dataVersion }: Props) {
   /** Whether the panel was closed here, so the focus must return to the board. */
   const returnTo = useRef<string>(undefined)
 
-  function show(next: OpenPanel) {
+  function show(next: NonNullable<typeof chosen>) {
     if (!column.current?.contains(document.activeElement)) opener.current = document.activeElement
     setChosen(next)
   }
@@ -103,7 +162,9 @@ export function BoardScreen({ active, dataVersion }: Props) {
   }, [])
 
   function onEscape(event: ReactKeyboardEvent) {
-    if (event.key === 'Escape' && open) close()
+    if (event.key !== 'Escape') return
+    if (asking) setAsking(undefined)
+    else if (open) close()
   }
 
   /** The control that got the first click. */
@@ -124,11 +185,16 @@ export function BoardScreen({ active, dataVersion }: Props) {
       side={board.sides[side]}
       cards={cards}
       choices={choices}
-      open={open}
+      openKey={open?.kind === 'pokemon' ? open.key : undefined}
       onOpen={show}
       onChange={change}
     />
   )
+  const { you, opponent } = board.sides
+  const suggestedName =
+    you.deck && opponent.deck
+      ? `${you.deck.name} against ${opponent.deck.name}`.slice(0, MAX_DECK_NAME)
+      : ''
 
   return (
     <div className="board-screen" onClickCapture={onClickCapture} onKeyDown={onEscape}>
@@ -145,14 +211,44 @@ export function BoardScreen({ active, dataVersion }: Props) {
           </button>
           <button
             type="button"
-            title="Removes everything from the board. Undo brings it back."
-            aria-disabled={board === NEW_BOARD}
-            onClick={() => {
-              setChosen(undefined)
-              change(() => NEW_BOARD)
-            }}
+            title="Starts with an empty board"
+            onClick={() => (unsaved ? setAsking('new') : openBoard(null))}
           >
             New board
+          </button>
+          <button
+            type="button"
+            aria-expanded={open?.kind === 'boards'}
+            onClick={() => (open?.kind === 'boards' ? close() : show({ kind: 'boards' }))}
+          >
+            Saved boards
+          </button>
+          <button
+            type="button"
+            aria-disabled={!unsaved}
+            onClick={() => {
+              if (!unsaved) return
+              if (saved) void save(saved)
+              else setAsking('name')
+            }}
+          >
+            Save
+          </button>
+          {saved && (
+            <button
+              type="button"
+              title="Saves the board under another name. The saved one stays as it was."
+              onClick={() => setAsking('name')}
+            >
+              Save as new
+            </button>
+          )}
+          <button
+            type="button"
+            title="Each player gets the deck and the cards of the other"
+            onClick={() => change(swapSides)}
+          >
+            Swap sides
           </button>
           <div className="row" role="group" aria-label="Turn">
             <span>Turn:</span>
@@ -167,7 +263,35 @@ export function BoardScreen({ active, dataVersion }: Props) {
               </button>
             ))}
           </div>
+          <span className="board-name" data-testid="board-name">
+            {saved && <strong>{saved.name}</strong>}
+            {saved && unsaved && ' · '}
+            {unsaved && <span className="not-yet-legal">Not saved</span>}
+          </span>
           {choices.error && <span role="alert">The decks could not be read. {choices.error}</span>}
+          {saveError && <span role="alert">The board could not be saved. {saveError}</span>}
+          {asking === 'name' && (
+            <div className="row board-question">
+              <NameForm
+                label="Board name"
+                button="Save board"
+                start={suggestedName}
+                onSave={(name) => save({ name })}
+                onCancel={() => setAsking(undefined)}
+              />
+            </div>
+          )}
+          {asking === 'new' && (
+            <div className="row board-question" role="group" aria-label="Changes not saved">
+              <span>This board has changes that are not saved.</span>
+              <button type="button" onClick={() => openBoard(null)}>
+                Discard them
+              </button>
+              <button type="button" autoFocus onClick={() => setAsking(undefined)}>
+                Keep
+              </button>
+            </div>
+          )}
         </div>
         {sideView('opponent')}
         <div className="row board-stadium" role="group" aria-label="Stadium">
@@ -187,7 +311,19 @@ export function BoardScreen({ active, dataVersion }: Props) {
         {sideView('you')}
       </div>
       <div ref={column} className="board-column">
-        {open && (
+        {open?.kind === 'boards' && (
+          <SavedBoards
+            openBoard={saved}
+            unsaved={unsaved}
+            onOpen={openBoard}
+            onRename={(id, name) =>
+              setSaved((last) => (last?.id === id ? { ...last, name } : last))
+            }
+            onDelete={(id) => setSaved((last) => (last?.id === id ? null : last))}
+            onClose={close}
+          />
+        )}
+        {open && open.kind !== 'boards' && (
           <BoardPanel
             open={open}
             board={board}
@@ -213,6 +349,7 @@ export function BoardScreen({ active, dataVersion }: Props) {
               side={side}
               board={counted}
               result={findAttacks(counted, side, cards)}
+              current={counted === board}
               onChange={change}
             />
           ))

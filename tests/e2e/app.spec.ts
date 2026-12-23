@@ -2012,6 +2012,9 @@ test('keeps the interface away from the system', async () => {
     page.evaluate(() => window.api.changeOwned('sv05-101', 'normal', 0.5)),
   ).rejects.toThrow()
   await expect(page.evaluate(() => window.api.getDeckPrice('1' as never))).rejects.toThrow()
+  await expect(
+    page.evaluate(() => window.api.createBoard('x', { sides: {} } as never)),
+  ).rejects.toThrow()
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1)
 })
 
@@ -2812,10 +2815,229 @@ test('moves Pokémon on the board, and notices a changed deck', async () => {
   })
   expect(outside).toBe(0)
 
-  await page.getByRole('button', { name: 'New board' }).click()
-  await expect(own).toContainText('There is no Active Pokémon.')
-  await page.getByRole('button', { name: 'Undo' }).click()
+  // A new board asks first, because the changes are not saved.
+  const newBoard = page.getByRole('button', { name: 'New board' })
+  await newBoard.click()
+  await page.getByRole('button', { name: 'Keep' }).click()
   await expect(damage).toHaveText('170?')
+  await newBoard.click()
+  await page.getByRole('button', { name: 'Discard them' }).click()
+  await expect(own).toContainText('There is no Active Pokémon.')
+  await expect(page.getByTestId('board-name')).toHaveText('')
+})
+
+test('saves boards, and asks before changes are lost', async () => {
+  let { page, you } = await openBoard()
+  const boardName = () => page.getByTestId('board-name')
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const list = () => page.getByRole('list', { name: 'Saved boards' })
+  const item = (name: string) => list().getByRole('listitem', { name, exact: true })
+  const active = () => page.getByRole('article', { name: 'Your Active Pokémon' })
+  await placeOther(page, 'Choose Your Active Pokémon', 'charma', 'Charmander')
+  await expect(boardName()).toHaveText('Not saved')
+
+  // A name that could not be saved stays.
+  await breakActions('boards:create')
+  await button('Save').click()
+  await page.getByLabel('Board name').fill('Opening')
+  await button('Save board').click()
+  await expect(page.getByRole('alert')).toContainText('disk full')
+  await expect(page.getByLabel('Board name')).toHaveValue('Opening')
+  await app?.close()
+
+  page = await launch()
+  await button('Board').click()
+  you = page.getByRole('region', { name: 'You', exact: true })
+  await you.getByLabel('You', { exact: true }).selectOption('Zappy')
+  await placeOther(page, 'Choose Your Active Pokémon', 'charma', 'Charmander')
+  await button('Save').click()
+  await page.getByLabel('Board name').fill('Opening')
+  await page.keyboard.press('Enter')
+  await expect(boardName()).toHaveText('Opening')
+
+  // Undo returns to what is saved.
+  const more = page.getByRole('button', { name: /^10 more damage on Charmander/ })
+  await more.click()
+  await expect(boardName()).toHaveText('Opening · Not saved')
+  await button('Undo').click()
+  await expect(boardName()).toHaveText('Opening')
+
+  // Another name leaves the first board as it was.
+  await more.click()
+  await button('Save as new').click()
+  await page.getByLabel('Board name').fill('Later')
+  await page.keyboard.press('Enter')
+  await expect(boardName()).toHaveText('Later')
+  await more.click()
+  await button('Save').click()
+  await expect(boardName()).toHaveText('Later')
+
+  // Opening asks only when something would be lost.
+  await more.click()
+  await button('Saved boards').click()
+  await expect(list().getByRole('listitem')).toHaveCount(2)
+  await expect(item('Later')).toContainText('Open now')
+  await item('Opening').getByRole('button', { name: 'Open' }).click()
+  await expect(item('Opening')).toContainText('changes that are not saved')
+  await expect(item('Opening').getByRole('button', { name: 'Keep' })).toBeFocused()
+  // Escape answers the question before it closes the list.
+  await page.keyboard.press('Escape')
+  await expect(item('Opening')).not.toContainText('changes that are not saved')
+  await expect(active().getByTestId('taken')).toHaveText('30')
+  await item('Opening').getByRole('button', { name: 'Open' }).click()
+  await item('Opening').getByRole('button', { name: 'Discard them' }).click()
+  await expect(boardName()).toHaveText('Opening')
+  await expect(active().getByTestId('taken')).toHaveText('0')
+  await expect(list()).toBeHidden()
+  await expect(button('Undo')).toHaveAttribute('aria-disabled', 'true')
+  await button('Saved boards').click()
+  await item('Later').getByRole('button', { name: 'Open' }).click()
+  await expect(active().getByTestId('taken')).toHaveText('20')
+
+  // The open board follows its new name, and stays on screen when it is deleted.
+  await button('Saved boards').click()
+  await item('Later').getByRole('button', { name: 'Rename' }).click()
+  await page.getByLabel('New name of the board').fill('Endgame')
+  await page.keyboard.press('Enter')
+  await expect(boardName()).toHaveText('Endgame')
+  await item('Endgame').getByRole('button', { name: 'Copy' }).click()
+  await expect(item('Endgame (copy)')).toBeVisible()
+  await item('Endgame').getByRole('button', { name: 'Delete' }).click()
+  await item('Endgame').getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(item('Endgame')).toHaveCount(0)
+  await expect(boardName()).toHaveText('Not saved')
+  await expect(active().getByTestId('taken')).toHaveText('20')
+
+  // Everything fits in the smallest window, also with the list open.
+  await setSize(900, 600)
+  for (const name of ['.board', '.board-column']) {
+    const tooWide = () =>
+      page.locator(name).evaluate((element) => element.scrollWidth - element.clientWidth)
+    await expect.poll(tooWide).toBeLessThanOrEqual(0)
+  }
+
+  // A board keeps its copy of a deck that was deleted.
+  await button('Decks').click()
+  const deck = page.getByRole('listitem', { name: 'Zappy', exact: true })
+  await deck.getByRole('button', { name: 'Delete' }).click()
+  await deck.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(deck).toHaveCount(0)
+  await app?.close()
+
+  page = await launch()
+  await button('Board').click()
+  await button('Saved boards').click()
+  await item('Endgame (copy)').getByRole('button', { name: 'Open' }).click()
+  await expect(active()).toContainText('Charmander')
+  await expect(active().getByTestId('taken')).toHaveText('20')
+  you = page.getByRole('region', { name: 'You', exact: true })
+  await expect(you.getByLabel('You', { exact: true }).locator('option:checked')).toHaveText('Zappy')
+  await you.getByRole('button', { name: 'Energy', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Found Energy card' })).toContainText(
+    'Basic Fire Energy',
+  )
+})
+
+test('drags on the board, applies damage and swaps the sides', async () => {
+  const { page, you, opponent } = await openBoard()
+  await placeOther(page, 'Choose Your Active Pokémon', 'charma', 'Charmander')
+  await placeOther(page, 'Add a Pokémon to Your Bench', 'charmel', 'Charmeleon')
+  await placeOther(page, 'Choose Opponent’s Active Pokémon', 'tang', 'Tangela')
+  const active = you.getByRole('article', { name: 'Your Active Pokémon' })
+  const benched = you.getByRole('article', { name: 'Your Bench 1' })
+  const theirs = opponent.getByRole('article', { name: 'Opponent’s Active Pokémon' })
+
+  // In both directions, but never to the other player.
+  await benched.dragTo(active)
+  await expect(active).toContainText('Charmeleon')
+  await expect(benched).toContainText('Charmander')
+  await active.dragTo(benched)
+  await expect(active).toContainText('Charmander')
+  await benched.dragTo(theirs)
+  await expect(theirs).toContainText('Tangela')
+  await expect(benched).toContainText('Charmeleon')
+  // To an empty place, and back.
+  await active.dragTo(you.getByRole('button', { name: 'Add a Pokémon to Your Bench' }).last())
+  await expect(you.getByRole('article', { name: 'Your Bench 2' })).toContainText('Charmander')
+  await you
+    .getByRole('article', { name: 'Your Bench 2' })
+    .dragTo(you.getByRole('button', { name: 'Choose Your Active Pokémon' }))
+  await expect(active).toContainText('Charmander')
+
+  // Energy from the list of the side. Dragging leaves the list as it is.
+  await you.getByRole('button', { name: 'Energy', exact: true }).click()
+  const energy = page
+    .getByRole('list', { name: 'Found Energy card' })
+    .getByRole('button', { name: /^Basic Fire Energy/ })
+  const fire = (tile: typeof active) => tile.getByRole('img', { name: 'Fire' })
+  await energy.dragTo(benched)
+  await expect(fire(benched)).toHaveCount(1)
+  await energy.dragTo(theirs)
+  await energy.dragTo(active)
+  await expect(fire(active)).toHaveCount(1)
+  await expect(fire(theirs)).toHaveCount(0)
+  await energy.click()
+  await expect(fire(active)).toHaveCount(2)
+  // Also from the details of a Pokémon.
+  await active.getByRole('button', { name: 'Charmander' }).first().click()
+  await page.getByRole('button', { name: 'Attach Energy' }).click()
+  await energy.dragTo(benched)
+  await expect(fire(benched)).toHaveCount(2)
+
+  // A double click applies the damage once, and one Undo takes it back.
+  const own = page.getByRole('region', { name: 'Attacks of your Active Pokémon' })
+  await own.getByRole('button', { name: 'Apply 90 damage of Ember' }).dblclick()
+  await expect(theirs.getByTestId('taken')).toHaveText('90')
+  await expect(own.getByRole('article', { name: 'Ember' })).toContainText('30 of 120 HP left')
+  await expect(fire(active)).toHaveCount(2)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(theirs.getByTestId('taken')).toHaveText('0')
+
+  await page.getByRole('button', { name: 'Swap sides' }).click()
+  await expect(active).toContainText('Tangela')
+  await expect(theirs).toContainText('Charmander')
+  await expect(fire(theirs)).toHaveCount(2)
+  await expect(opponent.getByLabel('Opponent', { exact: true })).toHaveValue(/^deck /)
+  await expect(you.getByLabel('You', { exact: true })).toHaveValue('')
+  await expect(
+    page.getByRole('group', { name: 'Turn' }).getByRole('button', { name: 'Opponent' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('puts both decks of a matchup on the board', async () => {
+  const page = await openNewMatchup()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const toBoard = button('Put both decks on the board')
+  await expect(page.getByText('Once both decks have cards')).toBeVisible()
+  await button('Browse cards').click()
+  await button('Add Pikachu, Set sv05 190 to the deck').click()
+  await button('Matchups').click()
+  await expect(toBoard).toHaveCount(0)
+  await button('Paste a list').click()
+  const importer = page.getByRole('region', { name: 'Card list of the opposing deck' })
+  await importer.getByRole('textbox').fill('4 Pikachu TEF 190')
+  await importer.getByRole('button', { name: 'Preview' }).click()
+  await importer.getByRole('button', { name: 'Save card list' }).click()
+
+  // The cards on the board stay.
+  await button('Board').click()
+  await placeOther(page, 'Choose Your Active Pokémon', 'pika', 'Pikachu Set sv05 190')
+  await button('Matchups').click()
+  await toBoard.click()
+  const chosen = (side: string) =>
+    page
+      .getByRole('region', { name: side, exact: true })
+      .getByLabel(side, { exact: true })
+      .locator('option:checked')
+  await expect(chosen('You')).toHaveText('Zappy')
+  await expect(chosen('Opponent')).toHaveText('Dragapult')
+  await expect(page.getByRole('article', { name: 'Your Active Pokémon' })).toContainText('Pikachu')
+  await button('Save').click()
+  await expect(page.getByLabel('Board name')).toHaveValue('Zappy against Dragapult')
+  // One step for Undo.
+  await button('Undo').click()
+  await expect(chosen('You')).toHaveText('No deck')
+  await expect(chosen('Opponent')).toHaveText('No deck')
 })
 
 test('shows no damage while the cards of the board cannot be read', async () => {
