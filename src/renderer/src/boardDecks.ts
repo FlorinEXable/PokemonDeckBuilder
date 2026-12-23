@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import type { BoardCard, BoardDeck } from '../../core/board/state'
+import type { BoardCard, BoardDeck, SideName } from '../../core/board/state'
 import { groupDeck } from '../../core/deck'
-import type { DeckCard, DeckSummary } from '../../shared/decks'
+import type { Deck, DeckCard, DeckSummary } from '../../shared/decks'
 import type { Opponent } from '../../shared/matchups'
 
 export interface DeckChoices {
@@ -43,19 +43,37 @@ export function useDeckChoices(active: boolean, dataVersion: string): DeckChoice
   return choices
 }
 
-/** Null when the deck does not exist any more. */
-export async function loadBoardDeck(
+/** Tells every deck apart, also a new one that got the id of a deleted one. */
+export const deckValue = (
   source: BoardDeck['source'],
-  id: number,
+  { id, createdAt }: Pick<BoardDeck, 'id' | 'createdAt'>,
+) => `${source} ${id} ${createdAt}`
+
+/** Null when the deck does not exist any more. `value` comes from `deckValue`. */
+export async function loadBoardDeck(
+  value: string,
   opponents: readonly Opponent[],
 ): Promise<BoardDeck | null> {
+  const [source, id] = value.split(' ') as [BoardDeck['source'], string]
   const deck =
     source === 'deck'
-      ? await window.api.getDeck(id)
-      : opponents.find((opponent) => opponent.id === id)
-  if (!deck) return null
-  return { source, id, name: deck.name, cards: copyList(deck.cards) }
+      ? await window.api.getDeck(Number(id))
+      : opponents.find((opponent) => opponent.id === Number(id))
+  return deck && deckValue(source, deck) === value ? copyDeck(source, deck) : null
 }
+
+/** What fills both sides of the board from a matchup. */
+export type MatchupDecks = Record<SideName, BoardDeck>
+
+export const copyMatchup = (deck: Deck, opponent: Opponent): MatchupDecks => ({
+  opponent: copyDeck('opponent', opponent),
+  you: copyDeck('deck', deck),
+})
+
+const copyDeck = (
+  source: BoardDeck['source'],
+  { id, createdAt, name, cards }: Pick<Deck, 'id' | 'createdAt' | 'name' | 'cards'>,
+): BoardDeck => ({ source, id, createdAt, name, cards: copyList(cards) })
 
 const copyList = (cards: readonly DeckCard[]): BoardDeck['cards'] =>
   groupDeck(cards).flatMap((group) =>

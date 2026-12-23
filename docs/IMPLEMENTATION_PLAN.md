@@ -17,7 +17,7 @@ Game rules are in [GAME_RULES.md](GAME_RULES.md). Data facts here were tested on
 | 7. Collection and prices | Owned cards, missing cards, prices in euros | Done, 2026-12-23 |
 | 9. One tile per card | A button that shows each card once, not once per rarity | Done, 2026-12-23 |
 | 10. Deck as the main view | The open deck large or full screen, with the cards at the side | Done, 2026-12-23 |
-| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Session A done, 2026-12-23 |
+| 11. Board and damage | Two decks on a board, with the damage of every attack; saved boards | Sessions A and B done, 2026-12-23 |
 | 8. Polish and sharing | An installer you can give to friends | Not started |
 
 Phases 0 to 3 give a usable deck builder. Phases 4 to 7 can be reordered, except that the
@@ -143,6 +143,7 @@ Details, corrections and the steps for checking a new set are in [CARD_DATA.md](
 - `matchups`: the plan and notes of one deck against one opposing deck
 - `games`: deck, opposing deck, date, result, who went first if entered, and a note
 - `collection`: owned copies per card id and variant, with the same card columns as `deck_cards`
+- `boards`: name, created and changed dates, and the state of the board as JSON with its version number
 - `settings`
 
 ### Updating
@@ -901,7 +902,33 @@ Decided in session A:
 - A board keeps a copy of each card list. When the deck changes, a button offers the new list. Changing or removing a
   deck leaves the cards on the board.
 - Several Tools on one Pokémon are allowed, with a note, because of cards such as Rotom ex.
-- Moving with a button is there. Dragging comes in session B. Until then, a board is lost when the app closes.
+- Moving with a button is there. Dragging came in session B.
+
+Decided in session B:
+
+- The name of the open board is above the board, with "Not saved" when it differs from what was saved. Undoing back to
+  the saved position counts as saved.
+- "Save" asks for a name the first time, and offers "[deck] against [deck]" when both sides have one. "Save as new" is
+  there once a board is saved. The other actions are in a list at the right, under "Saved boards".
+- "New board" now asks too when there are unsaved changes, because it closes the saved board. Otherwise the next "Save"
+  would replace that board with an empty one. Undo does not go back past "New board" or opening another board.
+- Deleting the open board leaves its cards on the screen, as a board that was never saved.
+- Closing the app does not ask, so changes that are not saved are lost then.
+- A board knows its deck by the id and the creation date, because a new deck can get the id of a deleted one.
+- The state is checked with Zod in `src/main/boards.ts`, when saving and when opening. A damaged board, or one from a
+  newer version of the app, is refused with a message, and the others still open. **When a later session changes
+  `Board` in `state.ts`, it must increase `BOARD_VERSION` there and convert older boards.**
+- Dragging works in both directions between the Active Spot and the Bench, and to an empty place. A Pokémon cannot be
+  dragged to the other side, and the order of the Bench cannot be changed.
+- Each side has an "Energy" button, which opens the Energy of its deck to drag onto its Pokémon. A click attaches it to
+  the Active Pokémon. The list in the details of a Pokémon can be dragged from too.
+- "Apply" is at every attack with a known damage above 0, also when a text is not counted, because the warning is
+  beside it. It includes the damage counters that the user entered. A Pokémon without HP left stays in play. A double
+  click applies the damage once.
+- Swapping the sides also swaps the turn and the chosen targets. What was entered for texts and attacks moves along, so
+  its keys in `attacks.ts` must start with the side.
+- A matchup is put on the board with a button on its own page, once both decks have cards. It chooses both decks and
+  leaves the rest of the board as it is, as one step for Undo.
 
 ### Choices to confirm for phases 9 to 11
 

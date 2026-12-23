@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { AppStatus, CardStatus } from '../../shared/api'
 import { EMPTY_QUERY, type CardFilters } from '../../shared/browse'
+import type { MatchupDecks } from './boardDecks'
 import { BoardScreen } from './BoardScreen'
 import { CardBrowser } from './CardBrowser'
 import { CardPage } from './CardPage'
@@ -38,6 +39,8 @@ export function App() {
   const [cardStatus, setCardStatus] = useState<CardStatus>()
   const [chosen, setChosen] = useState<Screen>()
   const [query, setQuery] = useState(EMPTY_QUERY)
+  /** The decks that a matchup put on the board last. */
+  const [boardDecks, setBoardDecks] = useState<MatchupDecks>()
   /** The card on screen is the last one. Back returns to the one before it. */
   const [openCards, setOpenCards] = useState<string[]>([])
   /** What opened the first card, to return the keyboard focus there. */
@@ -292,10 +295,14 @@ export function App() {
               error={deck.error}
               dataVersion={dataVersion}
               onChooseDeck={() => setChosen('decks')}
+              onBoard={(decks) => {
+                setBoardDecks(decks)
+                setChosen('board')
+              }}
             />
           </main>
           <main className="board-main" hidden={screen !== 'board'}>
-            <BoardScreen active={screen === 'board'} dataVersion={dataVersion} />
+            <BoardScreen active={screen === 'board'} dataVersion={dataVersion} decks={boardDecks} />
           </main>
           <main className="catalog-screen" hidden={screen !== 'damage'}>
             <DamageScreen active={screen === 'damage'} deck={deck.deck} dataVersion={dataVersion} />

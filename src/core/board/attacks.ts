@@ -81,6 +81,7 @@ export function findAttacks(board: Board, side: SideName, cards: Cards): SideAtt
   if (!card) return { ...none, problem: `${attacker.card.name} is no longer in the card data.` }
 
   // An amount counts for one attacker and one target, so another one of them starts without it.
+  // `swapSides` needs the side at the start of every key.
   const pair = JSON.stringify([side, attacker.card.id, target?.card.id ?? null, onBench])
   const texts = findTexts(board, side, cards, pair)
   const all = [

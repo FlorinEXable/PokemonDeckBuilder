@@ -26,7 +26,7 @@ export function createMatchupStore(
       saved.map((opponent) => opponent.cards),
       listCards,
     )
-    return saved.map(({ id, name }, index) => ({ id, name, cards: cards[index]! }))
+    return saved.map((opponent, index) => ({ ...opponent, cards: cards[index]! }))
   }
 
   /** What one deck has against every opposing deck, by name. */

@@ -1673,6 +1673,16 @@ section.deck-panel {
   outline-offset: -1px;
 }
 
+.board-name {
+  overflow-wrap: anywhere;
+}
+
+/* Below the buttons, so that a question moves none of them. */
+.board-bar > .row.board-question {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+}
+
 .board-side {
   display: flex;
   flex-direction: column;
@@ -1744,6 +1754,11 @@ section.deck-panel {
   flex: 1;
 }
 
+.board-places .dropping {
+  border-radius: 0.5rem;
+  outline: 3px dashed Highlight;
+}
+
 .board-empty {
   box-sizing: border-box;
   width: 100%;
@@ -1801,6 +1816,7 @@ section.deck-panel {
   display: flex;
   flex-wrap: wrap;
   gap: 0.15rem;
+  align-items: center;
   justify-content: center;
   min-height: 1.4rem;
   margin-bottom: auto;
@@ -1964,6 +1980,34 @@ section.deck-panel {
 .board-attack p,
 .board-texts p {
   margin: 0.25rem 0;
+}
+
+.board-apply {
+  padding: 0.1rem 0.6rem;
+}
+
+.board-saved {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-saved li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.board-saved .row {
+  flex-wrap: wrap;
+  margin-top: 0.3rem;
+}
+
+.board-saved button {
+  padding: 0.15rem 0.5rem;
+}
+
+.board-saved input {
+  min-width: 0;
 }
 
 .board-attack-title {

@@ -1,15 +1,19 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { pokemonHp, type Cards } from '../../core/board/attacks'
 import {
+  attach,
   BENCH_SIZE,
   clearSide,
   findExtraCopies,
   MAX_BENCH_SIZE,
   MAX_NUMBER,
+  moveToActive,
+  moveToBench,
   setBenchSize,
   setCounters,
   setDeck,
   setNumber,
+  type BoardCard,
   type BoardDeck,
   type BoardPokemon,
   type BoardSide,
@@ -19,8 +23,9 @@ import { basicEnergyType } from '../../core/cards/normalize'
 import { DAMAGE_PER_COUNTER } from '../../core/damage'
 import { sameCards } from '../../core/practice'
 import type { ChangeBoard } from './BoardAttacks'
-import { loadBoardDeck, type DeckChoices } from './boardDecks'
+import { deckValue, loadBoardDeck, type DeckChoices } from './boardDecks'
 import type { OpenPanel } from './BoardPanel'
+import { boardEnergyDrag, boardPokemonDrag, startDrag, useDrops, type Drops } from './cardDrop'
 import { CardPicture } from './CardPicture'
 import { EnergyIcon } from './CardText'
 
@@ -29,13 +34,14 @@ interface Props {
   side: BoardSide
   cards: Cards
   choices: DeckChoices
-  open: OpenPanel | undefined
+  /** The Pokémon whose details are open. */
+  openKey: number | undefined
   onOpen: (panel: OpenPanel) => void
   onChange: ChangeBoard
 }
 
 /** The places of one player. The Active Spot is beside the Bench, so that both sides fit in a window. */
-export function BoardSideView({ name, side, cards, choices, open, onOpen, onChange }: Props) {
+export function BoardSideView({ name, side, cards, choices, openKey, onOpen, onChange }: Props) {
   const title = name === 'you' ? 'You' : 'Opponent'
   const owner = name === 'you' ? 'Your' : 'Opponent’s'
   const { active, bench, benchSize } = side
@@ -47,11 +53,40 @@ export function BoardSideView({ name, side, cards, choices, open, onOpen, onChan
       pokemon={shown}
       place={`${owner} ${place}`}
       hp={cards.has(shown.card.id) ? pokemonHp(cards.get(shown.card.id)!) : null}
-      isOpen={open?.kind === 'pokemon' && open.key === shown.key}
+      isOpen={openKey === shown.key}
+      dragType={boardPokemonDrag(name, shown === active ? 'active' : 'bench')}
       onOpen={() => onOpen({ kind: 'pokemon', key: shown.key })}
       onChange={onChange}
     />
   )
+
+  /** A place takes Energy for its Pokémon, and a Pokémon that can move there. */
+  const energyDrop = (key: number): Drops => [
+    [
+      boardEnergyDrag(name),
+      (card) => onChange((last) => attach(last, key, 'energy', JSON.parse(card) as BoardCard)),
+    ],
+  ]
+  const activeDrops: Drops = [
+    ...(active ? energyDrop(active.key) : []),
+    [boardPokemonDrag(name, 'bench'), (key) => onChange((last) => moveToActive(last, Number(key)))],
+  ]
+  const benchDrops = (benched: BoardPokemon | undefined): Drops =>
+    benched
+      ? [
+          ...energyDrop(benched.key),
+          [
+            boardPokemonDrag(name, 'active'),
+            () => onChange((last) => moveToActive(last, benched.key)),
+          ],
+        ]
+      : [
+          [
+            boardPokemonDrag(name, 'active'),
+            (key) => onChange((last) => moveToBench(last, Number(key))),
+          ],
+        ]
+
   const emptyPlace = (place: 'active' | 'bench') => (
     <button
       type="button"
@@ -104,6 +139,13 @@ export function BoardSideView({ name, side, cards, choices, open, onOpen, onChan
           ))}
         </select>
       </label>
+      <button
+        type="button"
+        title="Energy to drag onto the Pokémon of this side"
+        onClick={() => onOpen({ kind: 'energy', side: name })}
+      >
+        Energy
+      </button>
       {(['discard', 'played'] as const).map((pile) => (
         <button
           key={pile}
@@ -134,17 +176,21 @@ export function BoardSideView({ name, side, cards, choices, open, onOpen, onChan
       )}
     </div>,
     <div key="places" className="board-places">
-      <div className="board-active">
+      <Place as="div" className="board-active" drops={activeDrops}>
         <span>Active</span>
         {active ? pokemon(active, 'Active Pokémon') : emptyPlace('active')}
-      </div>
+      </Place>
       <ul className="board-bench" aria-label={`${owner} Bench`}>
         {Array.from({ length: benchSize }, (_, index) => {
           const benched = bench[index]
           return (
-            <li key={benched ? benched.key : `empty ${index}`}>
+            <Place
+              as="li"
+              key={benched ? benched.key : `empty ${index}`}
+              drops={benchDrops(benched)}
+            >
               {benched ? pokemon(benched, `Bench ${index + 1}`) : emptyPlace('bench')}
-            </li>
+            </Place>
           )
         })}
       </ul>
@@ -158,6 +204,23 @@ export function BoardSideView({ name, side, cards, choices, open, onOpen, onChan
   )
 }
 
+interface PlaceProps {
+  as: 'div' | 'li'
+  className?: string
+  drops: Drops
+  children: ReactNode
+}
+
+/** A place for a Pokémon, where something can be dropped. */
+function Place({ as: Element, className = '', drops, children }: PlaceProps) {
+  const { dropping, handlers } = useDrops(drops)
+  return (
+    <Element className={dropping ? `${className} dropping` : className || undefined} {...handlers}>
+      {children}
+    </Element>
+  )
+}
+
 interface TileProps {
   pokemon: BoardPokemon
   /** Such as "Your Bench 1". */
@@ -165,21 +228,29 @@ interface TileProps {
   /** As printed. */
   hp: number | null
   isOpen: boolean
+  dragType: ReturnType<typeof boardPokemonDrag>
   onOpen: () => void
   onChange: ChangeBoard
 }
 
-function PokemonTile({ pokemon, place, hp, isOpen, onOpen, onChange }: TileProps) {
+function PokemonTile(props: TileProps) {
+  const { pokemon, place, hp, isOpen, dragType, onOpen, onChange } = props
   const { key, card, energy, tools, counters, conditions } = pokemon
   const damage = counters * DAMAGE_PER_COUNTER
   const setDamage = (change: number) =>
     onChange((board) => setCounters(board, key, counters + change))
   return (
-    <article className="board-pokemon" aria-label={place} data-open={isOpen || undefined}>
+    <article
+      className="board-pokemon"
+      aria-label={place}
+      data-open={isOpen || undefined}
+      draggable
+      onDragStart={(event) => startDrag(event, dragType, String(key))}
+    >
       <button
         type="button"
         className="open-card"
-        title={`${card.name}: Energy, Tools, conditions and more`}
+        title={`${card.name}: Energy, Tools, conditions and more. Drag a Benched Pokémon and the Active one onto each other to swap them.`}
         data-pokemon={key}
         aria-expanded={isOpen}
         onClick={onOpen}
@@ -252,13 +323,12 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
   const [now, setNow] = useState<BoardDeck | null>(null)
   /** An answer for an earlier choice is out of date. */
   const lastChoice = useRef(0)
-  const value = deck ? `${deck.source} ${deck.id}` : ''
-  const { source, id } = deck ?? {}
+  const value = deck ? deckValue(deck.source, deck) : ''
 
   useEffect(() => {
-    if (source === undefined || id === undefined || version === 0) return
+    if (!value || version === 0) return
     let current = true
-    loadBoardDeck(source, id, opponents).then(
+    loadBoardDeck(value, opponents).then(
       (list) => {
         if (!current) return
         setNow(list)
@@ -269,15 +339,14 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
     return () => {
       current = false
     }
-  }, [source, id, opponents, version])
+  }, [value, opponents, version])
 
   async function choose(next: string) {
     const choice = ++lastChoice.current
     setError(undefined)
     if (!next) return onChange((board) => setDeck(board, name, null))
-    const [source, id] = next.split(' ') as [BoardDeck['source'], string]
     try {
-      const list = await loadBoardDeck(source, Number(id), opponents)
+      const list = await loadBoardDeck(next, opponents)
       if (choice !== lastChoice.current) return
       if (list) onChange((board) => setDeck(board, name, list))
       else setError('This deck no longer exists.')
@@ -289,12 +358,12 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
   const all = [
     { label: 'Your decks', source: 'deck', items: decks },
     { label: 'Opposing decks', source: 'opponent', items: opponents },
-  ]
+  ] as const
   const isListed = all.some(({ source, items }) =>
-    items.some((item) => `${source} ${item.id}` === value),
+    items.some((item) => deckValue(source, item) === value),
   )
   const changed =
-    deck && now && now.source === source && now.id === id && !sameCards(deck.cards, now.cards)
+    deck && now && deckValue(now.source, now) === value && !sameCards(deck.cards, now.cards)
   return (
     <>
       <span className="board-deck">
@@ -307,7 +376,7 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
               items.length > 0 && (
                 <optgroup key={source} label={label}>
                   {items.map((item) => (
-                    <option key={item.id} value={`${source} ${item.id}`}>
+                    <option key={item.id} value={deckValue(source, item)}>
                       {item.name}
                     </option>
                   ))}

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 import { pokemonHp, pokemonTypes, type Cards } from '../../core/board/attacks'
 import {
   addToPile,
@@ -26,20 +26,26 @@ import type { CardFilters } from '../../shared/browse'
 import { AmountField, Check } from './AmountField'
 import type { ChangeBoard } from './BoardAttacks'
 import { toBoardCard } from './boardDecks'
-import { CardPicker, type CardGroup } from './CardPicker'
+import { boardEnergyDrag, startDrag } from './cardDrop'
+import { CardPicker, type CardGroup, type PickerCard } from './CardPicker'
 import { EnergyIcon } from './CardText'
 import { TypeModifiers } from './TypeModifiers'
 
-/** What is open beside the board. */
+/** What is open beside the board, about the position. */
 export type OpenPanel =
   | { kind: 'place'; side: SideName; place: 'active' | 'bench' }
   | { kind: 'pokemon'; key: number; choose?: 'evolution' | 'energy' | 'tools' }
+  | { kind: 'energy'; side: SideName }
   | { kind: 'pile'; side: SideName; pile: 'discard' | 'played' }
   | { kind: 'stadium' }
 
 /** Also the Items that are played as a Pokémon, because only those have HP. */
 const POKEMON: Partial<CardFilters> = { kinds: ['Pokemon', 'Item'], hpMin: 10 }
 const ENERGY = ['Basic Energy', 'Special Energy']
+const isEnergy = ({ kind }: BoardDeckCard) => ENERGY.includes(kind)
+/** For dragging Energy from a list onto a Pokémon of the same side. */
+const dragEnergy = (side: SideName) => (event: DragEvent, card: PickerCard) =>
+  startDrag(event, boardEnergyDrag(side), JSON.stringify(toBoardCard(card)))
 /** Those that stay beside the board after playing them have their own place. */
 const PLAYED = ['Item', 'Supporter']
 
@@ -112,6 +118,32 @@ export function BoardPanel(props: Props) {
             onChange((last) => setStadium(last, toBoardCard(card)))
             onClose()
           }}
+        />
+      </Panel>
+    )
+  }
+  if (open.kind === 'energy') {
+    const { side } = open
+    const { active } = board.sides[side]
+    return (
+      <Panel key={`${side} energy`} title={`Energy for ${owner(side)} Pokémon`} onClose={onClose}>
+        <p className="hint">
+          Drag Energy onto a Pokémon.
+          {active
+            ? ` A click attaches it to the Active ${active.card.name}.`
+            : ' A click attaches it to the Active Pokémon, once there is one.'}
+        </p>
+        <CardPicker
+          label="Find an Energy card"
+          thing="Energy card"
+          filters={{ kinds: ENERGY }}
+          groups={groups([side], isEnergy)}
+          dataVersion={dataVersion}
+          focus
+          onChoose={(card) =>
+            active && onChange((last) => attach(last, active.key, 'energy', toBoardCard(card)))
+          }
+          onDrag={dragEnergy(side)}
         />
       </Panel>
     )
@@ -192,6 +224,7 @@ function PokemonPanel(props: PokemonPanelProps) {
         dataVersion={dataVersion}
         focus
         onChoose={(card) => onCard(toBoardCard(card))}
+        onDrag={name === 'energy' ? dragEnergy(side) : undefined}
       />
     )
 
@@ -297,7 +330,7 @@ function PokemonPanel(props: PokemonPanelProps) {
                 'Find an Energy card',
                 'Energy card',
                 { kinds: ENERGY },
-                (other) => ENERGY.includes(other.kind),
+                isEnergy,
                 // The list stays open, because a Pokémon often has several.
                 (next) => onChange((last) => attach(last, key, 'energy', next)),
               )
@@ -331,7 +364,7 @@ interface PanelProps {
   children: ReactNode
 }
 
-function Panel({ title, focusTitle, onClose, children }: PanelProps) {
+export function Panel({ title, focusTitle, onClose, children }: PanelProps) {
   return (
     <section className="board-panel" aria-label={title}>
       <div className="row board-list-title">

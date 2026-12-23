@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { findAttacks, type AttackResult } from '../../src/core/board/attacks'
-import { changeBoard, NEW_HISTORY, undoBoard } from '../../src/core/board/history'
+import { changeBoard, NEW_HISTORY, openHistory, undoBoard } from '../../src/core/board/history'
 import {
   addPokemon,
   addToPile,
+  applyDamage,
   attach,
   cardsInPlay,
   clearSide,
   detach,
   evolvePokemon,
   findExtraCopies,
+  isSameBoard,
   moveToActive,
   moveToBench,
   NEW_BOARD,
@@ -22,6 +24,8 @@ import {
   setStadium,
   setTarget,
   setTextEffect,
+  setTurn,
+  swapSides,
   toggleCondition,
   type Board,
   type BoardCard,
@@ -213,6 +217,7 @@ it('compares the cards of a side with its deck', () => {
   const deck = {
     source: 'deck' as const,
     id: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
     name: 'Fire',
     cards: [
       { ...ref('Charmander'), count: 1, earlierStages: [] },
@@ -263,6 +268,50 @@ it('undoes changes, and typing in one field at once', () => {
   expect(counters()).toBe(0)
   history = undoBoard(undoBoard(history))
   expect(history.board).toBe(NEW_BOARD)
+})
+
+it('starts again with another board, without the changes before it', () => {
+  const history = changeBoard(NEW_HISTORY, () => DUEL)
+  const opened = openHistory(setCounters(DUEL, 1, 2))
+  expect(opened.board).not.toBe(history.board)
+  expect(undoBoard(opened)).toBe(opened)
+})
+
+it('puts the damage of an attack on the target, and changes nothing else', () => {
+  const damaged = setCounters(toggleCondition(DUEL, 2, 'Asleep'), 2, 3)
+  const applied = applyDamage(damaged, 2, outcome(damaged, 'Ember').total)
+  expect(applied).toEqual(setCounters(damaged, 2, 12))
+  // It stays in play without HP, and a Pokémon that is gone takes nothing.
+  expect(applyDamage(applied, 2, 350).sides.opponent.active!.counters).toBe(47)
+  expect(applyDamage(applied, 9, 90)).toBe(applied)
+})
+
+it('swaps the two sides, with what was entered for their attacks', () => {
+  let board = place(DUEL, 'opponent', 'bench', 'Tangela')
+  board = attach(setTarget(board, 'you', 3), 1, 'tools', ref('Maximum Belt'))
+  board = setAttackEntry(board, find(board, 'Snipe').key, { baseDamage: '60', complete: true })
+  board = enter(board, 'Maximum Belt', { kind: 'attacker', amount: '50' })
+  board = setNumber(setTurn(board, 'you'), 'you', 'prizes', 2)
+  expect(find(board, 'Snipe')).toMatchObject({ notCounted: 0, outcome: { total: 110 } })
+
+  const swapped = swapSides(board)
+  expect(swapped.turn).toBe('opponent')
+  expect(swapped.sides).toEqual({ you: board.sides.opponent, opponent: board.sides.you })
+  const { key } = find(swapped, 'Snipe', 'opponent')
+  expect(find(swapped, 'Snipe', 'opponent')).toEqual({ ...find(board, 'Snipe'), key })
+  expect(find(swapped, 'Vine').notCounted).toBe(1)
+  expect(swapSides(swapped)).toEqual(board)
+})
+
+it('compares what two boards hold', () => {
+  expect(isSameBoard(DUEL, toggleCondition(DUEL, 1, 'Asleep'))).toBe(false)
+  const twice = toggleCondition(toggleCondition(DUEL, 1, 'Asleep'), 1, 'Asleep')
+  expect(twice).not.toBe(DUEL)
+  expect(isSameBoard(DUEL, twice)).toBe(true)
+  // A Pokémon that was removed again leaves nothing to lose.
+  const added = addPokemon(NEW_BOARD, 'you', 'active', ref('Tangela'))
+  expect(isSameBoard(NEW_BOARD, added)).toBe(false)
+  expect(isSameBoard(NEW_BOARD, clearSide(added, 'you'))).toBe(true)
 })
 
 describe('the attacks', () => {

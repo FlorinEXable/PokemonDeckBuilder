@@ -12,6 +12,11 @@ const customDataFolder = process.env['DECK_BUILDER_DATA']
 if (customDataFolder) app.setPath('userData', customDataFolder)
 else if (!app.isPackaged) app.setPath('userData', `${app.getPath('userData')} (dev)`)
 
+/** Tests must not disturb who uses the PC: their windows are beside the screen and never get the focus. */
+const outOfSight = process.env['DECK_BUILDER_OUT_OF_SIGHT'] === '1'
+// Otherwise Windows reports such a window as covered, and it stops drawing.
+if (outOfSight) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+
 registerImageScheme()
 
 let databases: Databases | undefined
@@ -26,7 +31,9 @@ function createWindow(): void {
     minHeight: 600,
     show: false,
     autoHideMenuBar: true,
+    ...(outOfSight && { x: -20_000, y: -20_000, skipTaskbar: true }),
     webPreferences: {
+      backgroundThrottling: !outOfSight,
       preload: join(import.meta.dirname, '../preload/index.cjs'),
       contextIsolation: true,
       sandbox: true,
@@ -34,7 +41,7 @@ function createWindow(): void {
     },
   })
   mainWindow = window
-  window.once('ready-to-show', () => window.show())
+  window.once('ready-to-show', () => (outOfSight ? window.showInactive() : window.show()))
   window.on('closed', () => (mainWindow = undefined))
 
   // The app is a single page: it never opens or moves to another site.

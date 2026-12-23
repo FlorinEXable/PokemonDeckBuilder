@@ -13,7 +13,7 @@ export type SavedDeckSummary = Omit<DeckSummary, 'notLegal' | 'rotation'>
 export function listDecks(db: DatabaseSync): SavedDeckSummary[] {
   return db
     .prepare(
-      `SELECT id, name, updated_at AS updatedAt,
+      `SELECT id, name, created_at AS createdAt, updated_at AS updatedAt,
               (SELECT COALESCE(SUM(count), 0) FROM deck_cards WHERE deck_id = decks.id) AS cards,
               (SELECT COUNT(*) FROM games WHERE deck_id = decks.id) AS games,
               (SELECT COUNT(*) FROM matchups WHERE deck_id = decks.id) AS plans
@@ -25,13 +25,13 @@ export function listDecks(db: DatabaseSync): SavedDeckSummary[] {
 export function getSavedDeck(
   db: DatabaseSync,
   id: number,
-): { id: number; name: string; cards: SavedDeckCard[] } | undefined {
-  const deck = db.prepare('SELECT id, name FROM decks WHERE id = ?').get(id)
+): { id: number; name: string; createdAt: string; cards: SavedDeckCard[] } | undefined {
+  const deck = db.prepare('SELECT name, created_at FROM decks WHERE id = ?').get(id)
   if (!deck) return undefined
   const cards = db
     .prepare(`SELECT ${SAVED_CARD} FROM deck_cards WHERE deck_id = ?`)
     .all(id) as unknown as SavedDeckCard[]
-  return { id, name: String(deck['name']), cards }
+  return { id, name: String(deck['name']), createdAt: String(deck['created_at']), cards }
 }
 
 /** The columns of a SavedDeckCard, in every table that holds one. */

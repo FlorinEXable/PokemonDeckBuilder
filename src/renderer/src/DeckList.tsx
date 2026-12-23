@@ -112,7 +112,8 @@ export function DeckList({ active, openDeck, dataVersion, onOpen, onChange }: Pr
                     ))}
                   </div>
                   {about === 'delete' ? (
-                    <div className="row">
+                    // The key makes these new buttons. Otherwise, "Keep" would not get the focus.
+                    <div key="question" className="row">
                       <span>{describeDeletion(deck)}</span>
                       <button
                         type="button"

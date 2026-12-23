@@ -1,5 +1,5 @@
 import { basicEnergyType } from '../cards/normalize'
-import type { WeaknessChange } from '../damage'
+import { DAMAGE_PER_COUNTER, type WeaknessChange } from '../damage'
 
 /**
  * A position of two players, and its changes. Nothing here changes a board: every step returns a new
@@ -46,6 +46,8 @@ export interface BoardDeck {
   /** Whether it is a deck of the user or an opposing deck. */
   source: 'deck' | 'opponent'
   id: number
+  /** ISO date and time. A new deck can get the id of a deleted one, but not its date. */
+  createdAt: string
   name: string
   cards: BoardDeckCard[]
 }
@@ -310,6 +312,12 @@ export function setCounters(board: Board, key: number, counters: number): Board 
   return changePokemon(board, key, () => ({ counters: next }))
 }
 
+/** Puts the damage of an attack on a Pokémon. It stays in play, also when it has no HP left. */
+export function applyDamage(board: Board, key: number, damage: number): Board {
+  const counters = findPokemon(board, key)?.pokemon.counters ?? 0
+  return setCounters(board, key, counters + damage / DAMAGE_PER_COUNTER)
+}
+
 /** Puts a Special Condition on the Active Pokémon, or takes it away. */
 export function toggleCondition(board: Board, key: number, condition: Condition): Board {
   if (!findPokemon(board, key)?.isActive) return board
@@ -378,6 +386,33 @@ export const setStadium = (board: Board, stadium: BoardCard | null): Board =>
 
 export const setTurn = (board: Board, turn: SideName): Board =>
   turn === board.turn ? board : { ...board, turn }
+
+/** Each player gets the place of the other, with everything entered for their attacks. */
+export function swapSides(board: Board): Board {
+  const { opponent, you } = board.sides
+  const swapKeys = <T>(entries: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(
+      Object.entries(entries).map(([key, entry]) => [
+        // Every key starts with the side of the attacker. See attacks.ts.
+        key.replace(/you|opponent/, (side) => otherSide(side as SideName)),
+        entry,
+      ]),
+    )
+  return {
+    ...board,
+    sides: { opponent: you, you: opponent },
+    turn: otherSide(board.turn),
+    effects: swapKeys(board.effects),
+    attacks: swapKeys(board.attacks),
+  }
+}
+
+/**
+ * Whether two boards hold the same, so that nothing is lost when one replaces the other. `nextKey` also
+ * counts Pokémon that were removed again, so it does not matter.
+ */
+export const isSameBoard = (a: Board, b: Board): boolean =>
+  a === b || JSON.stringify({ ...a, nextKey: 0 }) === JSON.stringify({ ...b, nextKey: 0 })
 
 export const setAttackEntry = (
   board: Board,

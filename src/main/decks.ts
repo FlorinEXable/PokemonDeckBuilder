@@ -97,8 +97,7 @@ export function createDeckStore(
   }
 
   function copy(id: number): number {
-    const name = getSavedDeck(user, id)?.name ?? ''
-    return copyDeck(user, id, name.slice(0, MAX_DECK_NAME - COPY.length) + COPY)
+    return copyDeck(user, id, nameCopy(getSavedDeck(user, id)?.name ?? ''))
   }
 
   /** Creates a deck. Returns the id. */
@@ -182,6 +181,9 @@ export function createDeckStore(
     undo,
   }
 }
+
+/** The name for a copy of a deck or a board. */
+export const nameCopy = (name: string) => name.slice(0, MAX_DECK_NAME - COPY.length) + COPY
 
 /** Adds the current card data to lists of saved cards. */
 export function joinCards(

@@ -10,7 +10,7 @@ interface Props {
   onCancel?: () => void
 }
 
-/** Asks for the name of a deck or a version. */
+/** Asks for the name of a deck, a version or a board. */
 export function NameForm({ label, button, start = '', onSave, onCancel }: Props) {
   const [name, setName] = useState(start)
   const [saving, setSaving] = useState(false)

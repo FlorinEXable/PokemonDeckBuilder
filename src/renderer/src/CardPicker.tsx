@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState, type DragEvent } from 'react'
 import { EMPTY_QUERY, type CardFilters, type CardListItem } from '../../shared/browse'
 import type { Legality } from '../../shared/legality'
 import { LEGALITY_LABELS } from './labels'
@@ -34,11 +34,13 @@ interface Props {
   /** Whether to move the keyboard focus here at once. */
   focus: boolean
   onChoose: (card: PickerCard) => void
+  /** Lets the cards be dragged. */
+  onDrag?: (event: DragEvent, card: PickerCard) => void
 }
 
 /** Finds one card by name. */
 export function CardPicker(props: Props) {
-  const { label, thing, filters, groups, dataVersion, focus, onChoose } = props
+  const { label, thing, filters, groups, dataVersion, focus, onChoose, onDrag } = props
   const [text, setText] = useState('')
   const [found, setFound] = useState<{ text: string; cards: CardListItem[] }>()
   const [error, setError] = useState<string>()
@@ -106,7 +108,11 @@ export function CardPicker(props: Props) {
               {heading && <h3>{heading}</h3>}
               <ul className="found-cards" aria-label={heading ?? `Found ${thing}`}>
                 {cards.slice(0, MAX_SHOWN).map((card) => (
-                  <li key={card.id}>
+                  <li
+                    key={card.id}
+                    draggable={!!onDrag}
+                    onDragStart={(event) => onDrag?.(event, card)}
+                  >
                     <button type="button" onClick={() => onChoose(card)}>
                       <strong>{card.name}</strong>
                       <span>
