@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
 import type { AppStatus, CardStatus } from '../../shared/api'
 import { EMPTY_QUERY, type CardFilters } from '../../shared/browse'
 import { CardBrowser } from './CardBrowser'
@@ -51,8 +51,10 @@ export function App() {
   const deckLayout = useDeckLayout()
   const layout = deck.deck ? deckLayout.layout : 'cards'
   const columns = useRef<HTMLDivElement>(null)
-  /** How far these were scrolled before the layout changed, as a part of their height. */
-  const places = useRef<[Element, number][]>([])
+  /** How far the card page was scrolled before the layout changed, as a part of its height. */
+  const cardPlace = useRef<number>(undefined)
+  /** Whether the last single click changed the width of the columns. */
+  const moved = useRef(false)
 
   useEffect(() => {
     window.api.getStatus().then(setStatus, console.error)
@@ -86,16 +88,28 @@ export function App() {
   }, [card])
 
   function changeLayout(next: DeckLayout) {
-    places.current = [...columns.current!.querySelectorAll('.card-screen, .deck-contents')]
-      .filter((element) => element.scrollHeight > 0)
-      .map((element) => [element, element.scrollTop / element.scrollHeight])
+    const page = columns.current!.querySelector('.card-screen')
+    if (page?.scrollHeight) cardPlace.current = page.scrollTop / page.scrollHeight
     deckLayout.change(next)
   }
-  // Another place in the page scrolls an element to the top. The card grid restores its own position.
+  // Another place in the page scrolls an element to the top. The card grid and the deck restore their
+  // own position.
   useLayoutEffect(() => {
-    for (const [element, part] of places.current) element.scrollTop = part * element.scrollHeight
-    places.current = []
+    const page = columns.current?.querySelector('.card-screen')
+    if (page && cardPlace.current !== undefined)
+      page.scrollTop = cardPlace.current * page.scrollHeight
+    cardPlace.current = undefined
   }, [layout])
+
+  const sideOpen = card !== undefined || layout !== 'deck-only'
+  useLayoutEffect(() => {
+    moved.current = true
+  }, [layout, sideOpen])
+  /** The second click of a double click must not reach what moved under the pointer. */
+  function onClickCapture(event: MouseEvent) {
+    if (event.detail <= 1) moved.current = false
+    else if (moved.current) event.stopPropagation()
+  }
 
   function browse(filters: Partial<CardFilters>) {
     setQuery({ ...EMPTY_QUERY, ...filters })
@@ -162,8 +176,9 @@ export function App() {
       key={`deck ${deck.deck.id}`}
       deck={deck.deck}
       error={deck.error}
-      large={layout !== 'cards'}
+      layout={layout}
       active={screen === 'browse'}
+      onShowCards={() => changeLayout('deck')}
       onOpen={card === undefined ? openFirst : openNext}
       onClose={() => deck.open(undefined)}
     />
@@ -225,7 +240,7 @@ export function App() {
                     </div>
                   </div>
                 )}
-                <div ref={columns} className="workspace-columns">
+                <div ref={columns} className="workspace-columns" onClickCapture={onClickCapture}>
                   {layout === 'cards' ? [...cardViews, deckView] : [deckView, ...cardViews]}
                 </div>
               </div>

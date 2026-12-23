@@ -21,6 +21,7 @@ import {
 } from '../../shared/decks'
 import { CardPicture } from './CardPicture'
 import { DeckContext, DRAG_TYPE } from './deckContext'
+import type { DeckLayout } from './deckLayout'
 import { DeckPriceSummary } from './DeckPriceSummary'
 import { DeckVersions } from './DeckVersions'
 import { ExportDeck } from './ExportDeck'
@@ -31,11 +32,13 @@ import { SwapPrinting } from './SwapPrinting'
 interface Props {
   deck: Deck
   error: string | undefined
-  /** Whether it has the main area, and not the narrow side. */
-  large: boolean
+  /** It has the main area, and not the narrow side, unless this is 'cards'. */
+  layout: DeckLayout
   /** Whether the panel is on screen. */
   active: boolean
   onOpen: (id: string) => void
+  /** Shows the card list beside the deck. */
+  onShowCards: () => void
   onClose: () => void
 }
 
@@ -44,7 +47,8 @@ type View = 'list' | 'images'
 type Extra = 'versions' | 'export' | 'missing' | 'problems' | { swap: string }
 
 /** The open deck, large or in a narrow panel beside the cards. Cards can be dropped anywhere on it. */
-export function DeckPanel({ deck, error, large, active, onOpen, onClose }: Props) {
+export function DeckPanel({ deck, error, layout, active, onOpen, onShowCards, onClose }: Props) {
+  const large = layout !== 'cards'
   const editor = useContext(DeckContext)
   const [views, setViews] = useState<{ large: View; narrow: View }>({
     large: 'images',
@@ -56,6 +60,9 @@ export function DeckPanel({ deck, error, large, active, onOpen, onClose }: Props
   const [chosenExtra, setExtra] = useState<Extra>()
   const [dropping, setDropping] = useState(false)
   const contents = useRef<HTMLDivElement>(null)
+  const groups = useRef<HTMLDivElement>(null)
+  /** How far the cards are scrolled, as a part of their height. Kept while they are hidden. */
+  const place = useRef(0)
   const focusCards = useRef(false)
   /** Whether the last single click made the cards move. */
   const moved = useRef(false)
@@ -69,13 +76,34 @@ export function DeckPanel({ deck, error, large, active, onOpen, onClose }: Props
 
   const swapping =
     typeof chosenExtra === 'object' ? shown.find((card) => card.id === chosenExtra.swap) : undefined
+  // Otherwise the printings would come back when the card is added again.
+  if (typeof chosenExtra === 'object' && !swapping) setExtra(undefined)
   // The narrow panel always shows the problems.
-  const extra =
-    typeof chosenExtra === 'object'
-      ? swapping && chosenExtra
-      : chosenExtra === 'problems' && !large
-        ? undefined
-        : chosenExtra
+  const extra = chosenExtra === 'problems' && !large ? undefined : chosenExtra
+
+  function savePlace() {
+    const { scrollTop, scrollHeight } = contents.current!
+    if (scrollHeight > 0) place.current = scrollTop / scrollHeight
+  }
+  function restorePlace() {
+    contents.current!.scrollTop = place.current * contents.current!.scrollHeight
+  }
+  // Another place in the page scrolls the cards to the top.
+  useLayoutEffect(restorePlace, [layout])
+  // While a detail hides the cards, they cannot be scrolled back.
+  useEffect(() => {
+    let hidden = false
+    const observer = new ResizeObserver(() => {
+      const wasHidden = hidden
+      hidden = contents.current!.scrollHeight === 0
+      if (hidden) return
+      if (wasHidden) restorePlace()
+      else savePlace()
+    })
+    observer.observe(contents.current!)
+    observer.observe(groups.current!)
+    return () => observer.disconnect()
+  }, [])
 
   // The cards can be hidden until this is drawn, and cannot have the focus before.
   useLayoutEffect(() => {
@@ -272,9 +300,26 @@ export function DeckPanel({ deck, error, large, active, onOpen, onClose }: Props
       )}
       {error && <p role="alert">{error}</p>}
       <div className="deck-body" onClickCapture={onClickCapture}>
-        <div ref={contents} className="deck-contents" tabIndex={-1}>
-          {shown.length === 0 && <p>Add cards with their + button, or drag them here.</p>}
-          <div className={`deck-groups ${view}`}>
+        <div ref={contents} className="deck-contents" tabIndex={-1} onScroll={savePlace}>
+          {shown.length === 0 &&
+            (layout === 'deck-only' ? (
+              <p>
+                This deck is empty.{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    // This button disappears.
+                    contents.current!.focus()
+                    onShowCards()
+                  }}
+                >
+                  Show cards to add
+                </button>
+              </p>
+            ) : (
+              <p>Add cards with their + button, or drag them here.</p>
+            ))}
+          <div ref={groups} className={`deck-groups ${view}`}>
             {groupDeck(shown).map(({ kind, count, cards }) => {
               const title = kind === null ? 'Not in the card data' : kindLabel(kind)
               return (

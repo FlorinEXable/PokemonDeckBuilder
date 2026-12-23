@@ -46,6 +46,7 @@ interface FakeCard {
   regulationMark: string
   rarity?: string
   category?: string
+  energyType?: string
   stage?: string
   evolveFrom?: string
   types?: string[]
@@ -2282,4 +2283,118 @@ test('every layout works in the smallest window', async () => {
   await expect(card).toBeHidden()
   await page.getByLabel('Version name').press('Escape')
   await expect(card).toBeVisible()
+})
+
+test('a double click that opens a card in "Deck only" does not reach what moved', async () => {
+  const page = await openNewDeck(MANY)
+  await setSize(1100, 700)
+  await page.getByRole('button', { name: 'Add MonAA, Set sv05 101 to the deck' }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+  await chooseLayout(page, 'Deck only')
+  const picture = page.getByTestId('deck-sv05-101').locator('.picture')
+  const undo = page.getByRole('button', { name: 'Undo', exact: true })
+  const article = page.getByRole('article', { name: 'Card' })
+  const { x, y } = (await picture.boundingBox())!
+
+  await picture.dblclick({ position: { x: 20, y: 10 } })
+  await expect(article).toContainText('50 HP')
+  // The bar became higher, so Undo is now where the picture was.
+  const box = (await undo.boundingBox())!
+  expect(x + 20).toBeGreaterThan(box.x)
+  expect(x + 20).toBeLessThan(box.x + box.width)
+  expect(y + 10).toBeGreaterThan(box.y)
+  expect(y + 10).toBeLessThan(box.y + box.height)
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+  // A click of its own still works.
+  await undo.click()
+  await expect(page.getByTestId('deck-count')).toHaveText('0 of 60 cards')
+})
+
+test('the printings of a removed card do not come back with the card', async () => {
+  const same = { name: 'Pikachu', hp: 70, regulationMark: 'H' }
+  const page = await openNewDeck(
+    [
+      { ...same, localId: '101' },
+      { ...same, localId: '190' },
+    ],
+    false,
+    'Deck',
+  )
+  const add = page.getByRole('button', { name: 'Add Pikachu, Set sv05 101 to the deck' })
+  await add.click()
+  const card = page.getByTestId('deck-sv05-101')
+  const swap = page.getByRole('region', { name: 'Swap printing' })
+  await card.getByRole('button', { name: /^Swap printing/ }).click()
+  await expect(swap).toBeVisible()
+  await card.getByRole('button', { name: /^Remove one/ }).click()
+  await add.hover()
+  await expect(card).toHaveCount(0)
+  await expect(swap).toHaveCount(0)
+  await add.click()
+  await expect(card.getByTestId('copies')).toHaveText('1')
+  await expect(swap).toHaveCount(0)
+  await expect(add).toBeFocused()
+})
+
+test('the deck keeps its place while a detail hides it', async () => {
+  const page = await openNewDeck(MANY, false, 'Deck')
+  await page.evaluate(async () => {
+    const [deck] = await window.api.listDecks()
+    for (let number = 101; number <= 140; number++)
+      await window.api.changeDeckCard(deck!.id, `sv05-${number}`, 1)
+  })
+  await page.getByRole('button', { name: 'Decks', exact: true }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByTestId('deck-count')).toHaveText('40 of 60 cards')
+  const contents = page.locator('.deck-contents')
+  const scrolled = () =>
+    contents.evaluate((element) => element.scrollTop / (element.scrollHeight || 1))
+  const missing = page.getByRole('button', { name: 'Missing', exact: true })
+  await missing.click()
+  await contents.evaluate((element) => element.scrollTo(0, element.scrollHeight / 3))
+  await expect.poll(scrolled).toBeGreaterThan(0.3)
+
+  // Hidden by the change of the layout.
+  await chooseLayout(page, 'Cards')
+  await expect(contents).toBeHidden()
+  await missing.click()
+  await expect.poll(scrolled).toBeGreaterThan(0.25)
+  await expect.poll(scrolled).toBeLessThan(0.4)
+  // Hidden before it.
+  await missing.click()
+  await expect(contents).toBeHidden()
+  await chooseLayout(page, 'Deck')
+  await expect.poll(scrolled).toBeGreaterThan(0.25)
+  await expect.poll(scrolled).toBeLessThan(0.4)
+})
+
+test('an empty deck in "Deck only" offers the card list', async () => {
+  const page = await openNewDeck(PIKACHU, false, 'Deck only')
+  const add = page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' })
+  await expect(add).toBeHidden()
+  await page.getByRole('button', { name: 'Show cards to add' }).click()
+  await add.click()
+  await expect(page.getByTestId('deck-count')).toHaveText('1 of 60 cards')
+})
+
+test('a tenth Energy does not move the next group in a low window', async () => {
+  const energy = { category: 'Energy', regulationMark: 'H' }
+  const page = await openNewDeck(
+    [
+      { ...energy, localId: '101', name: 'Basic Fire Energy', energyType: 'Basic' },
+      { ...energy, localId: '102', name: 'Mist Energy', energyType: 'Special' },
+    ],
+    false,
+    'Deck',
+  )
+  await setSize(900, 600)
+  await page.getByRole('button', { name: 'Add Mist Energy, Set sv05 102 to the deck' }).click()
+  const add = page.getByRole('button', { name: 'Add Basic Fire Energy, Set sv05 101 to the deck' })
+  for (let copy = 0; copy < 9; copy++) await add.click()
+  await expect(page.getByRole('heading', { name: 'Basic Energy (9)' })).toBeVisible()
+  const special = page.getByTestId('deck-sv05-102')
+  const before = await special.boundingBox()
+  await add.click()
+  await expect(page.getByRole('heading', { name: 'Basic Energy (10)' })).toBeVisible()
+  expect(await special.boundingBox()).toEqual(before)
 })

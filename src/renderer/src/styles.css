@@ -1093,8 +1093,9 @@ section.deck-panel {
   align-content: start;
 }
 
+/* Wide enough for "Special Energy (10)", so that a longer count does not move the next group. */
 .large .deck-groups.images > section {
-  min-width: 0;
+  min-width: min(100%, 9.25rem);
   max-width: 100%;
 }
 
