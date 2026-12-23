@@ -25,6 +25,8 @@ The owner directs and tests; Claude writes all the code.
 | `npm run format` | Format the code |
 
 To run the end-to-end tests on the packaged app, set `DECK_BUILDER_EXE` to the full path of its exe.
+Their windows open out of sight and never take the focus, so that the owner can keep using the PC. Keep it so.
+Set `DECK_BUILDER_SHOW=1` only when the owner wants to watch.
 
 If `node_modules/electron/dist` is missing after `npm install`, run `node node_modules/electron/install.js`.
 

@@ -11,6 +11,8 @@ import {
 
 // Set DECK_BUILDER_EXE to test a packaged build instead of the files in out/.
 const executablePath = process.env['DECK_BUILDER_EXE']
+// Set DECK_BUILDER_SHOW to 1 to watch the tests. Otherwise their windows stay out of sight.
+const outOfSight = process.env['DECK_BUILDER_SHOW'] === '1' ? '0' : '1'
 
 let folder: string
 let app: ElectronApplication | undefined
@@ -23,7 +25,7 @@ async function launch() {
   )
   app = await electron.launch({
     ...(executablePath ? { executablePath, args: [] } : { args: ['.'] }),
-    env: { ...env, DECK_BUILDER_DATA: folder },
+    env: { ...env, DECK_BUILDER_DATA: folder, DECK_BUILDER_OUT_OF_SIGHT: outOfSight },
   })
   return app.firstWindow()
 }
