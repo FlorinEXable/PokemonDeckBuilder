@@ -2942,6 +2942,60 @@ test('saves boards, and asks before changes are lost', async () => {
   )
 })
 
+test('keeps the board when it cannot be saved or another one opened', async () => {
+  const { page, you } = await openBoard()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const boardName = page.getByTestId('board-name')
+  const taken = you.getByRole('article', { name: 'Your Active Pokémon' }).getByTestId('taken')
+  // A click on Energy needs an Active Pokémon, and the list says so.
+  await you.getByRole('button', { name: 'Energy', exact: true }).click()
+  await expect(page.getByText('once there is one')).toBeVisible()
+  await placeOther(page, 'Choose Your Active Pokémon', 'charma', 'Charmander')
+  await button('Save').click()
+  await page.getByLabel('Board name').fill('Opening')
+  await page.keyboard.press('Enter')
+  await expect(boardName).toHaveText('Opening')
+  await page.getByRole('button', { name: /^10 more damage on Charmander/ }).click()
+
+  await breakActions('boards:save', 'boards:get')
+  await button('Save').click()
+  await expect(page.getByRole('alert')).toContainText('The board could not be saved.')
+  await expect(boardName).toHaveText('Opening · Not saved')
+  await button('Saved boards').click()
+  const saved = page.getByRole('region', { name: 'Saved boards' })
+  await saved.getByRole('button', { name: 'Open', exact: true }).click()
+  await saved.getByRole('button', { name: 'Discard them' }).click()
+  await expect(saved.getByRole('alert')).toContainText('disk full')
+  await expect(boardName).toHaveText('Opening · Not saved')
+  await expect(taken).toHaveText('10')
+})
+
+test('does not take a new deck for the deleted deck of the board', async () => {
+  const { page, you } = await openBoard()
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const [first] = await page.evaluate(() => window.api.listDecks())
+  await button('Decks').click()
+  const deck = page.getByRole('listitem', { name: 'Zappy', exact: true })
+  await deck.getByRole('button', { name: 'Delete' }).click()
+  await deck.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(deck).toHaveCount(0)
+  // The new deck gets the same id.
+  const id = await page.evaluate(async () => {
+    const id = await window.api.createDeck('Other')
+    await window.api.changeDeckCard(id, 'sv05-003', 1)
+    return id
+  })
+  expect(id).toBe(first!.id)
+
+  await button('Board').click()
+  const choice = you.getByLabel('You', { exact: true })
+  await expect(choice.getByRole('option', { name: 'Other' })).toHaveCount(1)
+  await expect(choice.locator('option:checked')).toHaveText('Zappy')
+  await expect(button('Use the changed list')).toHaveCount(0)
+  await choice.selectOption('Other')
+  await expect(choice.locator('option:checked')).toHaveText('Other')
+})
+
 test('drags on the board, applies damage and swaps the sides', async () => {
   const { page, you, opponent } = await openBoard()
   await placeOther(page, 'Choose Your Active Pokémon', 'charma', 'Charmander')
@@ -3068,10 +3122,14 @@ test('forgets that a deck of the board could not be read when it can be read aga
   await breakActions('decks:get')
   await comeBack()
   await expect(you.getByRole('alert')).toContainText('disk full')
-  await app!.evaluate(({ ipcMain }) => {
-    ipcMain.removeHandler('decks:get')
-    ipcMain.handle('decks:get', (_event, id: number) => ({ id, name: 'Zappy', cards: [] }))
-  })
+  const [saved] = await page.evaluate(() => window.api.listDecks())
+  await app!.evaluate(
+    ({ ipcMain }, deck) => {
+      ipcMain.removeHandler('decks:get')
+      ipcMain.handle('decks:get', () => deck)
+    },
+    { ...saved!, cards: [] },
+  )
   await comeBack()
   await expect(you.getByRole('button', { name: 'Use the changed list' })).toBeVisible()
   await expect(you.getByRole('alert')).toHaveCount(0)

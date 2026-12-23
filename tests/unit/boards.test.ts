@@ -38,6 +38,7 @@ function fullBoard(deckId = 1): Board {
   board = setDeck(board, 'you', {
     source: 'deck',
     id: deckId,
+    createdAt: '2026-01-01T00:00:00.000Z',
     name: 'Fairies',
     cards: [{ ...ref('Flabébé'), count: 4, earlierStages: [] }],
   })

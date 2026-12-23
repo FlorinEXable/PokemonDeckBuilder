@@ -9,6 +9,8 @@ export interface DeckSummary {
   name: string
   /** How many cards it holds. */
   cards: number
+  /** ISO date and time. A new deck can get the id of a deleted one, but not its date. */
+  createdAt: string
   /** ISO date and time. */
   updatedAt: string
   /** Recorded games, which are deleted with the deck. */
@@ -48,6 +50,8 @@ export interface DeckUpdate {
 export interface Deck {
   id: number
   name: string
+  /** See DeckSummary. */
+  createdAt: string
   /** One entry per printing. */
   cards: DeckCard[]
   /** Why it cannot be played yet. Empty when it follows every rule. */

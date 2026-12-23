@@ -914,6 +914,7 @@ Decided in session B:
   would replace that board with an empty one. Undo does not go back past "New board" or opening another board.
 - Deleting the open board leaves its cards on the screen, as a board that was never saved.
 - Closing the app does not ask, so changes that are not saved are lost then.
+- A board knows its deck by the id and the creation date, because a new deck can get the id of a deleted one.
 - The state is checked with Zod in `src/main/boards.ts`, when saving and when opening. A damaged board, or one from a
   newer version of the app, is refused with a message, and the others still open. **When a later session changes
   `Board` in `state.ts`, it must increase `BOARD_VERSION` there and convert older boards.**

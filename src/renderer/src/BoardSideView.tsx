@@ -23,7 +23,7 @@ import { basicEnergyType } from '../../core/cards/normalize'
 import { DAMAGE_PER_COUNTER } from '../../core/damage'
 import { sameCards } from '../../core/practice'
 import type { ChangeBoard } from './BoardAttacks'
-import { loadBoardDeck, type DeckChoices } from './boardDecks'
+import { deckValue, loadBoardDeck, type DeckChoices } from './boardDecks'
 import type { OpenPanel } from './BoardPanel'
 import { boardEnergyDrag, boardPokemonDrag, startDrag, useDrops, type Drops } from './cardDrop'
 import { CardPicture } from './CardPicture'
@@ -323,13 +323,12 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
   const [now, setNow] = useState<BoardDeck | null>(null)
   /** An answer for an earlier choice is out of date. */
   const lastChoice = useRef(0)
-  const value = deck ? `${deck.source} ${deck.id}` : ''
-  const { source, id } = deck ?? {}
+  const value = deck ? deckValue(deck.source, deck) : ''
 
   useEffect(() => {
-    if (source === undefined || id === undefined || version === 0) return
+    if (!value || version === 0) return
     let current = true
-    loadBoardDeck(source, id, opponents).then(
+    loadBoardDeck(value, opponents).then(
       (list) => {
         if (!current) return
         setNow(list)
@@ -340,15 +339,14 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
     return () => {
       current = false
     }
-  }, [source, id, opponents, version])
+  }, [value, opponents, version])
 
   async function choose(next: string) {
     const choice = ++lastChoice.current
     setError(undefined)
     if (!next) return onChange((board) => setDeck(board, name, null))
-    const [source, id] = next.split(' ') as [BoardDeck['source'], string]
     try {
-      const list = await loadBoardDeck(source, Number(id), opponents)
+      const list = await loadBoardDeck(next, opponents)
       if (choice !== lastChoice.current) return
       if (list) onChange((board) => setDeck(board, name, list))
       else setError('This deck no longer exists.')
@@ -360,12 +358,12 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
   const all = [
     { label: 'Your decks', source: 'deck', items: decks },
     { label: 'Opposing decks', source: 'opponent', items: opponents },
-  ]
+  ] as const
   const isListed = all.some(({ source, items }) =>
-    items.some((item) => `${source} ${item.id}` === value),
+    items.some((item) => deckValue(source, item) === value),
   )
   const changed =
-    deck && now && now.source === source && now.id === id && !sameCards(deck.cards, now.cards)
+    deck && now && deckValue(now.source, now) === value && !sameCards(deck.cards, now.cards)
   return (
     <>
       <span className="board-deck">
@@ -378,7 +376,7 @@ function DeckChoice({ name, deck, choices, onChange }: DeckChoiceProps) {
               items.length > 0 && (
                 <optgroup key={source} label={label}>
                   {items.map((item) => (
-                    <option key={item.id} value={`${source} ${item.id}`}>
+                    <option key={item.id} value={deckValue(source, item)}>
                       {item.name}
                     </option>
                   ))}

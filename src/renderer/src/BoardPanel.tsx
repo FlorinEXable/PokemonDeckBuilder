@@ -129,7 +129,9 @@ export function BoardPanel(props: Props) {
       <Panel key={`${side} energy`} title={`Energy for ${owner(side)} Pokémon`} onClose={onClose}>
         <p className="hint">
           Drag Energy onto a Pokémon.
-          {active && ` A click attaches it to the Active ${active.card.name}.`}
+          {active
+            ? ` A click attaches it to the Active ${active.card.name}.`
+            : ' A click attaches it to the Active Pokémon, once there is one.'}
         </p>
         <CardPicker
           label="Find an Energy card"

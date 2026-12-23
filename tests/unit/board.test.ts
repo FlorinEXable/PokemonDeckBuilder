@@ -217,6 +217,7 @@ it('compares the cards of a side with its deck', () => {
   const deck = {
     source: 'deck' as const,
     id: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
     name: 'Fire',
     cards: [
       { ...ref('Charmander'), count: 1, earlierStages: [] },
@@ -307,6 +308,10 @@ it('compares what two boards hold', () => {
   const twice = toggleCondition(toggleCondition(DUEL, 1, 'Asleep'), 1, 'Asleep')
   expect(twice).not.toBe(DUEL)
   expect(isSameBoard(DUEL, twice)).toBe(true)
+  // A Pokémon that was removed again leaves nothing to lose.
+  const added = addPokemon(NEW_BOARD, 'you', 'active', ref('Tangela'))
+  expect(isSameBoard(NEW_BOARD, added)).toBe(false)
+  expect(isSameBoard(NEW_BOARD, clearSide(added, 'you'))).toBe(true)
 })
 
 describe('the attacks', () => {

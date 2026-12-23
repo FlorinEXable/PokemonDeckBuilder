@@ -33,6 +33,7 @@ const cards = z.array(card).max(10_000)
 const deck: z.ZodType<BoardDeck> = z.strictObject({
   source: z.enum(['deck', 'opponent']),
   id: key,
+  createdAt: text,
   name: text,
   cards: z
     .array(

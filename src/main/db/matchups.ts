@@ -5,21 +5,30 @@ import { SAVED_CARD, transaction, type SavedDeckCard } from './decks'
 export interface SavedOpponent {
   id: number
   name: string
+  createdAt: string
   cards: SavedDeckCard[]
 }
 
 export function listOpponents(db: DatabaseSync): SavedOpponent[] {
-  const opponents = db.prepare('SELECT id, name FROM opponents ORDER BY id').all()
-  return opponents.map(({ id, name }) => ({
+  const opponents = db.prepare('SELECT id, name, created_at FROM opponents ORDER BY id').all()
+  return opponents.map(({ id, name, created_at }) => ({
     id: Number(id),
     name: String(name),
+    createdAt: String(created_at),
     cards: getCards(db, Number(id)),
   }))
 }
 
 export function getOpponent(db: DatabaseSync, id: number): SavedOpponent | undefined {
-  const opponent = db.prepare('SELECT name FROM opponents WHERE id = ?').get(id)
-  return opponent && { id, name: String(opponent['name']), cards: getCards(db, id) }
+  const opponent = db.prepare('SELECT name, created_at FROM opponents WHERE id = ?').get(id)
+  return (
+    opponent && {
+      id,
+      name: String(opponent['name']),
+      createdAt: String(opponent['created_at']),
+      cards: getCards(db, id),
+    }
+  )
 }
 
 function getCards(db: DatabaseSync, opponentId: number): SavedDeckCard[] {

@@ -32,6 +32,8 @@ export interface GameRecord {
 export interface Opponent {
   id: number
   name: string
+  /** ISO date and time. A new one can get the id of a deleted one, but not its date. */
+  createdAt: string
   /** One entry per printing. Empty when the list is not known. */
   cards: DeckCard[]
 }

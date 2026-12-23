@@ -107,7 +107,7 @@ describe('matchups', () => {
       allTexts: 0,
     })
     expect(matchups.get(deck, opponent)).toEqual({
-      opponent: { id: opponent, name: 'dragapult ex', cards: [] },
+      opponent: { id: opponent, name: 'dragapult ex', createdAt: expect.any(String), cards: [] },
       plan: '',
       notes: '',
       games: [],
@@ -246,7 +246,15 @@ it('adds matchups to existing data without changing the decks', () => {
     const upgraded = openDatabases(folder)
     expect(existsSync(join(folder, 'user.v4.backup.db'))).toBe(true)
     expect(listDecks(upgraded.user)).toEqual([
-      { id: 7, name: 'Old deck', updatedAt: '2026-12-02', cards: 4, games: 0, plans: 0 },
+      {
+        id: 7,
+        name: 'Old deck',
+        createdAt: '2026-12-01',
+        updatedAt: '2026-12-02',
+        cards: 4,
+        games: 0,
+        plans: 0,
+      },
     ])
     upgraded.close()
   } finally {

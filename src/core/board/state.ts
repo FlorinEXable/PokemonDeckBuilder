@@ -46,6 +46,8 @@ export interface BoardDeck {
   /** Whether it is a deck of the user or an opposing deck. */
   source: 'deck' | 'opponent'
   id: number
+  /** ISO date and time. A new deck can get the id of a deleted one, but not its date. */
+  createdAt: string
   name: string
   cards: BoardDeckCard[]
 }
@@ -405,9 +407,12 @@ export function swapSides(board: Board): Board {
   }
 }
 
-/** Whether two boards hold the same, so that nothing is lost when one replaces the other. */
+/**
+ * Whether two boards hold the same, so that nothing is lost when one replaces the other. `nextKey` also
+ * counts Pokémon that were removed again, so it does not matter.
+ */
 export const isSameBoard = (a: Board, b: Board): boolean =>
-  a === b || JSON.stringify(a) === JSON.stringify(b)
+  a === b || JSON.stringify({ ...a, nextKey: 0 }) === JSON.stringify({ ...b, nextKey: 0 })
 
 export const setAttackEntry = (
   board: Board,
