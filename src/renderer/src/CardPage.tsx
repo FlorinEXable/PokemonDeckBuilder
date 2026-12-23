@@ -5,6 +5,7 @@ import type { CardDetails, CardListItem, EvolutionStep } from '../../shared/brow
 import type { Card } from '../../shared/cards'
 import { AddToDeck } from './AddToDeck'
 import { CardPicture } from './CardPicture'
+import { CardPrices } from './CardPrices'
 import { CardText, EnergyIcon } from './CardText'
 import { CardTile } from './CardTile'
 import { capitalize, formatDate, kindLabel, LEGALITY_LABELS, variantLabel } from './labels'
@@ -84,6 +85,7 @@ function Details({ details, onOpen }: { details: CardDetails; onOpen: (id: strin
           </div>
           <AddToDeck card={{ ...card, setName: set.name }} label="Add to deck" />
           <OwnedCounts card={{ ...card, setName: set.name }} title="In your collection" />
+          <CardPrices id={card.id} />
           <p>{describeKind(card)}</p>
           {card.tags.length > 0 && (
             <ul className="row tags" aria-label="Tags">

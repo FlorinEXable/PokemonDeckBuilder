@@ -1,8 +1,9 @@
 import { countableVariants, findNeeds, type CardGroups, type NamedDeck } from '../core/collection'
 import { formatDeckText, type Printing } from '../core/deckText'
 import { countCards } from '../core/deck'
-import type { Collection, DeckNeeds, OwnedCopies } from '../shared/collection'
+import type { CardNeed, Collection, DeckNeeds, OwnedCopies } from '../shared/collection'
 import type { DeckCard } from '../shared/decks'
+import type { NeedsPrice } from '../shared/prices'
 import { changeOwned, listOwned } from './db/collection'
 import type { Databases } from './db/databases'
 import type { SavedCard } from './db/decks'
@@ -13,6 +14,7 @@ interface CardData {
   getCardGroups: () => CardGroups
   /** Every stored card. */
   listPrintings: () => Printing[]
+  getPrice: (needs: CardNeed[]) => NeedsPrice | null
 }
 
 /** Joins the user's collection with the card data and the decks. */
@@ -70,6 +72,7 @@ export function createCollectionStore(
       basicEnergy: countCards(deck.cards.filter((card) => !missing.has(card.id))),
       missing: needs.reduce((sum, card) => sum + card.missing, 0),
       ...formatDeckText(toFind, toFind.length ? cards.listPrintings() : []),
+      price: cards.getPrice(needs),
     }
   }
 

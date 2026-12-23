@@ -9,7 +9,8 @@ export interface HttpOptions {
 const ATTEMPTS = 3
 const TIMEOUT_MS = 30_000
 
-class PermanentError extends Error {}
+/** The server answered, but not with something usable. Asking again would not help. */
+export class PermanentError extends Error {}
 
 /** Downloads JSON and checks its shape. */
 export async function getJson<T>(

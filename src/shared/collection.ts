@@ -1,3 +1,5 @@
+import type { NeedsPrice } from './prices'
+
 /** Copies of one variant of one printing. Far more than anyone needs of a card. */
 export const MAX_OWNED = 999
 
@@ -33,6 +35,8 @@ export interface DeckNeeds {
   text: string
   /** What to check in the text. */
   warnings: string[]
+  /** What the missing copies cost. Null before the first download of prices. */
+  price: NeedsPrice | null
 }
 
 export interface CardNeed {

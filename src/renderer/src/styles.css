@@ -379,6 +379,38 @@ fieldset select {
   display: block;
 }
 
+/* Always three lines high, so that the cards below never move. */
+.deck-price {
+  flex: none;
+  height: 3.75rem;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.25rem;
+}
+
+.deck-price p {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missing-cards [data-testid^='price-'] {
+  margin: 0.25rem 0;
+}
+
+.card-prices,
+.card-prices ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card-prices ul {
+  padding-left: 1rem;
+  font-size: 0.9rem;
+}
+
 /* One card */
 
 .card-screen,

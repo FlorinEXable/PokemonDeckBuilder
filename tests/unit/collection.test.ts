@@ -102,6 +102,7 @@ beforeEach(() => {
       getVariants: () => getVariants(databases.cards),
       getCardGroups: browser.getCardGroups,
       listPrintings: browser.listPrintings,
+      getPrice: () => null,
     },
     decks.listCardLists,
   )

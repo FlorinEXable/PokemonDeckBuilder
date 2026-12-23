@@ -15,6 +15,8 @@ import { MatchupsScreen } from './MatchupsScreen'
 import { OddsScreen } from './OddsScreen'
 import { PictureFolder } from './PictureFolder'
 import { PracticeScreen } from './PracticeScreen'
+import { PriceContext } from './priceContext'
+import { PriceDownload } from './PriceDownload'
 
 type Screen =
   | 'browse'
@@ -39,6 +41,8 @@ export function App() {
   const opener = useRef<Element>(null)
   /** Increases when the user changes the format rules. */
   const [rulesVersion, setRulesVersion] = useState(0)
+  const [priceVersion, setPriceVersion] = useState(0)
+  const pricesChanged = useCallback(() => setPriceVersion((last) => last + 1), [])
   /** Changes when the stored cards or their legality do. */
   const dataVersion = `${cardStatus?.lastUpdate?.finishedAt ?? ''} ${rulesVersion}`
   const deck = useDeck(dataVersion)
@@ -98,7 +102,7 @@ export function App() {
 
   // All screens stay loaded, to keep the search, the scroll position and running downloads.
   return (
-    <>
+    <PriceContext value={priceVersion}>
       <header>
         <h1>Pokemon Deck Builder</h1>
         <nav className="row">
@@ -214,6 +218,7 @@ export function App() {
       )}
       <main className="data-screen" hidden={screen !== 'data'}>
         <CardUpdate onStatus={showCards} />
+        <PriceDownload hasCards={hasCards} dataVersion={dataVersion} onChange={pricesChanged} />
         <PictureFolder hasCards={hasCards} />
         {status && (
           <section>
@@ -235,6 +240,6 @@ export function App() {
           </section>
         )}
       </main>
-    </>
+    </PriceContext>
   )
 }

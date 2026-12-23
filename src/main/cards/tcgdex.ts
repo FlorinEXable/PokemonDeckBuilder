@@ -8,7 +8,9 @@ import {
   cleanText,
   parseDamage,
 } from '../../core/cards/normalize'
+import { cheapestOf } from '../../core/prices'
 import type { Card, CardSet } from '../../shared/cards'
+import type { Price, PriceVersion } from '../../shared/prices'
 import { getJson, type HttpOptions } from './http'
 
 /** The only module that knows the main source, https://tcgdex.dev. */
@@ -86,6 +88,39 @@ const cardsSchema = z.object({
   data: z.object({ cards: z.array(tcgdexCardSchema) }),
 })
 
+/** In euros. The source writes 0 for a trend it does not know. */
+const euros = z.number().nonnegative().nullish()
+const pricing = z
+  .object({
+    /** The figures named "holo" are those of the reverse holo that shares its product. */
+    cardmarket: z
+      .object({
+        unit: z.literal('EUR'),
+        updated: z.iso.datetime(),
+        idProduct: z.number().int(),
+        trend: euros,
+        'trend-holo': euros,
+      })
+      .nullish(),
+  })
+  .nullish()
+
+const cardPricesSchema = z.object({
+  id: z.string(),
+  pricing,
+  variants_detailed: z
+    .array(
+      z.object({
+        type: z.string().min(1),
+        size: text,
+        foil: text,
+        stamp: z.array(z.string()).nullish(),
+        pricing,
+      }),
+    )
+    .nullish(),
+})
+
 export interface SetListing {
   id: string
   seriesId: string
@@ -139,6 +174,54 @@ export async function getSetCards(setId: string, options: HttpOptions): Promise<
   if (cards.length >= PAGE_SIZE) throw new Error(`Set ${setId} is too large for one request.`)
   // The filter matches part of an id: "30th-" also finds "30th-c-001".
   return cards.filter((card) => card.set.id === setId).map(toCard)
+}
+
+/** Prices exist only in REST, one card at a time. Uses the price trend of Cardmarket. */
+export async function getCardPrices(cardId: string, options: HttpOptions): Promise<PriceVersion[]> {
+  const url = `${REST}/cards/${encodeURIComponent(cardId)}`
+  return toPrices(await getJson(url, cardPricesSchema, options))
+}
+
+export function toPrices(raw: z.infer<typeof cardPricesSchema>): PriceVersion[] {
+  const all = raw.variants_detailed ?? []
+  const productOf = (version: (typeof all)[number]) => version.pricing?.cardmarket
+  // Scarlet & Violet has figures only for the whole card, which are those of its plain versions.
+  const shared = all.some(productOf) ? null : raw.pricing?.cardmarket
+  const versions = new Map<string, PriceVersion>()
+  for (const version of all) {
+    // Oversized cards cannot be played.
+    if ((version.size ?? 'standard') !== 'standard') continue
+    const foil = version.foil ?? ''
+    const stamp = (version.stamp ?? []).join(' ')
+    const product = productOf(version) ?? (foil || stamp ? null : shared)
+    let price: Price | null = null
+    if (product) {
+      const date = product.updated.slice(0, 10)
+      const plain = toPrice(product.trend, date)
+      const reverse = toPrice(product['trend-holo'], date)
+      const isShared =
+        product === shared ||
+        all.some(
+          (other) => other.type !== 'reverse' && productOf(other)?.idProduct === product.idProduct,
+        )
+      // The plain figure of a shared product belongs to the other variant.
+      if (version.type === 'reverse') price = reverse ?? (isShared ? null : plain)
+      else price = plain
+    }
+    const key = JSON.stringify([version.type, foil, stamp])
+    versions.set(key, {
+      variant: version.type,
+      foil,
+      stamp,
+      price: cheapestOf([versions.get(key)?.price ?? null, price]),
+    })
+  }
+  return [...versions.values()]
+}
+
+function toPrice(amount: number | null | undefined, date: string): Price | null {
+  const cents = Math.round((amount ?? 0) * 100)
+  return cents > 0 ? { cents, date } : null
 }
 
 export function toCard(raw: z.infer<typeof tcgdexCardSchema>): Card {

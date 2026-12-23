@@ -44,6 +44,8 @@ If `node_modules/electron/dist` is missing after `npm install`, run `node node_m
 
 - `cards.db` holds downloaded data and can be rebuilt. `user.db` holds the user's own data; card
   updates must never write to it.
+- Prices are in `cards.db` too, but a card update keeps them. An unknown price is never shown or added up as
+  zero.
 - Change database structure only by appending to `src/main/db/migrations.ts`. `user.db` is backed up
   automatically before an upgrade.
 - Development uses a separate `(dev)` data folder. Tests set `DECK_BUILDER_DATA` to a temporary one.

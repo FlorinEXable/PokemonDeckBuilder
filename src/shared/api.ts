@@ -5,6 +5,13 @@ import type { AffectedDeck, Deck, DeckSummary, DeckUpdate, DeckVersion } from '.
 import type { DeckExport, ImportCard, ImportPreview } from './deckText'
 import type { FormatRules, RuleChange } from './legality'
 import type { Matchup, MatchupSummary, MatchupText, NewGame, Opponent } from './matchups'
+import type {
+  DeckPrice,
+  PriceDownloadResult,
+  PriceProgress,
+  PriceStatus,
+  VariantPrice,
+} from './prices'
 
 /** The complete list of actions the interface can ask the main process to do. */
 export interface AppApi {
@@ -89,6 +96,16 @@ export interface AppApi {
   cancelPictures(): Promise<void>
   /** Returns a function that stops listening. */
   onPictureProgress(listener: (progress: PictureProgress) => void): () => void
+  getPriceStatus(): Promise<PriceStatus>
+  /** Downloads prices that are not recent. Joins the download that is already running, if any. */
+  downloadPrices(): Promise<PriceDownloadResult>
+  cancelPrices(): Promise<void>
+  /** Returns a function that stops listening. */
+  onPriceProgress(listener: (progress: PriceProgress) => void): () => void
+  /** Null when the prices of this card were never downloaded. */
+  getCardPrices(id: string): Promise<VariantPrice[] | null>
+  /** Null when the deck does not exist, and before the first download of prices. */
+  getDeckPrice(id: number): Promise<DeckPrice | null>
 }
 
 export interface AppStatus {
@@ -225,4 +242,10 @@ export const CHANNELS = {
   downloadPictures: 'images:download-all',
   cancelPictures: 'images:cancel-download',
   pictureProgress: 'images:download-progress',
+  getPriceStatus: 'prices:get-status',
+  downloadPrices: 'prices:download',
+  cancelPrices: 'prices:cancel-download',
+  priceProgress: 'prices:download-progress',
+  getCardPrices: 'prices:get-card',
+  getDeckPrice: 'prices:get-deck',
 } as const

@@ -77,12 +77,31 @@ Counted on 2026-12-23. The app stores the three flags `normal`, `holo` and `reve
 least one, and `npm run test:live` checks that. The source's fourth flag, `wPromo`, is never set: promos are
 normal or holo.
 
-The source also has a finer list, `variants_detailed`, which the app does not download:
+The source also has a finer list, `variants_detailed`. The app downloads it only with the prices:
 
 | Finding | Effect in the app |
 |---|---|
-| 511 cards have several foils of one variant, such as a plain, Poké Ball and Master Ball reverse holo. Most are in ME02.5, SV08.5, SV10.5b and SV10.5w | They are counted together, and could have different prices |
+| 511 cards have several foils of one variant, such as a plain, Poké Ball and Master Ball reverse holo. Most are in ME02.5, SV08.5, SV10.5b and SV10.5w | They are counted together, but the card page lists the price of each. See Prices |
 | On 65 cards a flag comes only from a stamped or oversized copy, such as "normal" for Cinderace, ME01 028 | The variant is offered, although no booster has it |
+
+## Prices
+
+Counted on 2026-12-23, in the REST answers for all 5,144 cards. GraphQL has no prices. The app uses the
+Cardmarket price trend in euros. `toPrices` in `src/main/cards/tcgdex.ts` reads it.
+
+| Finding | Handling |
+|---|---|
+| A missing trend is written as `0`, not `null` | Stored as unknown |
+| One Cardmarket product holds the normal or holo card and its plain reverse holo. The figures ending in `-holo`, such as `trend-holo`, are those of the reverse holo | A reverse holo uses `trend-holo`. It never gets the plain figure of a shared product |
+| Each special foil has a product of its own. Most use `trend-holo`, but 10 reverse holos only have the plain figure | The plain figure is used when no other variant shares the product |
+| A special version costs far more: the dearest is typically 22 times the plain price. Medians: Poké Ball €0.38, Master Ball €5.62 | Never used in place of a plain version |
+| 629 variants with a price exist only as a special foil or stamped card, such as every reverse holo in ME02.5 | The cheapest one gives the price |
+| All 258 cards of SV01 have figures only for the whole card, not in `variants_detailed` | Used for their plain versions |
+| 14 variants have a plain version without a price, and a special foil with one: SV06.5 095 to 099, MEP 064 holo, and SVE 009 to 016 reverse holo | Unknown. SV06.5 095 to 099 may not exist without the gold foil; this was not checked on the cards |
+| 65 of 8,177 variants are unknown, including those 14. 10 cards have no price at all: SVP 500 and nine MEP promos | Shown as unknown |
+| The trend of a rarely sold promo can be far off: SVP 221 has €0.02, although the cheapest offer is €5 | Shown as it is |
+
+`npm run test:live` checks a few cards of every set.
 
 ## Corrections made
 

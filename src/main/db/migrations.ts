@@ -102,6 +102,21 @@ export const cardsMigrations: Migrations = [
      id      INTEGER PRIMARY KEY,
      summary TEXT NOT NULL -- UpdateSummary as JSON
    ) STRICT;`,
+  // Not linked to `cards`, because a card update replaces that table and must keep the prices.
+  `CREATE TABLE prices (
+     card_id TEXT NOT NULL,
+     variant TEXT NOT NULL,
+     foil    TEXT NOT NULL, -- empty for the plain foil
+     stamp   TEXT NOT NULL, -- empty without a stamp
+     cents   INTEGER CHECK (cents > 0), -- euro cents, NULL when unknown
+     date    TEXT, -- YYYY-MM-DD, of the source's figure
+     PRIMARY KEY (card_id, variant, foil, stamp)
+   ) STRICT, WITHOUT ROWID;
+
+   CREATE TABLE price_checks (
+     card_id    TEXT PRIMARY KEY,
+     checked_at TEXT NOT NULL -- ISO date and time
+   ) STRICT, WITHOUT ROWID;`,
 ]
 
 /** The user's own data. Card updates must never touch this database. */
