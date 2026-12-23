@@ -507,8 +507,9 @@ Decided in session B:
 - The record is a list of games, each with a result and a date, and optionally who went first and a note.
   Totals are calculated in `src/core/record.ts`. A best-of-three match is entered as separate games.
 - The share of games won counts a tie as a game that was not won. The number of games is always beside it.
-- One click on Win, Loss or Tie records a game, and a double click records only one. The date stays for the
-  next game, and cannot be in the future. A game can be changed or deleted afterwards.
+- One click on Win, Loss or Tie records a game, and a double click records only one. The date is today,
+  unless an earlier one is entered, which stays for the next game. A game can be changed or deleted
+  afterwards.
 - The plan and notes are saved with every key, and have no undo after leaving the screen.
 - Copying a deck copies its plans and notes, but not its games, because the original played them. Deleting a
   deck deletes its plans, notes and games. Deleting an opposing deck does so for all decks. Both

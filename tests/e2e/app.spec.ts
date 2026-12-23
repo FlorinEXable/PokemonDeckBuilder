@@ -1207,6 +1207,90 @@ test('plans matchups, records games and offers opposing Pokémon', async () => {
   await expect(page.getByText('There are no opposing decks yet.')).toBeVisible()
 })
 
+/** Opens the matchup of the new deck Zappy against Dragapult. */
+async function openNewMatchup() {
+  const page = await openNewDeck(PIKACHU, true)
+  await page.getByRole('button', { name: 'Matchups', exact: true }).click()
+  await page.getByLabel('New opposing deck').fill('Dragapult')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Zappy against Dragapult' })).toBeVisible()
+  return page
+}
+
+test('dates a game today when the app stays open overnight', async () => {
+  const page = await openNewMatchup()
+  const date = page.getByLabel('Date')
+  const games = page.getByRole('list', { name: 'Games' }).getByRole('listitem')
+  await page.getByLabel('Note', { exact: true }).fill('Late game')
+  await page.clock.setFixedTime(new Date(2090, 0, 2, 12))
+  await page.getByRole('button', { name: 'Win', exact: true }).click()
+  await expect(games).toHaveCount(1)
+  await expect(games.first()).toContainText('Jan 2, 2090')
+  await expect(date).toHaveValue('2090-01-02')
+
+  // An earlier date stays for the next game. Today's date, also when entered, does not.
+  await date.fill('2090-01-01')
+  await page.getByRole('button', { name: 'Loss', exact: true }).click()
+  await expect(games).toHaveCount(2)
+  await expect(date).toHaveValue('2090-01-01')
+  await date.fill('2090-01-02')
+  await page.clock.setFixedTime(new Date(2090, 0, 3, 12))
+  await page.getByRole('button', { name: 'Tie', exact: true }).click()
+  await expect(games).toHaveCount(3)
+  await expect(games.first()).toContainText('Jan 3, 2090')
+})
+
+test('a double click does not remove the card list of an opposing deck', async () => {
+  const page = await openNewMatchup()
+  await page.getByRole('button', { name: 'Paste a list' }).click()
+  const importer = page.getByRole('region', { name: 'Card list of the opposing deck' })
+  await importer.getByRole('textbox').fill('4 Pikachu TEF 190')
+  await importer.getByRole('button', { name: 'Preview' }).click()
+  await importer.getByRole('button', { name: 'Save card list' }).click()
+  await expect(page.getByText('4 of 60 cards')).toBeVisible()
+
+  // The button that confirms appears below the right side of this one.
+  const box = (await page.getByRole('button', { name: 'Remove list' }).boundingBox())!
+  await page.mouse.dblclick(box.x + box.width * 0.85, box.y + box.height / 2)
+  await expect(page.getByText('Remove the card list for good?')).toBeVisible()
+  await expect(page.getByText('4 of 60 cards')).toBeVisible()
+  await page.waitForTimeout(600)
+  await page.getByRole('button', { name: 'Yes, remove' }).click()
+  await expect(page.getByRole('button', { name: 'Paste a list' })).toBeVisible()
+})
+
+test('shows beside the preview why a card list could not be saved', async () => {
+  const page = await openNewMatchup()
+  await page.getByRole('button', { name: 'Paste a list' }).click()
+  const importer = page.getByRole('region', { name: 'Card list of the opposing deck' })
+  await importer.getByRole('textbox').fill('40 Pikachu TEF 190\n40 Pikachu TEF 190')
+  await importer.getByRole('button', { name: 'Preview' }).click()
+  await importer.getByRole('button', { name: 'Save card list' }).click()
+  await expect(importer.getByRole('alert')).toContainText('at most 60 copies')
+  await expect(importer.getByRole('alert')).toBeInViewport()
+})
+
+test('keeps the plans of two decks apart when the deck changes on screen', async () => {
+  const page = await openNewMatchup()
+  const tab = (name: string) => page.getByRole('button', { name, exact: true })
+  const plan = page.getByLabel('Plan', { exact: true })
+  await plan.fill('Plan of Zappy')
+  await tab('Decks').click()
+  await page.getByLabel('New deck name').fill('Second')
+  await page.keyboard.press('Enter')
+  await tab('Matchups').click()
+  await expect(page.getByRole('heading', { name: 'Second against Dragapult' })).toBeVisible()
+  await expect(plan).toHaveValue('')
+  await plan.fill('Plan of Second')
+
+  await tab('Decks').click()
+  const zappy = page.getByRole('listitem', { name: 'Zappy', exact: true })
+  await zappy.getByRole('button', { name: 'Open' }).click()
+  await tab('Matchups').click()
+  await expect(page.getByRole('heading', { name: 'Zappy against Dragapult' })).toBeVisible()
+  await expect(plan).toHaveValue('Plan of Zappy')
+})
+
 test('swaps printings and restores versions', async () => {
   // The same card twice, so the one with mark G is legal as a reprint.
   const page = await openNewDeck([

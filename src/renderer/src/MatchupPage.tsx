@@ -40,12 +40,16 @@ export function MatchupPage({ deck, opponentId, dataVersion, onBack }: Props) {
   )
   useEffect(() => void load(), [load, dataVersion])
 
+  async function change(action: () => Promise<void>): Promise<void> {
+    await action()
+    setError(undefined)
+    await load()
+  }
+
   /** Returns whether it succeeded. */
   async function run(action: () => Promise<void>): Promise<boolean> {
     try {
-      await action()
-      setError(undefined)
-      await load()
+      await change(action)
       return true
     } catch (reason) {
       setError(String(reason))
@@ -73,7 +77,8 @@ export function MatchupPage({ deck, opponentId, dataVersion, onBack }: Props) {
               />
               <CardList
                 opponent={matchup.opponent}
-                onSave={(cards) => run(() => window.api.setOpponentCards(opponentId, cards))}
+                onSave={(cards) => change(() => window.api.setOpponentCards(opponentId, cards))}
+                onRemove={() => run(() => window.api.setOpponentCards(opponentId, []))}
               />
             </div>
             <Games
@@ -140,11 +145,13 @@ function PlanAndNotes({ start, onSave }: TextProps) {
 
 interface CardListProps {
   opponent: Opponent
+  /** Fails when the list could not be saved, to show the error beside the preview. */
+  onSave: (cards: { id: string; count: number }[]) => Promise<void>
   /** Returns whether it succeeded. */
-  onSave: (cards: { id: string; count: number }[]) => Promise<boolean>
+  onRemove: () => Promise<boolean>
 }
 
-function CardList({ opponent: { cards }, onSave }: CardListProps) {
+function CardList({ opponent: { cards }, onSave, onRemove }: CardListProps) {
   const [asking, setAsking] = useState<'import' | 'remove'>()
   const total = countCards(cards)
   if (asking === 'import') {
@@ -153,7 +160,8 @@ function CardList({ opponent: { cards }, onSave }: CardListProps) {
         title="Card list of the opposing deck"
         save={{ button: cards.length ? 'Replace card list' : 'Save card list' }}
         onSave={async (_name, next) => {
-          if (await onSave(next)) setAsking(undefined)
+          await onSave(next)
+          setAsking(undefined)
         }}
         onCancel={() => setAsking(undefined)}
       />
@@ -193,7 +201,11 @@ function CardList({ opponent: { cards }, onSave }: CardListProps) {
           <span>Remove the card list for good?</span>
           <button
             type="button"
-            onClick={() => void onSave([]).then((saved) => saved && setAsking(undefined))}
+            // It appears below the button that asks, where a double click would confirm at once.
+            onClick={(event) => {
+              if (event.detail > 1) return
+              void onRemove().then((removed) => removed && setAsking(undefined))
+            }}
           >
             Yes, remove
           </button>
@@ -228,9 +240,14 @@ interface GamesProps {
 }
 
 type Details = Omit<NewGame, 'result'>
+type EnteredDetails = Omit<Details, 'playedOn'> & { playedOn: string | null }
+
+const NO_DETAILS: EnteredDetails = { playedOn: null, wentFirst: null, note: '' }
 
 function Games({ games, onAdd, onUpdate, onDelete }: GamesProps) {
-  const [details, setDetails] = useState(newDetails)
+  /** Without a date, the game was played today, also when the app stays open overnight. */
+  const [entered, setEntered] = useState<EnteredDetails>(NO_DETAILS)
+  const details = { ...entered, playedOn: entered.playedOn ?? today() }
   const [saving, setSaving] = useState(false)
   /** The game that is being changed or whose deletion must be confirmed. */
   const [asking, setAsking] = useState<{ id: number; about: 'change' | 'delete' }>()
@@ -239,9 +256,10 @@ function Games({ games, onAdd, onUpdate, onDelete }: GamesProps) {
 
   async function add(result: GameResult) {
     setSaving(true)
-    // The date stays, to enter several games of the same day.
-    if (await onAdd({ ...details, result })) {
-      setDetails(({ playedOn }) => ({ ...newDetails(), playedOn }))
+    // Read again, because the screen can be older than today.
+    if (await onAdd({ ...entered, playedOn: entered.playedOn ?? today(), result })) {
+      // An entered date stays, to enter several games of the same day.
+      setEntered(({ playedOn }) => ({ ...NO_DETAILS, playedOn }))
     }
     setSaving(false)
   }
@@ -266,7 +284,15 @@ function Games({ games, onAdd, onUpdate, onDelete }: GamesProps) {
       )}
       <fieldset className="game-fields">
         <legend>Record a game</legend>
-        <GameDetails details={details} onChange={setDetails} />
+        <GameDetails
+          details={details}
+          onChange={(changes) =>
+            setEntered((last) => {
+              const next = { ...last, ...changes }
+              return next.playedOn === today() ? { ...next, playedOn: null } : next
+            })
+          }
+        />
         <div className="row">
           {GAME_RESULTS.map((result) => (
             <button
@@ -370,7 +396,10 @@ function ChangeGame({ game, onSave, onCancel }: ChangeGameProps) {
           </option>
         ))}
       </select>
-      <GameDetails details={details} onChange={setDetails} />
+      <GameDetails
+        details={details}
+        onChange={(changes) => setDetails((last) => ({ ...last, ...changes }))}
+      />
       <div className="row">
         <button
           type="button"
@@ -389,7 +418,7 @@ function ChangeGame({ game, onSave, onCancel }: ChangeGameProps) {
 
 interface DetailsProps {
   details: Details
-  onChange: (details: Details) => void
+  onChange: (changes: Partial<Details>) => void
 }
 
 function GameDetails({ details, onChange }: DetailsProps) {
@@ -403,7 +432,7 @@ function GameDetails({ details, onChange }: DetailsProps) {
         type="date"
         max={today()}
         value={playedOn}
-        onChange={(event) => onChange({ ...details, playedOn: event.target.value })}
+        onChange={(event) => onChange({ playedOn: event.target.value })}
       />
       {playedOn > today() && <p className="not-legal">This date is in the future.</p>}
       <label htmlFor={`${field}-turn`}>You went</label>
@@ -411,7 +440,7 @@ function GameDetails({ details, onChange }: DetailsProps) {
         id={`${field}-turn`}
         value={wentFirst === null ? '' : wentFirst ? 'first' : 'second'}
         onChange={({ target: { value } }) =>
-          onChange({ ...details, wentFirst: value === '' ? null : value === 'first' })
+          onChange({ wentFirst: value === '' ? null : value === 'first' })
         }
       >
         <option value="">Not entered</option>
@@ -425,13 +454,11 @@ function GameDetails({ details, onChange }: DetailsProps) {
         placeholder="Optional"
         maxLength={MAX_GAME_NOTE}
         value={note}
-        onChange={(event) => onChange({ ...details, note: event.target.value })}
+        onChange={(event) => onChange({ note: event.target.value })}
       />
     </>
   )
 }
-
-const newDetails = (): Details => ({ playedOn: today(), wentFirst: null, note: '' })
 
 /** An empty date is one that is not complete yet. */
 const isPlayable = (date: string) => date !== '' && date <= today()
