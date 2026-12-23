@@ -11,6 +11,11 @@ export interface Format {
   setLegalFriday: number
   /** Ids of sets that tournaments never allow, whatever is printed on their cards. */
   excludedSets: string[]
+  /**
+   * Card ids that the user's own rules ban, with every printing of each card. Unlike the bans of a
+   * period, they say nothing about which printing can stand in for another.
+   */
+  bannedCards?: string[]
 }
 
 export interface FormatPeriod {

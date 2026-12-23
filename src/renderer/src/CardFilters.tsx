@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import {
   countFilters,
   NO_FILTERS,
@@ -6,6 +7,7 @@ import {
   type CardFilters as Filters,
   type FilterOptions,
 } from '../../shared/browse'
+import { FormatContext } from './formatContext'
 import { capitalize, kindLabel, LEGALITY_LABELS, OWNED_LABELS } from './labels'
 
 interface Props {
@@ -20,6 +22,7 @@ const LEGALITY = Object.entries(LEGALITY_LABELS).map(([value, label]) => ({
 }))
 
 export function CardFilters({ options, query, onChange }: Props) {
+  const format = useContext(FormatContext)
   return (
     <>
       <div className="row filters-title">
@@ -45,7 +48,7 @@ export function CardFilters({ options, query, onChange }: Props) {
         </fieldset>
       )}
       <Choices
-        label="Standard"
+        label={format}
         choices={LEGALITY}
         chosen={query.legality}
         onChange={(legality) => onChange({ legality })}

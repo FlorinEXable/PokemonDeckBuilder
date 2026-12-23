@@ -2127,3 +2127,57 @@ details ul {
 .rule-change fieldset .row {
   gap: 1rem;
 }
+
+/* Custom rules */
+
+.rules-in-use {
+  flex: none;
+  margin-left: auto;
+}
+
+.rules-in-use select {
+  max-width: 12rem;
+}
+
+.custom-rules {
+  max-width: 60rem;
+}
+
+.custom-rules h2:first-child {
+  margin-top: 0.5rem;
+}
+
+.custom-rules textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin: 0.25rem 0 0.75rem;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.ban-entries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ban-entries > li {
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.ban-entries .row {
+  flex-wrap: wrap;
+}
+
+.ban-entries ul {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+}
+
+.ban-entries button {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.85rem;
+}

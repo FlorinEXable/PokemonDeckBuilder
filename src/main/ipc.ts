@@ -24,6 +24,7 @@ import {
   type NewGame,
 } from '../shared/matchups'
 import type { PriceStatus } from '../shared/prices'
+import { MAX_BANLIST } from '../shared/ruleSets'
 import { boardState, createBoardStore } from './boards'
 import { createCardBrowser } from './cards/browse'
 import type { ImageStore } from './cards/images'
@@ -46,6 +47,13 @@ import {
   updateGame,
 } from './db/matchups'
 import { getPriceCounts } from './db/prices'
+import {
+  chooseRuleSet,
+  createRuleSet,
+  deleteRuleSet,
+  listRuleSets,
+  updateRuleSet,
+} from './db/ruleSets'
 import { getSetting, setSetting } from './db/settings'
 import { createDeckStore } from './decks'
 import { createFormatRules } from './formatRules'
@@ -53,6 +61,7 @@ import { getFormat } from './formats'
 import { chooseImageFolder } from './imageFolder'
 import { createMatchupStore } from './matchups'
 import { createPriceStore } from './prices'
+import { createRuleSets } from './ruleSets'
 
 const settingKey = z.enum(SETTING_KEYS)
 const settingValue = z.string().max(10_000)
@@ -84,7 +93,9 @@ const versionId = z.number().int().positive()
 const opponentId = z.number().int().positive()
 const gameId = z.number().int().positive()
 const boardId = z.number().int().positive()
-/** Also for versions, opposing decks and boards. */
+const ruleSetId = z.number().int().positive()
+const banlist = z.string().max(MAX_BANLIST)
+/** Also for versions, opposing decks, boards and tournament rules. */
 const deckName = z.string().trim().min(1).max(MAX_DECK_NAME)
 const ruleDate = z.iso.date()
 const ruleChange: z.ZodType<RuleChange> = z.strictObject({
@@ -139,7 +150,8 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
     updating: updater.isRunning(),
   }))
   ipcMain.handle(CHANNELS.cancelUpdate, () => updater.cancel())
-  const rules = createFormatRules(databases.user, getFormat('standard'), today)
+  const ruleSets = createRuleSets(databases)
+  const rules = createFormatRules(databases.user, getFormat('standard'), today, ruleSets.apply)
   const browser = createCardBrowser(databases.cards, rules.getFormat, today, () =>
     collection.getOwnedIds(),
   )
@@ -180,6 +192,22 @@ export function registerIpc(databases: Databases, images: ImageStore): () => voi
   )
   ipcMain.handle(CHANNELS.deleteRuleChange, (_event, from: unknown) =>
     rules.remove(ruleDate.parse(from)),
+  )
+  ipcMain.handle(CHANNELS.listRuleSets, () => listRuleSets(databases.user))
+  ipcMain.handle(CHANNELS.previewBanlist, (_event, text: unknown) =>
+    ruleSets.preview(banlist.parse(text), browser.checkWith(rules.getOfficial(), today())),
+  )
+  ipcMain.handle(CHANNELS.createRuleSet, (_event, name: unknown, text: unknown) =>
+    createRuleSet(databases.user, deckName.parse(name), banlist.parse(text)),
+  )
+  ipcMain.handle(CHANNELS.updateRuleSet, (_event, id: unknown, name: unknown, text: unknown) =>
+    updateRuleSet(databases.user, ruleSetId.parse(id), deckName.parse(name), banlist.parse(text)),
+  )
+  ipcMain.handle(CHANNELS.deleteRuleSet, (_event, id: unknown) =>
+    deleteRuleSet(databases.user, ruleSetId.parse(id)),
+  )
+  ipcMain.handle(CHANNELS.chooseRuleSet, (_event, id: unknown) =>
+    chooseRuleSet(databases.user, ruleSetId.nullable().parse(id)),
   )
   ipcMain.handle(CHANNELS.listDecks, () => decks.list())
   ipcMain.handle(CHANNELS.getDeck, (_event, id: unknown) => decks.get(deckId.parse(id)))

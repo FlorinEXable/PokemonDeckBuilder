@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { BanlistCard } from '../../core/banlist'
 import type { CardVersion } from '../../core/cards/compare'
 import type { LegalityCard, LegalitySet } from '../../core/legality'
 import type { CardStatus, UpdateSummary } from '../../shared/api'
@@ -61,6 +62,28 @@ export function getLegalityData(db: DatabaseSync): {
       .all() as unknown as LegalityCard[],
     sets: getSetDates(db),
   }
+}
+
+/** Every printing, newest first, with what a banlist can say about it. */
+export function listBanlistCards(db: DatabaseSync): BanlistCard[] {
+  return db
+    .prepare(
+      `SELECT cards.id, cards.name,
+              (SELECT json_group_array(name ORDER BY position) FROM abilities
+               WHERE card_id = cards.id) AS abilities,
+              (SELECT json_group_array(name ORDER BY position) FROM attacks
+               WHERE card_id = cards.id) AS attacks
+       FROM cards JOIN sets ON sets.id = set_id
+       ORDER BY release_date DESC NULLS LAST, cards.id`,
+    )
+    .all()
+    .map((row) => ({
+      id: String(row['id']),
+      name: String(row['name']),
+      moves: [row['abilities'], row['attacks']].flatMap(
+        (names) => JSON.parse(String(names)) as string[],
+      ),
+    }))
 }
 
 /** Changes with every successful update. */

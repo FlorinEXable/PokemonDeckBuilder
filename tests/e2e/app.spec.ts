@@ -1654,6 +1654,63 @@ test('previews a rotation, then warns about saved rules', async () => {
   await expect(deck).not.toContainText('Not legal now')
 })
 
+test('follows the banlist of a tournament until it is switched off', async () => {
+  const page = await openNewDeck([
+    ...PIKACHU,
+    { localId: '191', name: 'Pikachu ex', hp: 200, regulationMark: 'H' },
+    { localId: '192', name: "Marnie's Grimmsnarl ex", hp: 320, regulationMark: 'I' },
+    { localId: '193', name: 'Banette', hp: 90, regulationMark: 'J' },
+  ])
+  await page.getByRole('button', { name: 'Add Pikachu, Set sv05 190 to the deck' }).click()
+  const check = page.getByRole('region', { name: 'Deck check' })
+  const tab = (name: string) => page.getByRole('navigation').getByRole('button', { name })
+  await expect(check).toContainText('Not ready to play in Standard')
+
+  await tab('Custom rules').click()
+  await page.getByRole('button', { name: 'Add rules' }).click()
+  await page.getByLabel('Name of the rules').fill('Locals')
+  const list = page.getByLabel('Banned cards')
+  await list.fill('BANNED POKÉMON CARDS\n\n* Pikachu\n* Grimmsnarl ex\n* Bannette')
+  const preview = page.getByRole('region', { name: 'What is banned' })
+  await expect(preview).toContainText('Found 1 of 3 on the list. This bans 2 printings.')
+  await expect(preview).toContainText('2 not found')
+  await preview.getByRole('button', { name: 'Use all 2 clear suggestions' }).click()
+  await expect(list).toHaveValue(
+    "BANNED POKÉMON CARDS\n\n* Pikachu\n* Marnie's Grimmsnarl ex\n* Banette",
+  )
+  await expect(preview).toContainText('Found 3 of 3 on the list. This bans 4 printings.')
+  await expect(preview).toContainText('Pikachu ex is still allowed.')
+  await page.getByRole('button', { name: 'Save rules' }).click()
+
+  // Saving does not use them yet.
+  const rules = page.getByRole('listitem', { name: 'Locals' })
+  await expect(rules).not.toContainText('In use')
+  await rules.getByRole('button', { name: 'Show legal cards' }).click()
+  await expect(page.getByTestId('sv05-191')).toBeVisible()
+  await expect(page.getByTestId('result-count')).toHaveText('1 card')
+  await expect(check).toContainText('Not ready to play in Locals')
+  await expect(check).toContainText('Banned in Locals: Pikachu Set sv05 190.')
+
+  // The choice survives a restart.
+  await app?.close()
+  const next = await launch()
+  const choice = next.getByLabel('Rules in use')
+  await expect(choice.locator('option:checked')).toHaveText('Locals')
+  await next.getByLabel('Search cards').fill('pikachu')
+  const banned = next.getByTestId('sv05-190')
+  await expect(banned.getByText('Not legal', { exact: true })).toHaveAttribute(
+    'title',
+    'Banned in Locals',
+  )
+  await choice.selectOption('Standard')
+  await expect(banned.getByText('Legal', { exact: true })).toBeVisible()
+
+  await next.getByRole('navigation').getByRole('button', { name: 'Custom rules' }).click()
+  await next.getByRole('button', { name: 'Delete' }).click()
+  await next.getByRole('button', { name: 'Yes, delete' }).click()
+  await expect(choice).toHaveCount(0)
+})
+
 test('downloads all pictures', async () => {
   const page = await launch()
   await expect(page.getByTestId('card-count')).toBeVisible()

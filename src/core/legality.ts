@@ -26,7 +26,7 @@ export function createLegalityChecker(
     return () => notLegal(`The app has no ${format.name} rules for ${date}`)
   }
   const marks = new Set(period.marks)
-  const banned = new Set(period.banned)
+  const banned = new Set([...period.banned, ...(format.bannedCards ?? [])])
   const excluded = new Set(format.excludedSets)
   const setById = new Map(sets.map((set) => [set.id, set]))
   /** When new cards of a set become legal. */
